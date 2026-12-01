@@ -20,6 +20,10 @@ class LegacySSLAdapter(HTTPAdapter):
         ctx = ssl.create_default_context(ssl.Purpose.SERVER_AUTH)
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
+        try:
+            ctx.set_ciphers("DEFAULT@SECLEVEL=1")
+        except Exception:
+            pass
         ctx.options |= getattr(ssl, "OP_LEGACY_SERVER_CONNECT", 0x4)
         kwargs["ssl_context"] = ctx
         return super().init_poolmanager(*args, **kwargs)
@@ -54,13 +58,10 @@ def descargar_serie_datos_gob(
     resp.raise_for_status()
     df = pd.read_csv(io.StringIO(resp.text), parse_dates=["indice_tiempo"], index_col="indice_tiempo")
     df.index = df.index.to_period("M").to_timestamp()
-    serie = pd.to_numeric(df.iloc[:, 0], errors="coerce").dropna()
-    return serie
+    return pd.to_numeric(df.iloc[:, 0], errors="coerce").dropna()
 
-def buscar_id_datos_gob(query: str, publisher_filter: str = None, evitar_palabras: list = None) -> str:
-    params = {"q": query, "limit": 15}
-    if publisher_filter:
-        params["publisher_name"] = publisher_filter
+def buscar_id_datos_gob(query: str, es_bcra: bool = False, evitar_palabras: list = None) -> str:
+    params = {"q": query, "limit": 30}
     resp = session_gob.get("https://apis.datos.gob.ar/series/api/search/", params=params, timeout=20)
     resp.raise_for_status()
     resultados = resp.json().get("data", [])
@@ -70,8 +71,11 @@ def buscar_id_datos_gob(query: str, publisher_filter: str = None, evitar_palabra
         field = item.get("field", {})
         sid = field.get("id", "")
         titulo = field.get("title", "").lower()
+        pub = field.get("dataset_publisher_name", "").lower()
         fin = field.get("time_index_end", "")
-        if not sid or fin < "2025-01-01":
+        if not sid or fin < "2024-06-01":
+            continue
+        if es_bcra and "banco central" not in pub and "bcra" not in pub:
             continue
         if evitar_palabras and any(p.lower() in titulo for p in evitar_palabras):
             continue
@@ -79,7 +83,6 @@ def buscar_id_datos_gob(query: str, publisher_filter: str = None, evitar_palabra
 
     if not candidatos:
         return ""
-    # Priorizar la serie vigente con fecha de cierre más reciente
     candidatos.sort(reverse=True)
     return candidatos[0][1]
 
@@ -87,24 +90,22 @@ def resolver_datos_gob(
     nombre: str,
     ids_candidatos: list,
     query_busqueda: str,
-    publisher: str = None,
+    es_bcra: bool = False,
     evitar: list = None,
     start_date: str = "2018-01-01",
     collapse_agg: str = None
 ) -> tuple[pd.Series, str]:
-    # 1. Probar IDs conocidos
     for sid in ids_candidatos:
         try:
             s = descargar_serie_datos_gob(sid, start_date=start_date, collapse_agg=collapse_agg)
-            if len(s) >= 24 and str(s.index.max()) >= "2025-01-01":
+            if len(s) >= 24 and str(s.index.max()) >= "2024-06-01":
                 s.name = nombre
                 return s, f"DatosGob ({sid})"
         except Exception:
             pass
 
-    # 2. Buscar dinámicamente en el catálogo oficial de datos.gob.ar
     try:
-        sid_encontrado = buscar_id_datos_gob(query_busqueda, publisher_filter=publisher, evitar_palabras=evitar)
+        sid_encontrado = buscar_id_datos_gob(query_busqueda, es_bcra=es_bcra, evitar_palabras=evitar)
         if sid_encontrado:
             s = descargar_serie_datos_gob(sid_encontrado, start_date=start_date, collapse_agg=collapse_agg)
             if len(s) >= 24:
@@ -116,18 +117,17 @@ def resolver_datos_gob(
     return pd.Series(dtype=float, name=nombre), "ERROR"
 
 def obtener_catalogo_bcra() -> dict:
-    """Intenta leer el catálogo vivo del BCRA (v4.0 o v3.0) si no está bloqueado."""
     for version in ("v4.0", "v3.0"):
         try:
             resp = session_bcra.get(f"https://api.bcra.gob.ar/estadisticas/{version}/monetarias", timeout=10)
             if resp.status_code == 200:
                 items = resp.json().get("results", [])
                 if items:
-                    print(f"[OK] Catálogo BCRA {version} accesible ({len(items)} variables)")
+                    print(f"[OK] Catálogo BCRA {version} ({len(items)} variables)")
                     return {"version": version, "items": items}
         except Exception:
             pass
-    print("[INFO] API directa BCRA no accesible desde este servidor; usando espejo oficial Datos Argentina.")
+    print("[INFO] BCRA directo no accesible; usando espejo oficial Datos Argentina.")
     return {}
 
 def descargar_bcra_directo(catalogo: dict, palabras_clave: list, desde: str, hasta: str) -> pd.Series:
@@ -144,17 +144,28 @@ def descargar_bcra_directo(catalogo: dict, palabras_clave: list, desde: str, has
         return pd.Series(dtype=float)
 
     url = f"https://api.bcra.gob.ar/estadisticas/{version}/monetarias/{id_var}"
-    resp = session_bcra.get(url, params={"desde": desde, "hasta": hasta, "limit": 3000}, timeout=15)
-    if resp.status_code != 200:
-        return pd.Series(dtype=float)
+    todos = []
+    offset = 0
+    limit = 1000
+    while True:
+        resp = session_bcra.get(url, params={"desde": desde, "hasta": hasta, "limit": limit, "offset": offset}, timeout=15)
+        if resp.status_code != 200:
+            break
+        results = resp.json().get("results", [])
+        if not results:
+            break
+        registros = results[0].get("detalle", results) if isinstance(results[0], dict) and "detalle" in results[0] else results
+        if not registros:
+            break
+        todos.extend(registros)
+        if len(registros) < limit:
+            break
+        offset += limit
+        time.sleep(0.15)
 
-    results = resp.json().get("results", [])
-    if not results:
+    if not todos:
         return pd.Series(dtype=float)
-
-    # v4.0 anida los datos dentro de "detalle", v3.0 los devuelve planos
-    registros = results[0].get("detalle", results) if isinstance(results[0], dict) and "detalle" in results[0] else results
-    df = pd.DataFrame(registros)
+    df = pd.DataFrame(todos)
     if "fecha" not in df.columns or "valor" not in df.columns:
         return pd.Series(dtype=float)
     df["fecha"] = pd.to_datetime(df["fecha"])
@@ -188,7 +199,7 @@ SERIES_INDEC_CONFIG = {
     },
     "indice_salarios": {
         "ids": ["149.1_TL_INDICI_0_M_26", "149.1_TL_REGIS_0_M_31", "149.1_SOR_PRI_0_M_28"],
-        "query": "indice salarios total registrado",
+        "query": "indice salarios total",
         "evitar": ["variacion"]
     }
 }
@@ -197,7 +208,7 @@ SERIES_BCRA_CONFIG = {
     "base_monetaria": {
         "bcra_kw": ["base monetaria", "total"],
         "gob_ids": ["174.1_BAS_MON_0_0_15", "331.2_BASE_MONETARIA_0_M_15"],
-        "query": "base monetaria total",
+        "query": "base monetaria",
         "evitar": ["variacion", "circulacion"]
     },
     "m2_privado": {
@@ -215,25 +226,25 @@ SERIES_BCRA_CONFIG = {
     "tasa_adelantos": {
         "bcra_kw": ["adelantos en cuenta corriente"],
         "gob_ids": ["89.2_TS_ADEL_0_M_27"],
-        "query": "tasa adelantos cuenta corriente",
+        "query": "adelantos cuenta corriente tasa",
         "evitar": []
     },
     "tasa_plazo_fijo": {
         "bcra_kw": ["plazo fijo", "30"],
         "gob_ids": ["89.2_TS_PF_30_0_M_23", "89.2_TS_BADLAR_0_M_24"],
-        "query": "tasa plazo fijo 30 dias",
+        "query": "tasa plazo fijo",
         "evitar": ["uva"]
     },
     "tc_mayorista": {
         "bcra_kw": ["tipo de cambio mayorista"],
         "gob_ids": ["168.1_T_CAMBIOR_D_0_0_26"],
-        "query": "tipo de cambio mayorista com 3500",
+        "query": "tipo de cambio mayorista",
         "evitar": ["variacion"]
     },
     "itcrm": {
         "bcra_kw": ["itcrm"],
         "gob_ids": ["116.3_ITCRM_0_0_5"],
-        "query": "indice tipo de cambio real multilateral itcrm",
+        "query": "itcrm",
         "evitar": ["brasil", "eeuu", "china", "euro"]
     }
 }
@@ -243,12 +254,12 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
     fuentes_detalle = {}
     series_dict = {}
 
-    # 1. Descargar INDEC
     for nombre, cfg in SERIES_INDEC_CONFIG.items():
         s, origen = resolver_datos_gob(
             nombre=nombre,
             ids_candidatos=cfg["ids"],
             query_busqueda=cfg["query"],
+            es_bcra=False,
             evitar=cfg["evitar"],
             start_date=start_date
         )
@@ -256,9 +267,8 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
         print(f"[{nombre}] -> {fuentes_detalle[nombre]}")
         if not s.empty:
             series_dict[nombre] = s
-        time.sleep(0.2)
+        time.sleep(0.15)
 
-    # 2. Descargar BCRA (intenta API directa y respalda con DatosGob mensual)
     catalogo_bcra = obtener_catalogo_bcra()
     for nombre, cfg in SERIES_BCRA_CONFIG.items():
         s_diaria = descargar_bcra_directo(catalogo_bcra, cfg["bcra_kw"], desde=start_date, hasta=hoy)
@@ -271,7 +281,7 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
                 nombre=f"{nombre}_prom",
                 ids_candidatos=cfg["gob_ids"],
                 query_busqueda=cfg["query"],
-                publisher="Banco Central de la República Argentina (BCRA)",
+                es_bcra=True,
                 evitar=cfg["evitar"],
                 start_date=start_date,
                 collapse_agg="avg"
@@ -280,7 +290,7 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
                 nombre=f"{nombre}_fin",
                 ids_candidatos=cfg["gob_ids"],
                 query_busqueda=cfg["query"],
-                publisher="Banco Central de la República Argentina (BCRA)",
+                es_bcra=True,
                 evitar=cfg["evitar"],
                 start_date=start_date,
                 collapse_agg="end_of_period"
@@ -291,14 +301,13 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
             fuentes_detalle[nombre] = f"{orig_p} ({len(s_prom)} meses)"
 
         print(f"[{nombre}] -> {fuentes_detalle[nombre]}")
-        time.sleep(0.2)
+        time.sleep(0.15)
 
     df = pd.DataFrame(series_dict)
     df.index = pd.to_datetime(df.index)
     df = df.sort_index()
     df.index.name = "fecha"
 
-    # Garantizar columnas base
     columnas_base = list(SERIES_INDEC_CONFIG.keys()) + [
         f"{k}_{s}" for k in SERIES_BCRA_CONFIG for s in ("prom", "fin")
     ]
@@ -307,26 +316,17 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
             df[col] = np.nan
         df[col] = pd.to_numeric(df[col], errors="coerce")
 
-    # Saldos reales normalizados a Base 100 al inicio de la serie
     m2_real_raw = df["m2_privado_prom"] / df["ipc_general"]
-    if not m2_real_raw.dropna().empty:
-        df["m2_priv_real"] = (m2_real_raw / m2_real_raw.dropna().iloc[0]) * 100
-    else:
-        df["m2_priv_real"] = np.nan
+    df["m2_priv_real"] = (m2_real_raw / m2_real_raw.dropna().iloc[0]) * 100 if not m2_real_raw.dropna().empty else np.nan
 
     bm_real_raw = df["base_monetaria_prom"] / df["ipc_general"]
-    if not bm_real_raw.dropna().empty:
-        df["bm_real"] = (bm_real_raw / bm_real_raw.dropna().iloc[0]) * 100
-    else:
-        df["bm_real"] = np.nan
+    df["bm_real"] = (bm_real_raw / bm_real_raw.dropna().iloc[0]) * 100 if not bm_real_raw.dropna().empty else np.nan
 
-    # Brecha remonetización vs. actividad (p.p. interanuales)
     df["brecha_remonetizacion_ia"] = (
         df["m2_priv_real"].pct_change(12, fill_method=None)
         - df["emae_se"].pct_change(12, fill_method=None)
     ) * 100
 
-    # Multiplicador monetario (con ajuste automático de escala miles vs millones)
     mult = df["m2_privado_fin"] / df["base_monetaria_fin"]
     if not mult.dropna().empty:
         mediana = mult.dropna().median()
@@ -336,24 +336,18 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
             mult = mult * 1000.0
     df["multiplicador_m2"] = mult
 
-    # Tasas nominales, spread y tasa real ex-post (Fisher)
     df["spread_tasas"] = df["tasa_adelantos_prom"] - df["tasa_plazo_fijo_prom"]
     pi_ia = df["ipc_general"].pct_change(12, fill_method=None)
     df["tasa_activa_real_expost"] = (
         ((1 + df["tasa_adelantos_prom"] / 100) / (1 + pi_ia)) - 1
     ) * 100
 
-    # Salarios reales (Base 100), precios relativos e ITCRM
     sal_real_raw = df["indice_salarios"] / df["ipc_general"]
-    if not sal_real_raw.dropna().empty:
-        df["salario_real"] = (sal_real_raw / sal_real_raw.dropna().iloc[0]) * 100
-    else:
-        df["salario_real"] = np.nan
+    df["salario_real"] = (sal_real_raw / sal_real_raw.dropna().iloc[0]) * 100 if not sal_real_raw.dropna().empty else np.nan
 
     df["ratio_bienes_servicios"] = df["ipc_bienes"] / df["ipc_servicios"]
     df["itcrm"] = df["itcrm_prom"]
 
-    # Pass-through móvil a 6 meses (evitando divisiones por cero en meses de tipo de cambio fijo)
     var_tc_6m = df["tc_mayorista_prom"].pct_change(6, fill_method=None)
     var_tc_6m_estable = var_tc_6m.where(var_tc_6m.abs() >= 0.005)
     df["passthrough_bienes_6m"] = df["ipc_bienes"].pct_change(6, fill_method=None) / var_tc_6m_estable
