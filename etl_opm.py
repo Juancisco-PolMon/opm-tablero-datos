@@ -56,7 +56,9 @@ def buscar_id_datos_gob(
     query: str,
     requerir_palabras: list = None,
     evitar_palabras: list = None,
-    preferir_palabras: list = None
+    preferir_palabras: list = None,
+    max_start: str = "2020-01-01",
+    min_end: str = "2024-06-01"
 ) -> str:
     params = {"q": query, "limit": 50}
     resp = session_gob.get("https://apis.datos.gob.ar/series/api/search/", params=params, timeout=25)
@@ -68,12 +70,13 @@ def buscar_id_datos_gob(
         field = item.get("field", {})
         sid = field.get("id", "")
         titulo = field.get("title", "").lower()
+        dataset_titulo = field.get("dataset_title", "").lower()
         units = field.get("units", "").lower()
-        texto_completo = f"{titulo} {units}"
+        texto_completo = f"{titulo} {dataset_titulo} {units}"
         fin = field.get("time_index_end", "")
         inicio = field.get("time_index_start", "")
 
-        if not sid or fin < "2024-06-01" or inicio > "2020-01-01":
+        if not sid or fin < min_end or (max_start and inicio > max_start):
             continue
         if requerir_palabras and not all(p.lower() in texto_completo for p in requerir_palabras):
             continue
@@ -83,12 +86,12 @@ def buscar_id_datos_gob(
         bonus = 0
         if preferir_palabras:
             bonus = sum(1 for p in preferir_palabras if p.lower() in texto_completo)
-        candidatos.append((bonus, fin, sid, titulo))
+        candidatos.append((bonus, fin, -len(titulo), sid, titulo))
 
     if not candidatos:
         return ""
     candidatos.sort(reverse=True)
-    return candidatos[0][2]
+    return candidatos[0][3]
 
 def resolver_datos_gob(
     nombre: str,
@@ -97,12 +100,15 @@ def resolver_datos_gob(
     requerir: list = None,
     evitar: list = None,
     preferir: list = None,
-    start_date: str = "2018-01-01"
+    start_date: str = "2018-01-01",
+    min_obs: int = 24,
+    max_start: str = "2020-01-01",
+    min_end: str = "2024-06-01"
 ) -> tuple[pd.Series, str]:
     for sid in ids_candidatos:
         try:
             s = descargar_serie_datos_gob(sid, start_date=start_date)
-            if len(s) >= 24 and str(s.index.max()) >= "2024-06-01":
+            if len(s) >= min_obs and str(s.index.max()) >= min_end:
                 s.name = nombre
                 return s, f"DatosGob ({sid})"
         except Exception:
@@ -113,11 +119,13 @@ def resolver_datos_gob(
             query_busqueda,
             requerir_palabras=requerir,
             evitar_palabras=evitar,
-            preferir_palabras=preferir
+            preferir_palabras=preferir,
+            max_start=max_start,
+            min_end=min_end
         )
         if sid_encontrado:
             s = descargar_serie_datos_gob(sid_encontrado, start_date=start_date)
-            if len(s) >= 24:
+            if len(s) >= min_obs:
                 s.name = nombre
                 return s, f"DatosGob-Search ({sid_encontrado})"
     except Exception as e:
@@ -179,6 +187,18 @@ def descargar_bcra_directo(catalogo: dict, palabras_clave: list, desde: str, has
     df = df.drop_duplicates(subset=["fecha"]).set_index("fecha").sort_index()
     return pd.to_numeric(df["valor"], errors="coerce").dropna()
 
+def alinear_escala_monetaria(numerador: pd.Series, denominador: pd.Series) -> pd.Series:
+    """Corrige diferencias entre series expresadas en miles vs. millones de pesos."""
+    ratio = numerador / denominador
+    validos = ratio.dropna()
+    if not validos.empty:
+        mediana = validos.abs().median()
+        if mediana > 500:
+            ratio = ratio / 1000.0
+        elif 0 < mediana < 0.005:
+            ratio = ratio * 1000.0
+    return ratio
+
 # ==============================================================================
 # 2. CONFIGURACIÓN DE SERIES Y CÁLCULO DE INDICADORES PUENTE
 # ==============================================================================
@@ -223,6 +243,7 @@ SERIES_INDEC_CONFIG = {
 
 SERIES_BCRA_CONFIG = {
     "base_monetaria": {
+        "tipo": "stock",
         "bcra_kw": ["base monetaria", "total"],
         "gob_ids": ["174.1_BAS_MON_0_0_15", "331.2_BASE_MONETARIA_0_M_15"],
         "query": "base monetaria",
@@ -231,6 +252,7 @@ SERIES_BCRA_CONFIG = {
         "preferir": ["total", "millones"]
     },
     "m2_privado": {
+        "tipo": "stock",
         "bcra_kw": ["m2", "privado"],
         "gob_ids": ["174.1_M2_PRIV_0_0_10", "331.2_M2_PRIVADO_0_M_10"],
         "query": "m2 privado",
@@ -239,6 +261,7 @@ SERIES_BCRA_CONFIG = {
         "preferir": ["millones", "pesos"]
     },
     "reservas_brutas": {
+        "tipo": "stock",
         "bcra_kw": ["reservas internacionales"],
         "gob_ids": ["175.1_RES_INT_0_0_19", "89.2_TS_INTEL_0_M_20"],
         "query": "reservas internacionales",
@@ -247,6 +270,7 @@ SERIES_BCRA_CONFIG = {
         "preferir": ["millones", "dolares"]
     },
     "tasa_adelantos": {
+        "tipo": "stock",
         "bcra_kw": ["adelantos en cuenta corriente"],
         "gob_ids": ["89.2_TS_ADEL_0_M_27"],
         "query": "adelantos en cuenta corriente",
@@ -254,15 +278,8 @@ SERIES_BCRA_CONFIG = {
         "evitar": ["monto", "volumen", "variacion"],
         "preferir": ["tasa", "porcentaje", "tna"]
     },
-    "tasa_plazo_fijo": {
-        "bcra_kw": ["plazo fijo", "30"],
-        "gob_ids": ["89.2_TS_PF_30_0_M_23", "89.2_TS_BADLAR_0_M_24"],
-        "query": "tasa plazo fijo",
-        "requerir": ["plazo fijo"],
-        "evitar": ["uva", "monto", "volumen", "variacion", "dolares"],
-        "preferir": ["30", "porcentaje", "tna"]
-    },
     "tc_mayorista": {
+        "tipo": "stock",
         "bcra_kw": ["tipo de cambio mayorista"],
         "gob_ids": ["168.1_T_CAMBIOR_D_0_0_26"],
         "query": "tipo de cambio mayorista",
@@ -271,14 +288,108 @@ SERIES_BCRA_CONFIG = {
         "preferir": ["mayorista", "3500", "referencia"]
     },
     "itcrm": {
+        "tipo": "stock",
         "bcra_kw": ["itcrm"],
-        "gob_ids": ["116.3_ITCRM_0_0_5"],
-        "query": "tipo de cambio real multilateral",
-        "requerir": ["multilateral"],
-        "evitar": ["variacion", "brasil", "eeuu", "china", "euro", "chile", "uruguay"],
-        "preferir": ["itcrm", "indice"]
+        "gob_ids": [
+            "116.3_ITCRM_0_0_5",
+            "116.4_ITCRM_0_0_5",
+            "116.3_ITCRM_D_0_0_5",
+            "116.4_ITCRM_D_0_0_5"
+        ],
+        "query": "itcrm",
+        "requerir": ["itcrm"],
+        "evitar": [
+            "variacion", "brasil", "eeuu", "estados unidos", "china",
+            "euro", "chile", "uruguay", "paraguay", "mexico",
+            "japon", "reino unido", "suiza", "canada", "india", "vietnam"
+        ],
+        "preferir": ["multilateral", "indice", "general"]
+    },
+    # --- NUEVO BLOQUE: ESTERILIZACIÓN DEL TESORO Y CANAL DEL CRÉDITO ---
+    "depositos_tesoro_bcra": {
+        "tipo": "stock",
+        "bcra_kw": ["depositos", "gobierno"],
+        "gob_ids": ["174.1_DEP_GOB_NA_0_0_24", "174.1_DEP_SEC_PU_0_0_24", "331.2_DEPOSITOS_GOB_0_M_26"],
+        "query": "depositos gobierno nacional",
+        "requerir": ["gobierno"],
+        "evitar": ["variacion", "dolares", "privado", "pib", "pbi"],
+        "preferir": ["deposito", "nacional", "bcra", "pesos", "balance"]
+    },
+    "prestamos_privado_pesos": {
+        "tipo": "stock",
+        "bcra_kw": ["prestamos", "sector privado", "pesos"],
+        "gob_ids": ["174.1_PRE_SEC_PR_0_0_23", "89.2_PR_SEC_PR_0_M_29"],
+        "query": "prestamos sector privado pesos",
+        "requerir": ["prestamo", "privado"],
+        "evitar": ["variacion", "dolares", "tasa", "mora", "pib", "pbi"],
+        "preferir": ["pesos", "total", "millones"]
+    },
+    "factor_bm_externo": {
+        "tipo": "flujo",
+        "bcra_kw": ["sector externo", "base monetaria"],
+        "gob_ids": ["174.2_SEC_EXT_0_0_15", "331.3_SECTOR_EXTERNO_0_M_15"],
+        "query": "factores explicacion base monetaria sector externo",
+        "requerir": ["sector externo"],
+        "evitar": ["variacion", "porcentaje"],
+        "preferir": ["base monetaria", "explicacion", "factores"]
+    },
+    "factor_bm_tesoro": {
+        "tipo": "flujo",
+        "bcra_kw": ["sector publico", "base monetaria"],
+        "gob_ids": ["174.2_SEC_PUB_0_0_15", "331.3_SECTOR_PUBLICO_0_M_15"],
+        "query": "factores explicacion base monetaria sector publico",
+        "requerir": ["sector publico"],
+        "evitar": ["variacion", "porcentaje", "deuda"],
+        "preferir": ["base monetaria", "explicacion", "factores"]
     }
 }
+
+def obtener_tasa_pasiva_empalmada(catalogo_bcra: dict, start_date: str, hoy: str) -> tuple[pd.Series, pd.Series, str]:
+    s_tamar = descargar_bcra_directo(catalogo_bcra, ["tamar"], desde="2024-01-01", hasta=hoy)
+    orig_tamar = "BCRA-TAMAR"
+    if s_tamar.empty:
+        s_tamar, orig_tamar = resolver_datos_gob(
+            nombre="tamar",
+            ids_candidatos=[],
+            query_busqueda="tamar",
+            requerir=["tamar"],
+            evitar=["variacion", "monto", "volumen", "dolares"],
+            preferir=["tna", "privados", "total"],
+            start_date="2024-01-01",
+            min_obs=3,
+            max_start="2025-06-01",
+            min_end="2025-01-01"
+        )
+
+    s_hist = descargar_bcra_directo(catalogo_bcra, ["badlar", "privados"], desde=start_date, hasta=hoy)
+    orig_hist = "BCRA-BADLAR"
+    if s_hist.empty:
+        s_hist, orig_hist = resolver_datos_gob(
+            nombre="badlar_pf",
+            ids_candidatos=["89.2_TS_BADLAR_0_M_24", "89.2_TS_PF_30_0_M_23"],
+            query_busqueda="tasa badlar bancos privados",
+            requerir=["badlar"],
+            evitar=["variacion", "dolares", "uva", "monto"],
+            preferir=["privados", "tna", "porcentaje"],
+            start_date=start_date,
+            min_obs=24,
+            max_start="2020-01-01",
+            min_end="2023-01-01"
+        )
+
+    tamar_prom = s_tamar.resample("MS").mean() if not s_tamar.empty else pd.Series(dtype=float)
+    tamar_fin = s_tamar.resample("MS").last() if not s_tamar.empty else pd.Series(dtype=float)
+    hist_prom = s_hist.resample("MS").mean() if not s_hist.empty else pd.Series(dtype=float)
+    hist_fin = s_hist.resample("MS").last() if not s_hist.empty else pd.Series(dtype=float)
+
+    s_prom = tamar_prom.combine_first(hist_prom) if not tamar_prom.empty else hist_prom
+    s_fin = tamar_fin.combine_first(hist_fin) if not tamar_fin.empty else hist_fin
+
+    if not s_prom.empty:
+        fuente_str = f"{orig_tamar} + {orig_hist} ({len(s_prom)} meses, últ: {s_prom.index.max().strftime('%Y-%m')})"
+    else:
+        fuente_str = "ERROR (0 obs)"
+    return s_prom, s_fin, fuente_str
 
 def build_observatorio_dataset(start_date: str = "2018-01-01"):
     hoy = pd.Timestamp.today().strftime("%Y-%m-%d")
@@ -320,62 +431,83 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
             )
 
         if not s_raw.empty:
-            s_prom = s_raw.resample("MS").mean()
-            s_fin = s_raw.resample("MS").last()
-            series_dict[f"{nombre}_prom"] = s_prom
-            series_dict[f"{nombre}_fin"] = s_fin
-            fuentes_detalle[nombre] = f"{origen} ({len(s_prom)} meses, últ: {s_prom.index.max().strftime('%Y-%m')})"
+            if cfg.get("tipo") == "flujo":
+                s_mes = s_raw.resample("MS").sum(min_count=1)
+                series_dict[f"{nombre}_mes"] = s_mes
+                fuentes_detalle[nombre] = f"{origen} [flujo] ({len(s_mes)} meses, últ: {s_mes.index.max().strftime('%Y-%m')})"
+            else:
+                s_prom = s_raw.resample("MS").mean()
+                s_fin = s_raw.resample("MS").last()
+                series_dict[f"{nombre}_prom"] = s_prom
+                series_dict[f"{nombre}_fin"] = s_fin
+                fuentes_detalle[nombre] = f"{origen} ({len(s_prom)} meses, últ: {s_prom.index.max().strftime('%Y-%m')})"
         else:
             fuentes_detalle[nombre] = "ERROR (0 obs)"
 
         print(f"[{nombre}] -> {fuentes_detalle[nombre]}")
         time.sleep(0.15)
 
+    pf_prom, pf_fin, fuente_pf = obtener_tasa_pasiva_empalmada(catalogo_bcra, start_date=start_date, hoy=hoy)
+    if not pf_prom.empty:
+        series_dict["tasa_plazo_fijo_prom"] = pf_prom
+        series_dict["tasa_plazo_fijo_fin"] = pf_fin
+    fuentes_detalle["tasa_plazo_fijo"] = fuente_pf
+    print(f"[tasa_plazo_fijo] -> {fuente_pf}")
+
     df = pd.DataFrame(series_dict)
     df.index = pd.to_datetime(df.index)
     df = df.sort_index()
     df.index.name = "fecha"
 
-    columnas_base = list(SERIES_INDEC_CONFIG.keys()) + [
-        f"{k}_{s}" for k in SERIES_BCRA_CONFIG for s in ("prom", "fin")
-    ]
+    # Garantizar columnas base
+    columnas_base = list(SERIES_INDEC_CONFIG.keys()) + ["tasa_plazo_fijo_prom", "tasa_plazo_fijo_fin"]
+    for k, cfg in SERIES_BCRA_CONFIG.items():
+        if cfg.get("tipo") == "flujo":
+            columnas_base.append(f"{k}_mes")
+        else:
+            columnas_base.extend([f"{k}_prom", f"{k}_fin"])
+
     for col in columnas_base:
         if col not in df.columns:
             df[col] = np.nan
         df[col] = pd.to_numeric(df[col], errors="coerce")
 
+    # Saldos reales (Base 100 al inicio de la serie)
     m2_real_raw = df["m2_privado_prom"] / df["ipc_general"]
     df["m2_priv_real"] = (m2_real_raw / m2_real_raw.dropna().iloc[0]) * 100 if not m2_real_raw.dropna().empty else np.nan
 
     bm_real_raw = df["base_monetaria_prom"] / df["ipc_general"]
     df["bm_real"] = (bm_real_raw / bm_real_raw.dropna().iloc[0]) * 100 if not bm_real_raw.dropna().empty else np.nan
 
+    cred_real_raw = df["prestamos_privado_pesos_prom"] / df["ipc_general"]
+    df["credito_priv_real"] = (cred_real_raw / cred_real_raw.dropna().iloc[0]) * 100 if not cred_real_raw.dropna().empty else np.nan
+
+    # Brecha remonetización vs. actividad (p.p. interanuales)
     df["brecha_remonetizacion_ia"] = (
         df["m2_priv_real"].pct_change(12, fill_method=None)
         - df["emae_se"].pct_change(12, fill_method=None)
     ) * 100
 
-    mult = df["m2_privado_fin"] / df["base_monetaria_fin"]
-    if not mult.dropna().empty:
-        mediana = mult.dropna().median()
-        if mediana > 100:
-            mult = mult / 1000.0
-        elif mediana < 0.01:
-            mult = mult * 1000.0
-    df["multiplicador_m2"] = mult
+    # Multiplicador monetario y ratios del bloque Tesoro / Crédito
+    df["multiplicador_m2"] = alinear_escala_monetaria(df["m2_privado_fin"], df["base_monetaria_fin"])
+    df["colchon_tesoro_bm"] = alinear_escala_monetaria(df["depositos_tesoro_bcra_fin"], df["base_monetaria_fin"]) * 100
+    df["ratio_credito_liquidez"] = alinear_escala_monetaria(df["prestamos_privado_pesos_prom"], df["m2_privado_prom"]) * 100
 
+    # Tasas nominales, spread y tasa real ex-post (Fisher)
     df["spread_tasas"] = df["tasa_adelantos_prom"] - df["tasa_plazo_fijo_prom"]
     pi_ia = df["ipc_general"].pct_change(12, fill_method=None)
     df["tasa_activa_real_expost"] = (
         ((1 + df["tasa_adelantos_prom"] / 100) / (1 + pi_ia)) - 1
     ) * 100
 
+    # Salarios reales (Base 100), precios relativos e ITCRM
     sal_real_raw = df["indice_salarios"] / df["ipc_general"]
     df["salario_real"] = (sal_real_raw / sal_real_raw.dropna().iloc[0]) * 100 if not sal_real_raw.dropna().empty else np.nan
 
     df["ratio_bienes_servicios"] = df["ipc_bienes"] / df["ipc_servicios"]
     df["itcrm"] = df["itcrm_prom"]
 
+    # Pass-through móvil a 6 meses
     var_tc_6m = df["tc_mayorista_prom"].pct_change(6, fill_method=None)
     var_tc_6m_estable = var_tc_6m.where(var_tc_6m.abs() >= 0.005)
     df["passthrough_bienes_6m"] = df["ipc_bienes"].pct_change(6, fill_method=None) / var_tc_6m_estable
