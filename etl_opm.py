@@ -59,7 +59,7 @@ def buscar_id_datos_gob(
     preferir_palabras: list = None,
     max_start: str = "2020-01-01",
     min_end: str = "2024-06-01"
-) -> str:
+) -> tuple[str, str]:
     params = {"q": query, "limit": 50}
     resp = session_gob.get("https://apis.datos.gob.ar/series/api/search/", params=params, timeout=25)
     resp.raise_for_status()
@@ -86,12 +86,12 @@ def buscar_id_datos_gob(
         bonus = 0
         if preferir_palabras:
             bonus = sum(1 for p in preferir_palabras if p.lower() in texto_completo)
-        candidatos.append((bonus, fin, -len(titulo), sid, titulo))
+        candidatos.append((bonus, fin, -len(titulo), sid, field.get("title", "")))
 
     if not candidatos:
-        return ""
+        return "", ""
     candidatos.sort(reverse=True)
-    return candidatos[0][3]
+    return candidatos[0][3], candidatos[0][4]
 
 def resolver_datos_gob(
     nombre: str,
@@ -115,7 +115,7 @@ def resolver_datos_gob(
             pass
 
     try:
-        sid_encontrado = buscar_id_datos_gob(
+        sid_encontrado, titulo_encontrado = buscar_id_datos_gob(
             query_busqueda,
             requerir_palabras=requerir,
             evitar_palabras=evitar,
@@ -127,7 +127,7 @@ def resolver_datos_gob(
             s = descargar_serie_datos_gob(sid_encontrado, start_date=start_date)
             if len(s) >= min_obs:
                 s.name = nombre
-                return s, f"DatosGob-Search ({sid_encontrado})"
+                return s, f"DatosGob ({sid_encontrado}: {titulo_encontrado[:45]})"
     except Exception as e:
         print(f"[AVISO] Búsqueda fallida para {nombre}: {e}")
 
@@ -187,13 +187,25 @@ def descargar_bcra_directo(catalogo: dict, palabras_clave: list, desde: str, has
     df = df.drop_duplicates(subset=["fecha"]).set_index("fecha").sort_index()
     return pd.to_numeric(df["valor"], errors="coerce").dropna()
 
+def normalizar_a_millones(s: pd.Series) -> pd.Series:
+    """
+    En Argentina 2024-2026, los agregados monetarios en millones de pesos rondan
+    10^7 (decenas de billones). Si el máximo supera 5e8, la serie está en miles
+    de pesos y se divide por 1.000 para homogeneizar todas las unidades.
+    """
+    if s.empty:
+        return s
+    if s.abs().max() > 5e8:
+        return s / 1000.0
+    return s
+
 def alinear_escala_monetaria(numerador: pd.Series, denominador: pd.Series) -> pd.Series:
-    """Corrige diferencias entre series expresadas en miles vs. millones de pesos."""
+    """Asegura consistencia de escala entre agregados monetarios (ratios entre 0.01 y 20)."""
     ratio = numerador / denominador
     validos = ratio.dropna()
     if not validos.empty:
         mediana = validos.abs().median()
-        if mediana > 500:
+        if mediana > 20:
             ratio = ratio / 1000.0
         elif 0 < mediana < 0.005:
             ratio = ratio * 1000.0
@@ -244,6 +256,7 @@ SERIES_INDEC_CONFIG = {
 SERIES_BCRA_CONFIG = {
     "base_monetaria": {
         "tipo": "stock",
+        "en_pesos": True,
         "bcra_kw": ["base monetaria", "total"],
         "gob_ids": ["174.1_BAS_MON_0_0_15", "331.2_BASE_MONETARIA_0_M_15"],
         "query": "base monetaria",
@@ -253,6 +266,7 @@ SERIES_BCRA_CONFIG = {
     },
     "m2_privado": {
         "tipo": "stock",
+        "en_pesos": True,
         "bcra_kw": ["m2", "privado"],
         "gob_ids": ["174.1_M2_PRIV_0_0_10", "331.2_M2_PRIVADO_0_M_10"],
         "query": "m2 privado",
@@ -262,6 +276,7 @@ SERIES_BCRA_CONFIG = {
     },
     "reservas_brutas": {
         "tipo": "stock",
+        "en_pesos": False,
         "bcra_kw": ["reservas internacionales"],
         "gob_ids": ["175.1_RES_INT_0_0_19", "89.2_TS_INTEL_0_M_20"],
         "query": "reservas internacionales",
@@ -271,6 +286,7 @@ SERIES_BCRA_CONFIG = {
     },
     "tasa_adelantos": {
         "tipo": "stock",
+        "en_pesos": False,
         "bcra_kw": ["adelantos en cuenta corriente"],
         "gob_ids": ["89.2_TS_ADEL_0_M_27"],
         "query": "adelantos en cuenta corriente",
@@ -280,6 +296,7 @@ SERIES_BCRA_CONFIG = {
     },
     "tc_mayorista": {
         "tipo": "stock",
+        "en_pesos": False,
         "bcra_kw": ["tipo de cambio mayorista"],
         "gob_ids": ["168.1_T_CAMBIOR_D_0_0_26"],
         "query": "tipo de cambio mayorista",
@@ -289,6 +306,7 @@ SERIES_BCRA_CONFIG = {
     },
     "itcrm": {
         "tipo": "stock",
+        "en_pesos": False,
         "bcra_kw": ["itcrm"],
         "gob_ids": [
             "116.3_ITCRM_0_0_5",
@@ -305,18 +323,19 @@ SERIES_BCRA_CONFIG = {
         ],
         "preferir": ["multilateral", "indice", "general"]
     },
-    # --- NUEVO BLOQUE: ESTERILIZACIÓN DEL TESORO Y CANAL DEL CRÉDITO ---
     "depositos_tesoro_bcra": {
         "tipo": "stock",
+        "en_pesos": True,
         "bcra_kw": ["depositos", "gobierno"],
-        "gob_ids": ["174.1_DEP_GOB_NA_0_0_24", "174.1_DEP_SEC_PU_0_0_24", "331.2_DEPOSITOS_GOB_0_M_26"],
-        "query": "depositos gobierno nacional",
+        "gob_ids": ["174.1_DEP_GOB_NA_0_0_24", "331.2_DEPOSITOS_GOB_0_M_26"],
+        "query": "depositos gobierno nacional bcra",
         "requerir": ["gobierno"],
-        "evitar": ["variacion", "dolares", "privado", "pib", "pbi"],
-        "preferir": ["deposito", "nacional", "bcra", "pesos", "balance"]
+        "evitar": ["variacion", "dolares", "privado", "pib", "pbi", "entidades financieras"],
+        "preferir": ["bcra", "nacional", "pesos", "balance"]
     },
     "prestamos_privado_pesos": {
         "tipo": "stock",
+        "en_pesos": True,
         "bcra_kw": ["prestamos", "sector privado", "pesos"],
         "gob_ids": ["174.1_PRE_SEC_PR_0_0_23", "89.2_PR_SEC_PR_0_M_29"],
         "query": "prestamos sector privado pesos",
@@ -326,6 +345,7 @@ SERIES_BCRA_CONFIG = {
     },
     "factor_bm_externo": {
         "tipo": "flujo",
+        "en_pesos": True,
         "bcra_kw": ["sector externo", "base monetaria"],
         "gob_ids": ["174.2_SEC_EXT_0_0_15", "331.3_SECTOR_EXTERNO_0_M_15"],
         "query": "factores explicacion base monetaria sector externo",
@@ -335,6 +355,7 @@ SERIES_BCRA_CONFIG = {
     },
     "factor_bm_tesoro": {
         "tipo": "flujo",
+        "en_pesos": True,
         "bcra_kw": ["sector publico", "base monetaria"],
         "gob_ids": ["174.2_SEC_PUB_0_0_15", "331.3_SECTOR_PUBLICO_0_M_15"],
         "query": "factores explicacion base monetaria sector publico",
@@ -431,16 +452,21 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
             )
 
         if not s_raw.empty:
+            if cfg.get("en_pesos"):
+                s_raw = normalizar_a_millones(s_raw)
+
             if cfg.get("tipo") == "flujo":
                 s_mes = s_raw.resample("MS").sum(min_count=1)
                 series_dict[f"{nombre}_mes"] = s_mes
-                fuentes_detalle[nombre] = f"{origen} [flujo] ({len(s_mes)} meses, últ: {s_mes.index.max().strftime('%Y-%m')})"
+                ult_val = s_mes.dropna().iloc[-1]
+                fuentes_detalle[nombre] = f"{origen} [flujo] ({len(s_mes)} meses, últ: {s_mes.index.max().strftime('%Y-%m')} = {ult_val:,.0f} $M)"
             else:
                 s_prom = s_raw.resample("MS").mean()
                 s_fin = s_raw.resample("MS").last()
                 series_dict[f"{nombre}_prom"] = s_prom
                 series_dict[f"{nombre}_fin"] = s_fin
-                fuentes_detalle[nombre] = f"{origen} ({len(s_prom)} meses, últ: {s_prom.index.max().strftime('%Y-%m')})"
+                ult_val = s_fin.dropna().iloc[-1]
+                fuentes_detalle[nombre] = f"{origen} ({len(s_prom)} meses, últ: {s_prom.index.max().strftime('%Y-%m')} = {ult_val:,.1f})"
         else:
             fuentes_detalle[nombre] = "ERROR (0 obs)"
 
@@ -459,7 +485,6 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
     df = df.sort_index()
     df.index.name = "fecha"
 
-    # Garantizar columnas base
     columnas_base = list(SERIES_INDEC_CONFIG.keys()) + ["tasa_plazo_fijo_prom", "tasa_plazo_fijo_fin"]
     for k, cfg in SERIES_BCRA_CONFIG.items():
         if cfg.get("tipo") == "flujo":
@@ -488,7 +513,7 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
         - df["emae_se"].pct_change(12, fill_method=None)
     ) * 100
 
-    # Multiplicador monetario y ratios del bloque Tesoro / Crédito
+    # Multiplicador monetario y ratios del bloque Tesoro / Crédito (ya en millones de pesos)
     df["multiplicador_m2"] = alinear_escala_monetaria(df["m2_privado_fin"], df["base_monetaria_fin"])
     df["colchon_tesoro_bm"] = alinear_escala_monetaria(df["depositos_tesoro_bcra_fin"], df["base_monetaria_fin"]) * 100
     df["ratio_credito_liquidez"] = alinear_escala_monetaria(df["prestamos_privado_pesos_prom"], df["m2_privado_prom"]) * 100
