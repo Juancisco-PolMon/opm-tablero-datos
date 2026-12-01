@@ -158,7 +158,19 @@ def build_observatorio_dataset(start_date: str = "2018-01-01") -> pd.DataFrame:
     df = df.replace([np.inf, -np.inf], np.nan)
     return df
 
-# Exportar JSON limpio para tablero web
+# ==============================================================================
+# 3. EXPORTACIÓN (LOAD)
+# ==============================================================================
+
+if __name__ == "__main__":
+    panel = build_observatorio_dataset(start_date="2018-01-01")
+
+    # Exportar Parquet y Stata (asegurando float64 para evitar fallos por columnas vacías)
+    panel.to_parquet("opm_base_maestra.parquet")
+    df_stata = panel.astype("float64").reset_index()
+    df_stata.to_stata("opm_series_svar.dta", write_index=False, version=118)
+
+    # Exportar JSON limpio para tablero web (convierte NaN en null estricto)
     df_web = panel.reset_index()
     df_web["fecha"] = df_web["fecha"].dt.strftime("%Y-%m-%d")
     df_web = df_web.astype(object).where(pd.notnull(df_web), None)
@@ -168,5 +180,9 @@ def build_observatorio_dataset(start_date: str = "2018-01-01") -> pd.DataFrame:
         "data": df_web.to_dict(orient="records")
     }
 
+    with open("opm_tablero.json", "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=2, allow_nan=False)
+
+    print(f"[FINALIZADO] Filas exportadas: {len(df_web)}")
     with open("opm_tablero.json", "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2, allow_nan=False)
