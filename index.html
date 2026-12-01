@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Observatorio de Política Monetaria</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script crossorigin src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+  <script crossorigin src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+  <script crossorigin src="https://cdn.jsdelivr.net/npm/prop-types@15.8.1/prop-types.min.js"></script>
+  <script crossorigin src="https://cdn.jsdelivr.net/npm/react-is@18.3.1/umd/react-is.production.min.js"></script>
+  <script crossorigin src="https://cdn.jsdelivr.net/npm/recharts@2.12.7/umd/Recharts.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.24.7/babel.min.js"></script>
+  <style>
+    html, body { margin: 0; background: #E9EEF2; }
+    button:focus-visible { outline: 2px solid #0E6E6A; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <div id="root">
+    <p style="font-family:system-ui,sans-serif;text-align:center;margin-top:3rem;color:#5E6E7E">Cargando tablero…</p>
+  </div>
+
+  <script type="text/babel" data-presets="react">
+    const { useEffect, useMemo, useState, useCallback } = React;
+
+    if (!window.Recharts) {
+      document.getElementById("root").innerHTML =
+        '<p style="font-family:system-ui,sans-serif;text-align:center;margin-top:3rem;color:#B03A48">No se pudo cargar la librería de gráficos (Recharts). Revisá tu conexión y recargá la página.</p>';
+      throw new Error("Recharts no disponible");
+    }
+
+    const {
+      ResponsiveContainer, LineChart, Line, BarChart, Bar, ComposedChart, XAxis, YAxis,
+      CartesianGrid, Tooltip, Legend, ReferenceLine,
+    } = window.Recharts;
+
+    /* ---------- Íconos (SVG en línea, estilo Lucide) ---------- */
+    const mkIcon = (children) => ({ size = 16, className = "", style }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+        className={className} style={style} aria-hidden="true">{children}</svg>
+    );
+    const RefreshCw = mkIcon(<><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" /></>);
+    const AlertTriangle = mkIcon(<><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></>);
+    const TrendingUp = mkIcon(<><polyline points="22 7 13.5 15.5 8.5 10.5 2 17" /><polyline points="16 7 22 7 22 13" /></>);
+    const TrendingDown = mkIcon(<><polyline points="22 17 13.5 8.5 8.5 13.5 2 7" /><polyline points="16 17 22 17 22 11" /></>);
+    const Minus = mkIcon(<path d="M5 12h14" />);
+    const Percent = mkIcon(<><line x1="19" x2="5" y1="5" y2="19" /><circle cx="6.5" cy="6.5" r="2.5" /><circle cx="17.5" cy="17.5" r="2.5" /></>);
+    const Globe2 = mkIcon(<><circle cx="12" cy="12" r="10" /><path d="M2 12h20" /><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" /></>);
+    const Landmark = mkIcon(<><path d="M3 22h18" /><path d="M6 18v-7" /><path d="M10 18v-7" /><path d="M14 18v-7" /><path d="M18 18v-7" /><path d="M12 2 20 7H4z" /></>);
+
+    /* ---------- Configuración ---------- */
+    const URL_DATOS =
+      "https://raw.githubusercontent.com/Juancisco-PolMon/opm-tablero-datos/refs/heads/main/opm_tablero.json";
+
+    const C = {
+      fondo: "#E9EEF2", panel: "#F8FAFB", tinta: "#16283A", suave: "#5E6E7E", borde: "#C8D2DB",
+      teal: "#0E6E6A", ocre: "#C48A14", rojo: "#B03A48", acero: "#4B73A0", violeta: "#6B4E8F",
+    };
+
+    const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+    const etiquetaFecha = (f) => {
+      if (!f) return "";
+      const [a, m] = f.split("-");
+      return `${MESES[Number(m) - 1]}-${a.slice(2)}`;
+    };
+    const fmt = (v, d = 1) =>
+      v === null || v === undefined || Number.isNaN(Number(v))
+        ? "s/d"
+        : Number(v).toLocaleString("es-AR", { minimumFractionDigits: d, maximumFractionDigits: d });
+
+    const INDICADORES = [
+      { k: "m2_priv_real", nombre: "M2 privado real", unidad: "índice", d: 1 },
+      { k: "bm_real", nombre: "Base monetaria real", unidad: "índice", d: 1 },
+      { k: "emae_se", nombre: "EMAE desest.", unidad: "índice", d: 1 },
+      { k: "brecha_remonetizacion_ia", nombre: "Brecha de remonetización", unidad: "%", d: 1 },
+      { k: "multiplicador_m2", nombre: "Multiplicador M2", unidad: "x", d: 2 },
+      { k: "spread_tasas", nombre: "Spread de tasas", unidad: "p.p.", d: 1 },
+      { k: "tasa_activa_real_expost", nombre: "Tasa activa real ex post", unidad: "%", d: 1 },
+      { k: "salario_real", nombre: "Salario real", unidad: "índice", d: 1 },
+      { k: "itcrm", nombre: "ITCRM", unidad: "índice", d: 1 },
+    ];
+
+    const RANGOS = [
+      { id: 12, txt: "12 meses" },
+      { id: 24, txt: "24 meses" },
+      { id: 0, txt: "Todo" },
+    ];
+
+    const SECCIONES = [
+      { id: "dinero", txt: "Dinero y actividad", icon: Landmark },
+      { id: "tasas", txt: "Tasas", icon: Percent },
+      { id: "precios", txt: "Precios y tipo de cambio", icon: Globe2 },
+    ];
+
+    /* ---------- Componentes ---------- */
+    function Panel({ titulo, nota, children, alto = 300 }) {
+      return (
+        <section className="rounded-md border p-4" style={{ background: C.panel, borderColor: C.borde }}>
+          <h3 className="text-base font-semibold" style={{ color: C.tinta, fontFamily: "Georgia, 'Times New Roman', serif" }}>
+            {titulo}
+          </h3>
+          {nota && <p className="mt-0.5 mb-3 text-xs leading-snug max-w-prose" style={{ color: C.suave }}>{nota}</p>}
+          <div style={{ height: alto }} className={nota ? "" : "mt-3"}>{children}</div>
+        </section>
+      );
+    }
+
+    function TooltipOPM({ active, payload, label }) {
+      if (!active || !payload || !payload.length) return null;
+      return (
+        <div className="rounded border px-3 py-2 text-xs shadow-sm" style={{ background: C.panel, borderColor: C.borde, color: C.tinta }}>
+          <div className="font-semibold mb-1">{label}</div>
+          {payload.map((p) => (
+            <div key={p.dataKey} className="flex items-center gap-2">
+              <span className="inline-block w-2 h-2 rounded-full" style={{ background: p.color }} />
+              <span>{p.name}:</span>
+              <span className="font-medium tabular-nums">{fmt(p.value, 2)}</span>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    const ejes = {
+      x: { dataKey: "etiqueta", tick: { fontSize: 11, fill: C.suave }, tickLine: false, axisLine: { stroke: C.borde }, minTickGap: 24 },
+      y: { tick: { fontSize: 11, fill: C.suave }, tickLine: false, axisLine: false, width: 44 },
+    };
+
+    function Lineas({ datos, series, refY, derecha }) {
+      return (
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={datos} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+            <CartesianGrid stroke={C.borde} strokeDasharray="3 3" vertical={false} />
+            <XAxis {...ejes.x} />
+            <YAxis yAxisId="l" {...ejes.y} domain={["auto", "auto"]} tickFormatter={(v) => fmt(v, 0)} />
+            {derecha && <YAxis yAxisId="r" orientation="right" {...ejes.y} domain={["auto", "auto"]} tickFormatter={(v) => fmt(v, 0)} />}
+            <Tooltip content={<TooltipOPM />} />
+            <Legend iconType="plainline" wrapperStyle={{ fontSize: 12 }} />
+            {refY !== undefined && <ReferenceLine yAxisId="l" y={refY} stroke={C.suave} strokeDasharray="4 4" />}
+            {series.map((s) => (
+              <Line
+                key={s.k} yAxisId={s.eje || "l"} type="monotone" dataKey={s.k} name={s.nombre}
+                stroke={s.color} strokeWidth={s.ancho || 2} strokeDasharray={s.dash} dot={false}
+                activeDot={{ r: 4 }} connectNulls isAnimationActive={false}
+              />
+            ))}
+          </LineChart>
+        </ResponsiveContainer>
+      );
+    }
+
+    function Kpi({ def, actual, previo }) {
+      const v = actual ? actual[def.k] : null;
+      const p = previo ? previo[def.k] : null;
+      const delta = v != null && p != null ? v - p : null;
+      const Icono = delta == null || Math.abs(delta) < 1e-9 ? Minus : delta > 0 ? TrendingUp : TrendingDown;
+      return (
+        <div className="rounded-md border px-3 py-2.5" style={{ background: C.panel, borderColor: C.borde }}>
+          <div className="text-xs" style={{ color: C.suave }}>{def.nombre}</div>
+          <div className="mt-1 flex items-baseline gap-1.5">
+            <span className="text-xl font-semibold tabular-nums" style={{ color: C.tinta, fontFamily: "Georgia, serif" }}>
+              {fmt(v, def.d)}
+            </span>
+            <span className="text-xs" style={{ color: C.suave }}>{def.unidad}</span>
+          </div>
+          <div className="mt-1 flex items-center gap-1 text-xs tabular-nums" style={{ color: C.suave }}>
+            <Icono size={13} />
+            {delta == null ? "sin variación" : `${delta > 0 ? "+" : ""}${fmt(delta, def.d)} vs. mes previo`}
+          </div>
+        </div>
+      );
+    }
+
+    function OPMTablero() {
+      const [crudo, setCrudo] = useState(null);
+      const [actualizado, setActualizado] = useState("");
+      const [cargando, setCargando] = useState(true);
+      const [error, setError] = useState(null);
+      const [rango, setRango] = useState(24);
+      const [seccion, setSeccion] = useState("dinero");
+
+      const cargar = useCallback(async () => {
+        setCargando(true);
+        setError(null);
+        try {
+          const r = await fetch(URL_DATOS, { cache: "no-store" });
+          if (!r.ok) throw new Error(`El servidor respondió ${r.status}`);
+          const j = await r.json();
+          if (!Array.isArray(j.data) || j.data.length === 0) throw new Error("El archivo no contiene datos");
+          setCrudo(j.data);
+          setActualizado(j.updated_at || "");
+        } catch (e) {
+          setError(e.message || "No se pudo descargar el archivo");
+        } finally {
+          setCargando(false);
+        }
+      }, []);
+
+      useEffect(() => { cargar(); }, [cargar]);
+
+      const datos = useMemo(() => {
+        if (!crudo) return [];
+        const ord = [...crudo]
+          .sort((a, b) => a.fecha.localeCompare(b.fecha))
+          .map((d) => ({ ...d, etiqueta: etiquetaFecha(d.fecha) }));
+        return rango ? ord.slice(-rango) : ord;
+      }, [crudo, rango]);
+
+      const actual = datos[datos.length - 1];
+      const previo = datos[datos.length - 2];
+
+      return (
+        <div className="min-h-screen w-full" style={{ background: C.fondo, color: C.tinta, fontFamily: "system-ui, -apple-system, 'Segoe UI', sans-serif" }}>
+          <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+            <header className="flex flex-wrap items-end justify-between gap-3 border-b pb-4" style={{ borderColor: C.tinta }}>
+              <div>
+                <h1 className="text-2xl sm:text-3xl font-bold" style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}>
+                  Observatorio de Política Monetaria
+                </h1>
+                <p className="mt-1 text-sm" style={{ color: C.suave }}>
+                  Remonetización, tasas, salarios y tipo de cambio real en Argentina
+                </p>
+              </div>
+              <div className="flex items-center gap-3 text-xs" style={{ color: C.suave }}>
+                {actualizado && <span>Datos al {actualizado}</span>}
+                <button
+                  onClick={cargar} disabled={cargando}
+                  className="flex items-center gap-1.5 rounded border px-3 py-1.5 font-medium"
+                  style={{ borderColor: C.tinta, color: C.tinta, background: C.panel }}
+                >
+                  <RefreshCw size={14} className={cargando ? "animate-spin" : ""} />
+                  {cargando ? "Actualizando" : "Actualizar datos"}
+                </button>
+              </div>
+            </header>
+
+            {error && (
+              <div className="mt-6 flex items-start gap-3 rounded-md border p-4" style={{ borderColor: C.rojo, background: "#F7E6E8" }}>
+                <AlertTriangle size={18} style={{ color: C.rojo }} className="mt-0.5 shrink-0" />
+                <div className="text-sm">
+                  <p className="font-semibold" style={{ color: C.rojo }}>No se pudieron cargar los datos</p>
+                  <p className="mt-0.5">{error}. Revisá tu conexión y volvé a intentar con “Actualizar datos”.</p>
+                </div>
+              </div>
+            )}
+
+            {cargando && !crudo && (
+              <p className="mt-10 text-center text-sm" style={{ color: C.suave }}>Descargando datos desde GitHub…</p>
+            )}
+
+            {crudo && (
+              <>
+                <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                  {INDICADORES.map((d) => <Kpi key={d.k} def={d} actual={actual} previo={previo} />)}
+                </div>
+
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+                  <nav className="flex flex-wrap gap-1" aria-label="Secciones">
+                    {SECCIONES.map(({ id, txt, icon: Icon }) => {
+                      const on = seccion === id;
+                      return (
+                        <button
+                          key={id} onClick={() => setSeccion(id)} aria-pressed={on}
+                          className="flex items-center gap-1.5 rounded px-3 py-1.5 text-sm font-medium"
+                          style={{ background: on ? C.tinta : "transparent", color: on ? "#fff" : C.tinta, border: `1px solid ${on ? C.tinta : C.borde}` }}
+                        >
+                          <Icon size={15} />{txt}
+                        </button>
+                      );
+                    })}
+                  </nav>
+                  <div className="flex items-center gap-1 text-sm">
+                    <span className="mr-1" style={{ color: C.suave }}>Período</span>
+                    {RANGOS.map((r) => {
+                      const on = rango === r.id;
+                      return (
+                        <button
+                          key={r.id} onClick={() => setRango(r.id)} aria-pressed={on}
+                          className="rounded px-2.5 py-1 text-xs font-medium"
+                          style={{ background: on ? C.teal : "transparent", color: on ? "#fff" : C.tinta, border: `1px solid ${on ? C.teal : C.borde}` }}
+                        >
+                          {r.txt}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <main className="mt-4 grid gap-4 lg:grid-cols-2">
+                  {seccion === "dinero" && (
+                    <>
+                      <Panel titulo="Dinero real y actividad" nota="M2 privado y base monetaria reales (eje izquierdo) frente al EMAE desestacionalizado (eje derecho).">
+                        <Lineas
+                          datos={datos} derecha
+                          series={[
+                            { k: "m2_priv_real", nombre: "M2 privado real", color: C.teal },
+                            { k: "bm_real", nombre: "Base monetaria real", color: C.ocre },
+                            { k: "emae_se", nombre: "EMAE (der.)", color: C.violeta, eje: "r", dash: "5 3" },
+                          ]}
+                        />
+                      </Panel>
+                      <Panel titulo="Brecha de remonetización" nota="Distancia entre el nivel de dinero observado y el esperado según la actividad. Valores negativos indican dinero por debajo de lo esperado.">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={datos} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                            <CartesianGrid stroke={C.borde} strokeDasharray="3 3" vertical={false} />
+                            <XAxis {...ejes.x} />
+                            <YAxis {...ejes.y} tickFormatter={(v) => fmt(v, 0)} />
+                            <Tooltip content={<TooltipOPM />} />
+                            <ReferenceLine y={0} stroke={C.tinta} />
+                            <Bar dataKey="brecha_remonetizacion_ia" name="Brecha (%)" fill={C.acero} radius={[2, 2, 0, 0]} isAnimationActive={false} />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </Panel>
+                      <div className="lg:col-span-2">
+                        <Panel titulo="Multiplicador de M2" nota="Cuántos pesos de M2 se generan por cada peso de base monetaria." alto={240}>
+                          <Lineas datos={datos} series={[{ k: "multiplicador_m2", nombre: "Multiplicador M2", color: C.rojo }]} />
+                        </Panel>
+                      </div>
+                    </>
+                  )}
+
+                  {seccion === "tasas" && (
+                    <>
+                      <Panel titulo="Tasas de adelantos y plazo fijo" nota="Promedios mensuales, en % nominal anual.">
+                        <Lineas
+                          datos={datos}
+                          series={[
+                            { k: "tasa_adelantos_prom", nombre: "Adelantos", color: C.rojo },
+                            { k: "tasa_plazo_fijo_prom", nombre: "Plazo fijo", color: C.teal },
+                          ]}
+                        />
+                      </Panel>
+                      <Panel titulo="Spread de tasas" nota="Diferencia entre la tasa de adelantos y la de plazo fijo, en puntos porcentuales.">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <ComposedChart data={datos} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                            <CartesianGrid stroke={C.borde} strokeDasharray="3 3" vertical={false} />
+                            <XAxis {...ejes.x} />
+                            <YAxis {...ejes.y} tickFormatter={(v) => fmt(v, 0)} />
+                            <Tooltip content={<TooltipOPM />} />
+                            <Bar dataKey="spread_tasas" name="Spread (p.p.)" fill={C.ocre} radius={[2, 2, 0, 0]} isAnimationActive={false} />
+                          </ComposedChart>
+                        </ResponsiveContainer>
+                      </Panel>
+                      <div className="lg:col-span-2">
+                        <Panel titulo="Tasa activa real ex post" nota="Tasa de adelantos descontada la inflación efectivamente observada. Sobre cero, el crédito es caro en términos reales." alto={240}>
+                          <Lineas datos={datos} refY={0} series={[{ k: "tasa_activa_real_expost", nombre: "Tasa activa real (%)", color: C.violeta }]} />
+                        </Panel>
+                      </div>
+                    </>
+                  )}
+
+                  {seccion === "precios" && (
+                    <>
+                      <Panel titulo="Salario real" nota="Índice de salario deflactado por precios.">
+                        <Lineas datos={datos} series={[{ k: "salario_real", nombre: "Salario real", color: C.teal }]} />
+                      </Panel>
+                      <Panel titulo="Tipo de cambio real multilateral" nota="ITCRM: valores más altos indican un peso más depreciado en términos reales.">
+                        <Lineas datos={datos} series={[{ k: "itcrm", nombre: "ITCRM", color: C.acero }]} />
+                      </Panel>
+                      <Panel titulo="Precios relativos" nota="Cociente entre precios de bienes y de servicios." alto={240}>
+                        <Lineas datos={datos} series={[{ k: "ratio_bienes_servicios", nombre: "Bienes / servicios", color: C.ocre }]} />
+                      </Panel>
+                      <Panel titulo="Traspaso del tipo de cambio a precios (6 meses)" nota="Coeficiente de pass-through acumulado a seis meses, para bienes y servicios." alto={240}>
+                        <Lineas
+                          datos={datos}
+                          series={[
+                            { k: "passthrough_bienes_6m", nombre: "Bienes", color: C.rojo },
+                            { k: "passthrough_servicios_6m", nombre: "Servicios", color: C.violeta },
+                          ]}
+                        />
+                      </Panel>
+                    </>
+                  )}
+                </main>
+
+                <footer className="mt-6 border-t pt-3 text-xs" style={{ borderColor: C.borde, color: C.suave }}>
+                  Fuente: Observatorio de Política Monetaria. “s/d” indica dato no disponible.
+                </footer>
+              </>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<OPMTablero />);
+  </script>
+</body>
+</html>
