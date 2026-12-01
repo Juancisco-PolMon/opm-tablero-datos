@@ -36,33 +36,30 @@ session_bcra.mount("https://", LegacySSLAdapter())
 session_bcra.headers.update(HEADERS)
 
 # ==============================================================================
-# 1. EXTRACCIÓN CON DESCUBRIMIENTO DE CATÁLOGO Y DOBLE FUENTE
+# 1. EXTRACCIÓN CON BÚSQUEDA EN CATÁLOGO OFICIAL (EXTRACT)
 # ==============================================================================
 
-def descargar_serie_datos_gob(
-    series_id: str,
-    start_date: str = "2018-01-01",
-    collapse_agg: str = None
-) -> pd.Series:
+def descargar_serie_datos_gob(series_id: str, start_date: str = "2018-01-01") -> pd.Series:
     params = {
         "ids": series_id,
         "start_date": start_date,
-        "limit": 1000,
+        "limit": 5000,
         "format": "csv"
     }
-    if collapse_agg:
-        params["collapse"] = "month"
-        params["collapse_aggregation"] = collapse_agg
-
-    resp = session_gob.get("https://apis.datos.gob.ar/series/api/series/", params=params, timeout=20)
+    resp = session_gob.get("https://apis.datos.gob.ar/series/api/series/", params=params, timeout=25)
     resp.raise_for_status()
     df = pd.read_csv(io.StringIO(resp.text), parse_dates=["indice_tiempo"], index_col="indice_tiempo")
-    df.index = df.index.to_period("M").to_timestamp()
-    return pd.to_numeric(df.iloc[:, 0], errors="coerce").dropna()
+    serie = pd.to_numeric(df.iloc[:, 0], errors="coerce").dropna().sort_index()
+    return serie
 
-def buscar_id_datos_gob(query: str, es_bcra: bool = False, evitar_palabras: list = None) -> str:
-    params = {"q": query, "limit": 30}
-    resp = session_gob.get("https://apis.datos.gob.ar/series/api/search/", params=params, timeout=20)
+def buscar_id_datos_gob(
+    query: str,
+    requerir_palabras: list = None,
+    evitar_palabras: list = None,
+    preferir_palabras: list = None
+) -> str:
+    params = {"q": query, "limit": 50}
+    resp = session_gob.get("https://apis.datos.gob.ar/series/api/search/", params=params, timeout=25)
     resp.raise_for_status()
     resultados = resp.json().get("data", [])
 
@@ -71,33 +68,40 @@ def buscar_id_datos_gob(query: str, es_bcra: bool = False, evitar_palabras: list
         field = item.get("field", {})
         sid = field.get("id", "")
         titulo = field.get("title", "").lower()
-        pub = field.get("dataset_publisher_name", "").lower()
+        units = field.get("units", "").lower()
+        texto_completo = f"{titulo} {units}"
         fin = field.get("time_index_end", "")
-        if not sid or fin < "2024-06-01":
+        inicio = field.get("time_index_start", "")
+
+        if not sid or fin < "2024-06-01" or inicio > "2020-01-01":
             continue
-        if es_bcra and "banco central" not in pub and "bcra" not in pub:
+        if requerir_palabras and not all(p.lower() in texto_completo for p in requerir_palabras):
             continue
-        if evitar_palabras and any(p.lower() in titulo for p in evitar_palabras):
+        if evitar_palabras and any(p.lower() in texto_completo for p in evitar_palabras):
             continue
-        candidatos.append((fin, sid, titulo))
+
+        bonus = 0
+        if preferir_palabras:
+            bonus = sum(1 for p in preferir_palabras if p.lower() in texto_completo)
+        candidatos.append((bonus, fin, sid, titulo))
 
     if not candidatos:
         return ""
     candidatos.sort(reverse=True)
-    return candidatos[0][1]
+    return candidatos[0][2]
 
 def resolver_datos_gob(
     nombre: str,
     ids_candidatos: list,
     query_busqueda: str,
-    es_bcra: bool = False,
+    requerir: list = None,
     evitar: list = None,
-    start_date: str = "2018-01-01",
-    collapse_agg: str = None
+    preferir: list = None,
+    start_date: str = "2018-01-01"
 ) -> tuple[pd.Series, str]:
     for sid in ids_candidatos:
         try:
-            s = descargar_serie_datos_gob(sid, start_date=start_date, collapse_agg=collapse_agg)
+            s = descargar_serie_datos_gob(sid, start_date=start_date)
             if len(s) >= 24 and str(s.index.max()) >= "2024-06-01":
                 s.name = nombre
                 return s, f"DatosGob ({sid})"
@@ -105,9 +109,14 @@ def resolver_datos_gob(
             pass
 
     try:
-        sid_encontrado = buscar_id_datos_gob(query_busqueda, es_bcra=es_bcra, evitar_palabras=evitar)
+        sid_encontrado = buscar_id_datos_gob(
+            query_busqueda,
+            requerir_palabras=requerir,
+            evitar_palabras=evitar,
+            preferir_palabras=preferir
+        )
         if sid_encontrado:
-            s = descargar_serie_datos_gob(sid_encontrado, start_date=start_date, collapse_agg=collapse_agg)
+            s = descargar_serie_datos_gob(sid_encontrado, start_date=start_date)
             if len(s) >= 24:
                 s.name = nombre
                 return s, f"DatosGob-Search ({sid_encontrado})"
@@ -123,11 +132,9 @@ def obtener_catalogo_bcra() -> dict:
             if resp.status_code == 200:
                 items = resp.json().get("results", [])
                 if items:
-                    print(f"[OK] Catálogo BCRA {version} ({len(items)} variables)")
                     return {"version": version, "items": items}
         except Exception:
             pass
-    print("[INFO] BCRA directo no accesible; usando espejo oficial Datos Argentina.")
     return {}
 
 def descargar_bcra_directo(catalogo: dict, palabras_clave: list, desde: str, hasta: str) -> pd.Series:
@@ -179,28 +186,38 @@ def descargar_bcra_directo(catalogo: dict, palabras_clave: list, desde: str, has
 SERIES_INDEC_CONFIG = {
     "emae_se": {
         "ids": ["143.3_NO_PR_2004_A_31"],
-        "query": "emae desestacionalizado indice",
-        "evitar": ["variacion"]
+        "query": "emae desestacionalizado",
+        "requerir": ["emae", "desestacionalizado"],
+        "evitar": ["variacion"],
+        "preferir": ["indice"]
     },
     "ipc_general": {
         "ids": ["148.3_INIVELNAL_DICI_M_26"],
         "query": "ipc nivel general nacional",
-        "evitar": ["variacion", "gba", "pampeana"]
+        "requerir": ["nivel general", "nacional"],
+        "evitar": ["variacion", "gba", "pampeana"],
+        "preferir": ["indice"]
     },
     "ipc_bienes": {
         "ids": ["148.3_IBIENESNAL_DICI_M_24"],
         "query": "ipc bienes nacional",
-        "evitar": ["variacion", "gba"]
+        "requerir": ["bienes", "nacional"],
+        "evitar": ["variacion", "gba"],
+        "preferir": ["indice"]
     },
     "ipc_servicios": {
         "ids": ["148.3_ISERVICNAL_DICI_M_27"],
         "query": "ipc servicios nacional",
-        "evitar": ["variacion", "gba"]
+        "requerir": ["servicios", "nacional"],
+        "evitar": ["variacion", "gba"],
+        "preferir": ["indice"]
     },
     "indice_salarios": {
-        "ids": ["149.1_TL_INDICI_0_M_26", "149.1_TL_REGIS_0_M_31", "149.1_SOR_PRI_0_M_28"],
-        "query": "indice salarios total",
-        "evitar": ["variacion"]
+        "ids": ["149.1_TL_INDICI_0_M_26", "149.1_TL_REGIS_0_M_31"],
+        "query": "indice de salarios",
+        "requerir": ["salario"],
+        "evitar": ["variacion", "no registrado"],
+        "preferir": ["total", "indice"]
     }
 }
 
@@ -209,43 +226,57 @@ SERIES_BCRA_CONFIG = {
         "bcra_kw": ["base monetaria", "total"],
         "gob_ids": ["174.1_BAS_MON_0_0_15", "331.2_BASE_MONETARIA_0_M_15"],
         "query": "base monetaria",
-        "evitar": ["variacion", "circulacion"]
+        "requerir": ["base monetaria"],
+        "evitar": ["variacion", "circulacion", "billetes", "pib", "pbi"],
+        "preferir": ["total", "millones"]
     },
     "m2_privado": {
         "bcra_kw": ["m2", "privado"],
         "gob_ids": ["174.1_M2_PRIV_0_0_10", "331.2_M2_PRIVADO_0_M_10"],
         "query": "m2 privado",
-        "evitar": ["variacion", "transaccional"]
+        "requerir": ["m2", "privado"],
+        "evitar": ["variacion", "transaccional", "pib", "pbi", "dolares"],
+        "preferir": ["millones", "pesos"]
     },
     "reservas_brutas": {
         "bcra_kw": ["reservas internacionales"],
         "gob_ids": ["175.1_RES_INT_0_0_19", "89.2_TS_INTEL_0_M_20"],
         "query": "reservas internacionales",
-        "evitar": ["variacion"]
+        "requerir": ["reservas", "internacionales"],
+        "evitar": ["variacion", "oro", "deg"],
+        "preferir": ["millones", "dolares"]
     },
     "tasa_adelantos": {
         "bcra_kw": ["adelantos en cuenta corriente"],
         "gob_ids": ["89.2_TS_ADEL_0_M_27"],
-        "query": "adelantos cuenta corriente tasa",
-        "evitar": []
+        "query": "adelantos en cuenta corriente",
+        "requerir": ["adelantos"],
+        "evitar": ["monto", "volumen", "variacion"],
+        "preferir": ["tasa", "porcentaje", "tna"]
     },
     "tasa_plazo_fijo": {
         "bcra_kw": ["plazo fijo", "30"],
         "gob_ids": ["89.2_TS_PF_30_0_M_23", "89.2_TS_BADLAR_0_M_24"],
         "query": "tasa plazo fijo",
-        "evitar": ["uva"]
+        "requerir": ["plazo fijo"],
+        "evitar": ["uva", "monto", "volumen", "variacion", "dolares"],
+        "preferir": ["30", "porcentaje", "tna"]
     },
     "tc_mayorista": {
         "bcra_kw": ["tipo de cambio mayorista"],
         "gob_ids": ["168.1_T_CAMBIOR_D_0_0_26"],
         "query": "tipo de cambio mayorista",
-        "evitar": ["variacion"]
+        "requerir": ["tipo de cambio"],
+        "evitar": ["variacion", "real", "multilateral"],
+        "preferir": ["mayorista", "3500", "referencia"]
     },
     "itcrm": {
         "bcra_kw": ["itcrm"],
         "gob_ids": ["116.3_ITCRM_0_0_5"],
-        "query": "itcrm",
-        "evitar": ["brasil", "eeuu", "china", "euro"]
+        "query": "tipo de cambio real multilateral",
+        "requerir": ["multilateral"],
+        "evitar": ["variacion", "brasil", "eeuu", "china", "euro", "chile", "uruguay"],
+        "preferir": ["itcrm", "indice"]
     }
 }
 
@@ -259,46 +290,43 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
             nombre=nombre,
             ids_candidatos=cfg["ids"],
             query_busqueda=cfg["query"],
-            es_bcra=False,
+            requerir=cfg["requerir"],
             evitar=cfg["evitar"],
+            preferir=cfg["preferir"],
             start_date=start_date
         )
-        fuentes_detalle[nombre] = f"{origen} ({len(s)} obs)"
-        print(f"[{nombre}] -> {fuentes_detalle[nombre]}")
         if not s.empty:
-            series_dict[nombre] = s
+            s_mensual = s.resample("MS").last()
+            series_dict[nombre] = s_mensual
+            fuentes_detalle[nombre] = f"{origen} ({len(s_mensual)} meses, últ: {s_mensual.index.max().strftime('%Y-%m')})"
+        else:
+            fuentes_detalle[nombre] = "ERROR (0 obs)"
+        print(f"[{nombre}] -> {fuentes_detalle[nombre]}")
         time.sleep(0.15)
 
     catalogo_bcra = obtener_catalogo_bcra()
     for nombre, cfg in SERIES_BCRA_CONFIG.items():
-        s_diaria = descargar_bcra_directo(catalogo_bcra, cfg["bcra_kw"], desde=start_date, hasta=hoy)
-        if not s_diaria.empty:
-            series_dict[f"{nombre}_prom"] = s_diaria.resample("MS").mean()
-            series_dict[f"{nombre}_fin"] = s_diaria.resample("MS").last()
-            fuentes_detalle[nombre] = f"BCRA-Directo ({len(s_diaria)} días)"
+        s_raw = descargar_bcra_directo(catalogo_bcra, cfg["bcra_kw"], desde=start_date, hasta=hoy)
+        origen = "BCRA-Directo"
+        if s_raw.empty:
+            s_raw, origen = resolver_datos_gob(
+                nombre=nombre,
+                ids_candidatos=cfg["gob_ids"],
+                query_busqueda=cfg["query"],
+                requerir=cfg["requerir"],
+                evitar=cfg["evitar"],
+                preferir=cfg["preferir"],
+                start_date=start_date
+            )
+
+        if not s_raw.empty:
+            s_prom = s_raw.resample("MS").mean()
+            s_fin = s_raw.resample("MS").last()
+            series_dict[f"{nombre}_prom"] = s_prom
+            series_dict[f"{nombre}_fin"] = s_fin
+            fuentes_detalle[nombre] = f"{origen} ({len(s_prom)} meses, últ: {s_prom.index.max().strftime('%Y-%m')})"
         else:
-            s_prom, orig_p = resolver_datos_gob(
-                nombre=f"{nombre}_prom",
-                ids_candidatos=cfg["gob_ids"],
-                query_busqueda=cfg["query"],
-                es_bcra=True,
-                evitar=cfg["evitar"],
-                start_date=start_date,
-                collapse_agg="avg"
-            )
-            s_fin, _ = resolver_datos_gob(
-                nombre=f"{nombre}_fin",
-                ids_candidatos=cfg["gob_ids"],
-                query_busqueda=cfg["query"],
-                es_bcra=True,
-                evitar=cfg["evitar"],
-                start_date=start_date,
-                collapse_agg="end_of_period"
-            )
-            if not s_prom.empty:
-                series_dict[f"{nombre}_prom"] = s_prom
-                series_dict[f"{nombre}_fin"] = s_fin if not s_fin.empty else s_prom
-            fuentes_detalle[nombre] = f"{orig_p} ({len(s_prom)} meses)"
+            fuentes_detalle[nombre] = "ERROR (0 obs)"
 
         print(f"[{nombre}] -> {fuentes_detalle[nombre]}")
         time.sleep(0.15)
@@ -354,6 +382,7 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
     df["passthrough_servicios_6m"] = df["ipc_servicios"].pct_change(6, fill_method=None) / var_tc_6m_estable
 
     df = df.replace([np.inf, -np.inf], np.nan)
+    df = df.dropna(how="all")
     return df, fuentes_detalle
 
 # ==============================================================================
