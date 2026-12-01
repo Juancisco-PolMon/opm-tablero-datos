@@ -2,390 +2,583 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Observatorio de Política Monetaria</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <script crossorigin src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
-  <script crossorigin src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
-  <script crossorigin src="https://cdn.jsdelivr.net/npm/prop-types@15.8.1/prop-types.min.js"></script>
-  <script crossorigin src="https://cdn.jsdelivr.net/npm/react-is@18.3.1/umd/react-is.production.min.js"></script>
-  <script crossorigin src="https://cdn.jsdelivr.net/npm/recharts@2.12.7/umd/Recharts.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.24.7/babel.min.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Observatorio de Política Monetaria (OPM)</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <style>
-    html, body { margin: 0; background: #E9EEF2; }
-    button:focus-visible { outline: 2px solid #0E6E6A; outline-offset: 2px; }
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #0f172a;
+      --blue: #0284c7;
+      --red: #dc2626;
+      --green: #059669;
+      --amber: #d97706;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 24px;
+    }
+    .container { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+    .eyebrow {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    h1 { font-size: 24px; font-weight: 700; margin-top: 4px; }
+    .subtitle { font-size: 13px; color: var(--muted); margin-top: 2px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .btn-group {
+      display: inline-flex;
+      background: #f1f5f9;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px;
+    }
+    .btn-group button, .btn-refresh {
+      border: none;
+      background: transparent;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 6px;
+      cursor: pointer;
+      color: var(--muted);
+      transition: all 0.15s;
+    }
+    .btn-group button.active {
+      background: var(--primary);
+      color: #fff;
+    }
+    .btn-refresh {
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      color: var(--text);
+    }
+    .btn-refresh:hover { background: #f1f5f9; }
+    .error-banner {
+      display: none;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+      padding: 14px 18px;
+      border-radius: 10px;
+      font-size: 13px;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+    }
+    .kpi-card { display: flex; flex-direction: column; justify-content: space-between; padding: 16px; }
+    .kpi-title { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--muted); }
+    .kpi-value { font-size: 26px; font-weight: 700; margin: 8px 0; }
+    .kpi-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: var(--muted);
+      border-top: 1px solid #f1f5f9;
+      padding-top: 8px;
+    }
+    .badge-date {
+      background: #f1f5f9;
+      color: #334155;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 4px;
+    }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+    .tab-btn {
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+      gap: 20px;
+    }
+    @media (max-width: 540px) {
+      .charts-grid { grid-template-columns: 1fr; }
+    }
+    .chart-title { font-size: 15px; font-weight: 700; }
+    .chart-desc { font-size: 12px; color: var(--muted); margin-bottom: 14px; }
+    .chart-box { position: relative; height: 320px; width: 100%; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 14px; border-bottom: 1px solid var(--border); }
+    th { background: #f1f5f9; font-size: 11px; text-transform: uppercase; color: var(--muted); text-align: left; }
+    td.num, th.num { text-align: right; }
+    tr:hover { background: #f8fafc; }
+    .audit-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .audit-item {
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      border: 1px solid #bbf7d0;
+      background: #f0fdf4;
+    }
+    .audit-item.err {
+      border-color: #fecaca;
+      background: #fef2f2;
+      color: #991b1b;
+    }
+    footer {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+      padding-top: 6px;
+    }
   </style>
 </head>
 <body>
-  <div id="root">
-    <p style="font-family:system-ui,sans-serif;text-align:center;margin-top:3rem;color:#5E6E7E">Cargando tablero…</p>
+  <div class="container">
+    <header class="card">
+      <div>
+        <div class="eyebrow">UNLa · Licenciatura en Economía Política · Serie 2018–2026</div>
+        <h1>Observatorio de Política Monetaria (OPM)</h1>
+        <p class="subtitle">Liquidez, esterilización fiscal del Tesoro, tasas de interés y precios relativos.</p>
+      </div>
+      <div class="controls">
+        <div class="btn-group" id="ventana-group">
+          <button data-win="12">12M</button>
+          <button data-win="24" class="active">24M</button>
+          <button data-win="48">48M</button>
+          <button data-win="0">2018+</button>
+        </div>
+        <button class="btn-refresh" id="btn-reload">↻ Actualizar</button>
+      </div>
+    </header>
+
+    <div class="error-banner" id="error-box"></div>
+
+    <section class="kpi-grid" id="kpi-container"></section>
+
+    <nav class="tabs" id="tabs-nav">
+      <button class="tab-btn active" data-tab="tab-tesoro">1. Esterilización del Tesoro y Liquidez</button>
+      <button class="tab-btn" data-tab="tab-credito">2. Tasas y Canal del Crédito</button>
+      <button class="tab-btn" data-tab="tab-precios">3. Precios Relativos y Tipo de Cambio</button>
+      <button class="tab-btn" data-tab="tab-matriz">4. Matriz Coyuntural y Fuentes</button>
+    </nav>
+
+    <!-- TAB 1 -->
+    <section id="tab-tesoro" class="tab-panel active">
+      <div class="charts-grid">
+        <div class="card">
+          <div class="chart-title">Pinza Monetaria: Sector Externo vs. Tesoro y Colchón (% BM)</div>
+          <div class="chart-desc">Flujos mensuales de explicación de Base Monetaria ($M) y stock de depósitos del Tesoro (% BM).</div>
+          <div class="chart-box"><canvas id="chart-pinza"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="chart-title">Agregados Monetarios Reales (Índice Base 100 = Ene 2018)</div>
+          <div class="chart-desc">Evolución real de M2 Privado y Base Monetaria deflactados por IPC Nacional.</div>
+          <div class="chart-box"><canvas id="chart-agregados"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2 -->
+    <section id="tab-credito" class="tab-panel">
+      <div class="charts-grid">
+        <div class="card">
+          <div class="chart-title">Estructura de Tasas Nominales y Tasa Real Ex-Post (TNA %)</div>
+          <div class="chart-desc">Adelantos en cuenta corriente, TAMAR / BADLAR y tasa activa real (Fisher).</div>
+          <div class="chart-box"><canvas id="chart-tasas"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="chart-title">Canal del Crédito vs. Crowding-Out Soberano</div>
+          <div class="chart-desc">Préstamos al sector privado en pesos reales (Base 100) y ratio Préstamos / M2 Privado (%).</div>
+          <div class="chart-box"><canvas id="chart-credito"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3 -->
+    <section id="tab-precios" class="tab-panel">
+      <div class="charts-grid">
+        <div class="card">
+          <div class="chart-title">Competitividad Cambiaria (ITCRM) y Precios Relativos</div>
+          <div class="chart-desc">Tipo de cambio real multilateral (BCRA) y cociente IPC Bienes / IPC Servicios.</div>
+          <div class="chart-box"><canvas id="chart-itcrm"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="chart-title">Salario Real y Brecha de Remonetización</div>
+          <div class="chart-desc">Salario registrado real (Base 100) y diferencial interanual M2 real vs. EMAE (p.p.).</div>
+          <div class="chart-box"><canvas id="chart-salarios"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4 -->
+    <section id="tab-matriz" class="tab-panel">
+      <div class="card" style="margin-bottom: 20px; overflow-x: auto;">
+        <div class="chart-title">Matriz de Indicadores Coyunturales (Último Dato Disponible por Serie)</div>
+        <div class="chart-desc">Cada indicador reporta su último mes publicado para evitar distorsiones por rezago del INDEC.</div>
+        <table>
+          <thead>
+            <tr>
+              <th>Indicador</th>
+              <th>Corte</th>
+              <th class="num">Último Valor</th>
+              <th class="num">Var. Mensual</th>
+              <th class="num">Var. Interanual</th>
+            </tr>
+          </thead>
+          <tbody id="tabla-body"></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <div class="chart-title">Auditoría en Vivo de Extracción ETL (fuentes_detalle)</div>
+        <div class="chart-desc">Estado de las series descargadas desde BCRA y Datos Argentina en la última ejecución.</div>
+        <div class="audit-grid" id="audit-container"></div>
+      </div>
+    </section>
+
+    <footer>
+      <span>Fuentes oficiales: BCRA (Estadísticas Monetarias) e INDEC (Datos Argentina).</span>
+      <span id="updated-label">Última actualización: cargando...</span>
+    </footer>
   </div>
 
-  <script type="text/babel" data-presets="react">
-    const { useEffect, useMemo, useState, useCallback } = React;
+  <script>
+    const JSON_URL = "https://raw.githubusercontent.com/Juancisco-PolMon/opm-tablero-datos/refs/heads/main/opm_tablero.json";
+    const MESES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
-    if (!window.Recharts) {
-      document.getElementById("root").innerHTML =
-        '<p style="font-family:system-ui,sans-serif;text-align:center;margin-top:3rem;color:#B03A48">No se pudo cargar la librería de gráficos (Recharts). Revisá tu conexión y recargá la página.</p>';
-      throw new Error("Recharts no disponible");
+    let rawData = [];
+    let ventanaMeses = 24;
+    const charts = {};
+
+    function esValido(v) {
+      return v !== null && v !== undefined && v !== "" && !Number.isNaN(Number(v));
     }
 
-    const {
-      ResponsiveContainer, LineChart, Line, BarChart, Bar, ComposedChart, XAxis, YAxis,
-      CartesianGrid, Tooltip, Legend, ReferenceLine,
-    } = window.Recharts;
-
-    /* ---------- Íconos (SVG en línea, estilo Lucide) ---------- */
-    const mkIcon = (children) => ({ size = 16, className = "", style }) => (
-      <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none"
-        stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-        className={className} style={style} aria-hidden="true">{children}</svg>
-    );
-    const RefreshCw = mkIcon(<><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" /></>);
-    const AlertTriangle = mkIcon(<><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></>);
-    const TrendingUp = mkIcon(<><polyline points="22 7 13.5 15.5 8.5 10.5 2 17" /><polyline points="16 7 22 7 22 13" /></>);
-    const TrendingDown = mkIcon(<><polyline points="22 17 13.5 8.5 8.5 13.5 2 7" /><polyline points="16 17 22 17 22 11" /></>);
-    const Minus = mkIcon(<path d="M5 12h14" />);
-    const Percent = mkIcon(<><line x1="19" x2="5" y1="5" y2="19" /><circle cx="6.5" cy="6.5" r="2.5" /><circle cx="17.5" cy="17.5" r="2.5" /></>);
-    const Globe2 = mkIcon(<><circle cx="12" cy="12" r="10" /><path d="M2 12h20" /><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" /></>);
-    const Landmark = mkIcon(<><path d="M3 22h18" /><path d="M6 18v-7" /><path d="M10 18v-7" /><path d="M14 18v-7" /><path d="M18 18v-7" /><path d="M12 2 20 7H4z" /></>);
-
-    /* ---------- Configuración ---------- */
-    const URL_DATOS =
-      "https://raw.githubusercontent.com/Juancisco-PolMon/opm-tablero-datos/refs/heads/main/opm_tablero.json";
-
-    const C = {
-      fondo: "#E9EEF2", panel: "#F8FAFB", tinta: "#16283A", suave: "#5E6E7E", borde: "#C8D2DB",
-      teal: "#0E6E6A", ocre: "#C48A14", rojo: "#B03A48", acero: "#4B73A0", violeta: "#6B4E8F",
-    };
-
-    const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-    const etiquetaFecha = (f) => {
-      if (!f) return "";
-      const [a, m] = f.split("-");
-      return `${MESES[Number(m) - 1]}-${a.slice(2)}`;
-    };
-    const fmt = (v, d = 1) =>
-      v === null || v === undefined || Number.isNaN(Number(v))
-        ? "s/d"
-        : Number(v).toLocaleString("es-AR", { minimumFractionDigits: d, maximumFractionDigits: d });
-
-    const INDICADORES = [
-      { k: "m2_priv_real", nombre: "M2 privado real", unidad: "índice", d: 1 },
-      { k: "bm_real", nombre: "Base monetaria real", unidad: "índice", d: 1 },
-      { k: "emae_se", nombre: "EMAE desest.", unidad: "índice", d: 1 },
-      { k: "brecha_remonetizacion_ia", nombre: "Brecha de remonetización", unidad: "%", d: 1 },
-      { k: "multiplicador_m2", nombre: "Multiplicador M2", unidad: "x", d: 2 },
-      { k: "spread_tasas", nombre: "Spread de tasas", unidad: "p.p.", d: 1 },
-      { k: "tasa_activa_real_expost", nombre: "Tasa activa real ex post", unidad: "%", d: 1 },
-      { k: "salario_real", nombre: "Salario real", unidad: "índice", d: 1 },
-      { k: "itcrm", nombre: "ITCRM", unidad: "índice", d: 1 },
-    ];
-
-    const RANGOS = [
-      { id: 12, txt: "12 meses" },
-      { id: 24, txt: "24 meses" },
-      { id: 0, txt: "Todo" },
-    ];
-
-    const SECCIONES = [
-      { id: "dinero", txt: "Dinero y actividad", icon: Landmark },
-      { id: "tasas", txt: "Tasas", icon: Percent },
-      { id: "precios", txt: "Precios y tipo de cambio", icon: Globe2 },
-    ];
-
-    /* ---------- Componentes ---------- */
-    function Panel({ titulo, nota, children, alto = 300 }) {
-      return (
-        <section className="rounded-md border p-4" style={{ background: C.panel, borderColor: C.borde }}>
-          <h3 className="text-base font-semibold" style={{ color: C.tinta, fontFamily: "Georgia, 'Times New Roman', serif" }}>
-            {titulo}
-          </h3>
-          {nota && <p className="mt-0.5 mb-3 text-xs leading-snug max-w-prose" style={{ color: C.suave }}>{nota}</p>}
-          <div style={{ height: alto }} className={nota ? "" : "mt-3"}>{children}</div>
-        </section>
-      );
+    function fmtFecha(fechaStr) {
+      if (!fechaStr) return "s/d";
+      const [y, m] = fechaStr.split("-");
+      const idx = parseInt(m, 10) - 1;
+      return idx >= 0 && idx <= 11 ? `${MESES[idx]} ${y}` : fechaStr;
     }
 
-    function TooltipOPM({ active, payload, label }) {
-      if (!active || !payload || !payload.length) return null;
-      return (
-        <div className="rounded border px-3 py-2 text-xs shadow-sm" style={{ background: C.panel, borderColor: C.borde, color: C.tinta }}>
-          <div className="font-semibold mb-1">{label}</div>
-          {payload.map((p) => (
-            <div key={p.dataKey} className="flex items-center gap-2">
-              <span className="inline-block w-2 h-2 rounded-full" style={{ background: p.color }} />
-              <span>{p.name}:</span>
-              <span className="font-medium tabular-nums">{fmt(p.value, 2)}</span>
-            </div>
-          ))}
-        </div>
-      );
+    function fmtNum(v, dec = 1, suf = "") {
+      if (!esValido(v)) return "s/d";
+      return Number(v).toLocaleString("es-AR", {
+        minimumFractionDigits: dec,
+        maximumFractionDigits: dec
+      }) + suf;
     }
 
-    const ejes = {
-      x: { dataKey: "etiqueta", tick: { fontSize: 11, fill: C.suave }, tickLine: false, axisLine: { stroke: C.borde }, minTickGap: 24 },
-      y: { tick: { fontSize: 11, fill: C.suave }, tickLine: false, axisLine: false, width: 44 },
-    };
+    function getUltimoValido(data, key) {
+      let idx = -1;
+      for (let i = data.length - 1; i >= 0; i--) {
+        if (esValido(data[i][key])) { idx = i; break; }
+      }
+      if (idx === -1) return { val: null, fechaLabel: "s/d", varM: null, diffPP: null, varIA: null };
 
-    function Lineas({ datos, series, refY, derecha }) {
-      return (
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={datos} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-            <CartesianGrid stroke={C.borde} strokeDasharray="3 3" vertical={false} />
-            <XAxis {...ejes.x} />
-            <YAxis yAxisId="l" {...ejes.y} domain={["auto", "auto"]} tickFormatter={(v) => fmt(v, 0)} />
-            {derecha && <YAxis yAxisId="r" orientation="right" {...ejes.y} domain={["auto", "auto"]} tickFormatter={(v) => fmt(v, 0)} />}
-            <Tooltip content={<TooltipOPM />} />
-            <Legend iconType="plainline" wrapperStyle={{ fontSize: 12 }} />
-            {refY !== undefined && <ReferenceLine yAxisId="l" y={refY} stroke={C.suave} strokeDasharray="4 4" />}
-            {series.map((s) => (
-              <Line
-                key={s.k} yAxisId={s.eje || "l"} type="monotone" dataKey={s.k} name={s.nombre}
-                stroke={s.color} strokeWidth={s.ancho || 2} strokeDasharray={s.dash} dot={false}
-                activeDot={{ r: 4 }} connectNulls isAnimationActive={false}
-              />
-            ))}
-          </LineChart>
-        </ResponsiveContainer>
-      );
-    }
+      const val = Number(data[idx][key]);
+      const fechaLabel = fmtFecha(data[idx].fecha);
+      let varM = null, diffPP = null, varIA = null;
 
-    function Kpi({ def, actual, previo }) {
-      const v = actual ? actual[def.k] : null;
-      const p = previo ? previo[def.k] : null;
-      const delta = v != null && p != null ? v - p : null;
-      const Icono = delta == null || Math.abs(delta) < 1e-9 ? Minus : delta > 0 ? TrendingUp : TrendingDown;
-      return (
-        <div className="rounded-md border px-3 py-2.5" style={{ background: C.panel, borderColor: C.borde }}>
-          <div className="text-xs" style={{ color: C.suave }}>{def.nombre}</div>
-          <div className="mt-1 flex items-baseline gap-1.5">
-            <span className="text-xl font-semibold tabular-nums" style={{ color: C.tinta, fontFamily: "Georgia, serif" }}>
-              {fmt(v, def.d)}
-            </span>
-            <span className="text-xs" style={{ color: C.suave }}>{def.unidad}</span>
-          </div>
-          <div className="mt-1 flex items-center gap-1 text-xs tabular-nums" style={{ color: C.suave }}>
-            <Icono size={13} />
-            {delta == null ? "sin variación" : `${delta > 0 ? "+" : ""}${fmt(delta, def.d)} vs. mes previo`}
-          </div>
-        </div>
-      );
-    }
-
-    function OPMTablero() {
-      const [crudo, setCrudo] = useState(null);
-      const [actualizado, setActualizado] = useState("");
-      const [cargando, setCargando] = useState(true);
-      const [error, setError] = useState(null);
-      const [rango, setRango] = useState(24);
-      const [seccion, setSeccion] = useState("dinero");
-
-      const cargar = useCallback(async () => {
-        setCargando(true);
-        setError(null);
-        try {
-          const r = await fetch(URL_DATOS, { cache: "no-store" });
-          if (!r.ok) throw new Error(`El servidor respondió ${r.status}`);
-          const j = await r.json();
-          if (!Array.isArray(j.data) || j.data.length === 0) throw new Error("El archivo no contiene datos");
-          setCrudo(j.data);
-          setActualizado(j.updated_at || "");
-        } catch (e) {
-          setError(e.message || "No se pudo descargar el archivo");
-        } finally {
-          setCargando(false);
+      for (let j = idx - 1; j >= 0; j--) {
+        if (esValido(data[j][key])) {
+          const prev = Number(data[j][key]);
+          diffPP = val - prev;
+          if (prev !== 0) varM = ((val - prev) / Math.abs(prev)) * 100;
+          break;
         }
-      }, []);
-
-      useEffect(() => { cargar(); }, [cargar]);
-
-      const datos = useMemo(() => {
-        if (!crudo) return [];
-        const ord = [...crudo]
-          .sort((a, b) => a.fecha.localeCompare(b.fecha))
-          .map((d) => ({ ...d, etiqueta: etiquetaFecha(d.fecha) }));
-        return rango ? ord.slice(-rango) : ord;
-      }, [crudo, rango]);
-
-      const actual = datos[datos.length - 1];
-      const previo = datos[datos.length - 2];
-
-      return (
-        <div className="min-h-screen w-full" style={{ background: C.fondo, color: C.tinta, fontFamily: "system-ui, -apple-system, 'Segoe UI', sans-serif" }}>
-          <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
-            <header className="flex flex-wrap items-end justify-between gap-3 border-b pb-4" style={{ borderColor: C.tinta }}>
-              <div>
-                <h1 className="text-2xl sm:text-3xl font-bold" style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}>
-                  Observatorio de Política Monetaria
-                </h1>
-                <p className="mt-1 text-sm" style={{ color: C.suave }}>
-                  Remonetización, tasas, salarios y tipo de cambio real en Argentina
-                </p>
-              </div>
-              <div className="flex items-center gap-3 text-xs" style={{ color: C.suave }}>
-                {actualizado && <span>Datos al {actualizado}</span>}
-                <button
-                  onClick={cargar} disabled={cargando}
-                  className="flex items-center gap-1.5 rounded border px-3 py-1.5 font-medium"
-                  style={{ borderColor: C.tinta, color: C.tinta, background: C.panel }}
-                >
-                  <RefreshCw size={14} className={cargando ? "animate-spin" : ""} />
-                  {cargando ? "Actualizando" : "Actualizar datos"}
-                </button>
-              </div>
-            </header>
-
-            {error && (
-              <div className="mt-6 flex items-start gap-3 rounded-md border p-4" style={{ borderColor: C.rojo, background: "#F7E6E8" }}>
-                <AlertTriangle size={18} style={{ color: C.rojo }} className="mt-0.5 shrink-0" />
-                <div className="text-sm">
-                  <p className="font-semibold" style={{ color: C.rojo }}>No se pudieron cargar los datos</p>
-                  <p className="mt-0.5">{error}. Revisá tu conexión y volvé a intentar con “Actualizar datos”.</p>
-                </div>
-              </div>
-            )}
-
-            {cargando && !crudo && (
-              <p className="mt-10 text-center text-sm" style={{ color: C.suave }}>Descargando datos desde GitHub…</p>
-            )}
-
-            {crudo && (
-              <>
-                <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                  {INDICADORES.map((d) => <Kpi key={d.k} def={d} actual={actual} previo={previo} />)}
-                </div>
-
-                <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-                  <nav className="flex flex-wrap gap-1" aria-label="Secciones">
-                    {SECCIONES.map(({ id, txt, icon: Icon }) => {
-                      const on = seccion === id;
-                      return (
-                        <button
-                          key={id} onClick={() => setSeccion(id)} aria-pressed={on}
-                          className="flex items-center gap-1.5 rounded px-3 py-1.5 text-sm font-medium"
-                          style={{ background: on ? C.tinta : "transparent", color: on ? "#fff" : C.tinta, border: `1px solid ${on ? C.tinta : C.borde}` }}
-                        >
-                          <Icon size={15} />{txt}
-                        </button>
-                      );
-                    })}
-                  </nav>
-                  <div className="flex items-center gap-1 text-sm">
-                    <span className="mr-1" style={{ color: C.suave }}>Período</span>
-                    {RANGOS.map((r) => {
-                      const on = rango === r.id;
-                      return (
-                        <button
-                          key={r.id} onClick={() => setRango(r.id)} aria-pressed={on}
-                          className="rounded px-2.5 py-1 text-xs font-medium"
-                          style={{ background: on ? C.teal : "transparent", color: on ? "#fff" : C.tinta, border: `1px solid ${on ? C.teal : C.borde}` }}
-                        >
-                          {r.txt}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <main className="mt-4 grid gap-4 lg:grid-cols-2">
-                  {seccion === "dinero" && (
-                    <>
-                      <Panel titulo="Dinero real y actividad" nota="M2 privado y base monetaria reales (eje izquierdo) frente al EMAE desestacionalizado (eje derecho).">
-                        <Lineas
-                          datos={datos} derecha
-                          series={[
-                            { k: "m2_priv_real", nombre: "M2 privado real", color: C.teal },
-                            { k: "bm_real", nombre: "Base monetaria real", color: C.ocre },
-                            { k: "emae_se", nombre: "EMAE (der.)", color: C.violeta, eje: "r", dash: "5 3" },
-                          ]}
-                        />
-                      </Panel>
-                      <Panel titulo="Brecha de remonetización" nota="Distancia entre el nivel de dinero observado y el esperado según la actividad. Valores negativos indican dinero por debajo de lo esperado.">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <BarChart data={datos} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                            <CartesianGrid stroke={C.borde} strokeDasharray="3 3" vertical={false} />
-                            <XAxis {...ejes.x} />
-                            <YAxis {...ejes.y} tickFormatter={(v) => fmt(v, 0)} />
-                            <Tooltip content={<TooltipOPM />} />
-                            <ReferenceLine y={0} stroke={C.tinta} />
-                            <Bar dataKey="brecha_remonetizacion_ia" name="Brecha (%)" fill={C.acero} radius={[2, 2, 0, 0]} isAnimationActive={false} />
-                          </BarChart>
-                        </ResponsiveContainer>
-                      </Panel>
-                      <div className="lg:col-span-2">
-                        <Panel titulo="Multiplicador de M2" nota="Cuántos pesos de M2 se generan por cada peso de base monetaria." alto={240}>
-                          <Lineas datos={datos} series={[{ k: "multiplicador_m2", nombre: "Multiplicador M2", color: C.rojo }]} />
-                        </Panel>
-                      </div>
-                    </>
-                  )}
-
-                  {seccion === "tasas" && (
-                    <>
-                      <Panel titulo="Tasas de adelantos y plazo fijo" nota="Promedios mensuales, en % nominal anual.">
-                        <Lineas
-                          datos={datos}
-                          series={[
-                            { k: "tasa_adelantos_prom", nombre: "Adelantos", color: C.rojo },
-                            { k: "tasa_plazo_fijo_prom", nombre: "Plazo fijo", color: C.teal },
-                          ]}
-                        />
-                      </Panel>
-                      <Panel titulo="Spread de tasas" nota="Diferencia entre la tasa de adelantos y la de plazo fijo, en puntos porcentuales.">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <ComposedChart data={datos} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                            <CartesianGrid stroke={C.borde} strokeDasharray="3 3" vertical={false} />
-                            <XAxis {...ejes.x} />
-                            <YAxis {...ejes.y} tickFormatter={(v) => fmt(v, 0)} />
-                            <Tooltip content={<TooltipOPM />} />
-                            <Bar dataKey="spread_tasas" name="Spread (p.p.)" fill={C.ocre} radius={[2, 2, 0, 0]} isAnimationActive={false} />
-                          </ComposedChart>
-                        </ResponsiveContainer>
-                      </Panel>
-                      <div className="lg:col-span-2">
-                        <Panel titulo="Tasa activa real ex post" nota="Tasa de adelantos descontada la inflación efectivamente observada. Sobre cero, el crédito es caro en términos reales." alto={240}>
-                          <Lineas datos={datos} refY={0} series={[{ k: "tasa_activa_real_expost", nombre: "Tasa activa real (%)", color: C.violeta }]} />
-                        </Panel>
-                      </div>
-                    </>
-                  )}
-
-                  {seccion === "precios" && (
-                    <>
-                      <Panel titulo="Salario real" nota="Índice de salario deflactado por precios.">
-                        <Lineas datos={datos} series={[{ k: "salario_real", nombre: "Salario real", color: C.teal }]} />
-                      </Panel>
-                      <Panel titulo="Tipo de cambio real multilateral" nota="ITCRM: valores más altos indican un peso más depreciado en términos reales.">
-                        <Lineas datos={datos} series={[{ k: "itcrm", nombre: "ITCRM", color: C.acero }]} />
-                      </Panel>
-                      <Panel titulo="Precios relativos" nota="Cociente entre precios de bienes y de servicios." alto={240}>
-                        <Lineas datos={datos} series={[{ k: "ratio_bienes_servicios", nombre: "Bienes / servicios", color: C.ocre }]} />
-                      </Panel>
-                      <Panel titulo="Traspaso del tipo de cambio a precios (6 meses)" nota="Coeficiente de pass-through acumulado a seis meses, para bienes y servicios." alto={240}>
-                        <Lineas
-                          datos={datos}
-                          series={[
-                            { k: "passthrough_bienes_6m", nombre: "Bienes", color: C.rojo },
-                            { k: "passthrough_servicios_6m", nombre: "Servicios", color: C.violeta },
-                          ]}
-                        />
-                      </Panel>
-                    </>
-                  )}
-                </main>
-
-                <footer className="mt-6 border-t pt-3 text-xs" style={{ borderColor: C.borde, color: C.suave }}>
-                  Fuente: Observatorio de Política Monetaria. “s/d” indica dato no disponible.
-                </footer>
-              </>
-            )}
-          </div>
-        </div>
-      );
+      }
+      if (idx - 12 >= 0 && esValido(data[idx - 12][key])) {
+        const prev12 = Number(data[idx - 12][key]);
+        if (prev12 !== 0) varIA = ((val - prev12) / Math.abs(prev12)) * 100;
+      }
+      return { val, fechaLabel, varM, diffPP, varIA };
     }
 
-    ReactDOM.createRoot(document.getElementById("root")).render(<OPMTablero />);
+    function renderKPIs() {
+      const specs = [
+        { title: "Colchón del Tesoro (% BM)", key: "colchon_tesoro_bm", dec: 1, suf: "%", pp: true },
+        { title: "M2 Privado Real", key: "m2_priv_real", dec: 1, suf: "", pp: false },
+        { title: "Tasa TAMAR / Pasiva", key: "tasa_plazo_fijo_prom", dec: 1, suf: "%", pp: true },
+        { title: "Tasa Activa Real Ex-Post", key: "tasa_activa_real_expost", dec: 1, suf: "%", pp: true },
+        { title: "ITCRM Multilateral", key: "itcrm", dec: 1, suf: "", pp: false }
+      ];
+
+      const container = document.getElementById("kpi-container");
+      container.innerHTML = specs.map(s => {
+        const d = getUltimoValido(rawData, s.key);
+        let deltaTxt = "Sin variación previa";
+        if (s.pp && d.diffPP !== null) {
+          deltaTxt = `${d.diffPP >= 0 ? "+" : ""}${fmtNum(d.diffPP, 1, " p.p.")} m/m`;
+        } else if (!s.pp && d.varM !== null) {
+          deltaTxt = `${d.varM >= 0 ? "+" : ""}${fmtNum(d.varM, 1, "%")} m/m`;
+        }
+        return `
+          <div class="card kpi-card">
+            <div class="kpi-title">${s.title}</div>
+            <div class="kpi-value">${fmtNum(d.val, s.dec, s.suf)}</div>
+            <div class="kpi-footer">
+              <span>${deltaTxt}</span>
+              <span class="badge-date">Dato: ${d.fechaLabel}</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderTabla() {
+      const filas = [
+        { key: "colchon_tesoro_bm", label: "Colchón del Tesoro (% BM)", dec: 1, suf: "%", pp: true },
+        { key: "m2_priv_real", label: "M2 Privado Real (Base 100)", dec: 1, suf: "", pp: false },
+        { key: "bm_real", label: "Base Monetaria Real (Base 100)", dec: 1, suf: "", pp: false },
+        { key: "multiplicador_m2", label: "Multiplicador Monetario (M2 / BM)", dec: 2, suf: "x", pp: false },
+        { key: "credito_priv_real", label: "Crédito Privado en Pesos Real (Base 100)", dec: 1, suf: "", pp: false },
+        { key: "ratio_credito_liquidez", label: "Ratio Préstamos / M2 Privado", dec: 1, suf: "%", pp: true },
+        { key: "tasa_plazo_fijo_prom", label: "Tasa Pasiva TAMAR / BADLAR (TNA)", dec: 1, suf: "%", pp: true },
+        { key: "tasa_adelantos_prom", label: "Tasa Activa Adelantos (TNA)", dec: 1, suf: "%", pp: true },
+        { key: "tasa_activa_real_expost", label: "Tasa Activa Real Ex-Post (Fisher)", dec: 1, suf: "%", pp: true },
+        { key: "itcrm", label: "ITCRM Multilateral (BCRA)", dec: 1, suf: "", pp: false },
+        { key: "salario_real", label: "Salario Real Registrado (Base 100)", dec: 1, suf: "", pp: false },
+        { key: "ratio_bienes_servicios", label: "Precios Relativos (IPC Bienes / Servicios)", dec: 2, suf: "", pp: false }
+      ];
+
+      document.getElementById("tabla-body").innerHTML = filas.map(f => {
+        const d = getUltimoValido(rawData, f.key);
+        const varMensual = f.pp
+          ? (d.diffPP !== null ? `${d.diffPP >= 0 ? "+" : ""}${fmtNum(d.diffPP, 1, " p.p.")}` : "s/d")
+          : (d.varM !== null ? `${d.varM >= 0 ? "+" : ""}${fmtNum(d.varM, 1, "%")}` : "s/d");
+        const varInteranual = d.varIA !== null ? `${d.varIA >= 0 ? "+" : ""}${fmtNum(d.varIA, 1, "%")}` : "s/d";
+
+        return `
+          <tr>
+            <td><strong>${f.label}</strong></td>
+            <td>${d.fechaLabel}</td>
+            <td class="num"><strong>${fmtNum(d.val, f.dec, f.suf)}</strong></td>
+            <td class="num">${varMensual}</td>
+            <td class="num">${varInteranual}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderAuditoria(fuentes) {
+      const container = document.getElementById("audit-container");
+      const entries = Object.entries(fuentes || {});
+      if (!entries.length) {
+        container.innerHTML = `<p style="font-size:12px;color:#64748b;">El JSON aún no incluye fuentes_detalle. Ejecutá el workflow en GitHub Actions.</p>`;
+        return;
+      }
+      container.innerHTML = entries.map(([k, v]) => {
+        const isErr = String(v).includes("ERROR");
+        return `
+          <div class="audit-item ${isErr ? "err" : ""}">
+            <strong>${isErr ? "✖" : "✔"} ${k}</strong><br/>
+            <span>${v}</span>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function dibujarChart(canvasId, config) {
+      if (charts[canvasId]) charts[canvasId].destroy();
+      const ctx = document.getElementById(canvasId).getContext("2d");
+      charts[canvasId] = new Chart(ctx, config);
+    }
+
+    function renderCharts() {
+      if (!rawData.length) return;
+      let lastIdx = rawData.length - 1;
+      while (lastIdx > 0) {
+        const hasAny = Object.entries(rawData[lastIdx]).some(([k, v]) => k !== "fecha" && esValido(v));
+        if (hasAny) break;
+        lastIdx--;
+      }
+      const recortado = rawData.slice(0, lastIdx + 1);
+      const serie = ventanaMeses > 0 ? recortado.slice(-ventanaMeses) : recortado;
+      const labels = serie.map(r => fmtFecha(r.fecha));
+
+      const baseOpts = (dualAxis = false) => ({
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+        scales: dualAxis
+          ? {
+              y: { type: "linear", position: "left", ticks: { font: { size: 11 } } },
+              y1: { type: "linear", position: "right", grid: { drawOnChartArea: false }, ticks: { font: { size: 11 } } }
+            }
+          : { y: { ticks: { font: { size: 11 } } } }
+      });
+
+      // 1A. Pinza Monetaria
+      dibujarChart("chart-pinza", {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            { label: "Factor Sector Externo ($M)", data: serie.map(r => r.factor_bm_externo_mes), backgroundColor: "#0284c7", yAxisID: "y" },
+            { label: "Factor Tesoro / Sec. Público ($M)", data: serie.map(r => r.factor_bm_tesoro_mes), backgroundColor: "#dc2626", yAxisID: "y" },
+            { type: "line", label: "Colchón Tesoro (% BM)", data: serie.map(r => r.colchon_tesoro_bm), borderColor: "#0f172a", borderWidth: 2.5, pointRadius: 0, spanGaps: false, yAxisID: "y1" }
+          ]
+        },
+        options: baseOpts(true)
+      });
+
+      // 1B. Agregados Reales
+      dibujarChart("chart-agregados", {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            { label: "M2 Privado Real", data: serie.map(r => r.m2_priv_real), borderColor: "#0f172a", borderWidth: 2.5, pointRadius: 0, spanGaps: false },
+            { label: "Base Monetaria Real", data: serie.map(r => r.bm_real), borderColor: "#64748b", borderDash: [5, 5], borderWidth: 2, pointRadius: 0, spanGaps: false }
+          ]
+        },
+        options: baseOpts(false)
+      });
+
+      // 2A. Tasas
+      dibujarChart("chart-tasas", {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            { label: "Tasa Activa Adelantos (%)", data: serie.map(r => r.tasa_adelantos_prom), borderColor: "#dc2626", borderWidth: 2, pointRadius: 0, spanGaps: false },
+            { label: "Tasa TAMAR / BADLAR (%)", data: serie.map(r => r.tasa_plazo_fijo_prom), borderColor: "#0284c7", borderWidth: 2, pointRadius: 0, spanGaps: false },
+            { label: "Tasa Activa Real Ex-Post (%)", data: serie.map(r => r.tasa_activa_real_expost), borderColor: "#059669", borderWidth: 2.5, pointRadius: 0, spanGaps: false }
+          ]
+        },
+        options: baseOpts(false)
+      });
+
+      // 2B. Crédito vs M2
+      dibujarChart("chart-credito", {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            { label: "Crédito Privado Real (Base 100)", data: serie.map(r => r.credito_priv_real), borderColor: "#0f172a", borderWidth: 2.5, pointRadius: 0, spanGaps: false, yAxisID: "y" },
+            { label: "Préstamos / M2 Privado (%)", data: serie.map(r => r.ratio_credito_liquidez), borderColor: "#d97706", borderWidth: 2, pointRadius: 0, spanGaps: false, yAxisID: "y1" }
+          ]
+        },
+        options: baseOpts(true)
+      });
+
+      // 3A. ITCRM y Precios Relativos
+      dibujarChart("chart-itcrm", {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            { label: "ITCRM (BCRA)", data: serie.map(r => r.itcrm), borderColor: "#0284c7", borderWidth: 2.5, pointRadius: 0, spanGaps: false, yAxisID: "y" },
+            { label: "Ratio Bienes / Servicios", data: serie.map(r => r.ratio_bienes_servicios), borderColor: "#7c3aed", borderWidth: 2, pointRadius: 0, spanGaps: false, yAxisID: "y1" }
+          ]
+        },
+        options: baseOpts(true)
+      });
+
+      // 3B. Salarios y Brecha
+      dibujarChart("chart-salarios", {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            { type: "line", label: "Salario Real (Base 100)", data: serie.map(r => r.salario_real), borderColor: "#059669", borderWidth: 2.5, pointRadius: 0, spanGaps: false, yAxisID: "y" },
+            { label: "Brecha M2 Real vs. EMAE (p.p.)", data: serie.map(r => r.brecha_remonetizacion_ia), backgroundColor: "rgba(148, 163, 184, 0.55)", yAxisID: "y1" }
+          ]
+        },
+        options: baseOpts(true)
+      });
+    }
+
+    async function cargarTodo() {
+      const errBox = document.getElementById("error-box");
+      errBox.style.display = "none";
+      try {
+        const res = await fetch(`${JSON_URL}?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status} al descargar opm_tablero.json`);
+        const json = await res.json();
+        rawData = Array.isArray(json) ? json : (json.data || []);
+        document.getElementById("updated-label").textContent = `Última actualización: ${json.updated_at || "sin fecha"}`;
+        renderKPIs();
+        renderCharts();
+        renderTabla();
+        renderAuditoria(json.fuentes_detalle);
+      } catch (e) {
+        errBox.textContent = `Error al cargar los datos: ${e.message}`;
+        errBox.style.display = "block";
+      }
+    }
+
+    // Eventos de ventana temporal
+    document.querySelectorAll("#ventana-group button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#ventana-group button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        ventanaMeses = parseInt(btn.dataset.win, 10);
+        renderCharts();
+      });
+    });
+
+    // Eventos de pestañas
+    document.querySelectorAll("#tabs-nav .tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#tabs-nav .tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.add("active");
+      });
+    });
+
+    document.getElementById("btn-reload").addEventListener("click", cargarTodo);
+    cargarTodo();
   </script>
 </body>
 </html>
