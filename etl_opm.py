@@ -1,4 +1,5 @@
 import io
+import re
 import ssl
 import time
 import json
@@ -37,12 +38,18 @@ session_bcra.mount("https://", LegacySSLAdapter())
 session_bcra.headers.update(HEADERS)
 
 def normalizar_texto(texto: str) -> str:
-    """Elimina tildes/diacríticos y pasa a minúsculas para evitar fallos de coincidencia."""
+    """Elimina tildes/diacríticos y pasa a minúsculas."""
     if not texto:
         return ""
     nfd = unicodedata.normalize("NFD", str(texto))
     sin_tildes = "".join(c for c in nfd if unicodedata.category(c) != "Mn")
     return sin_tildes.lower().strip()
+
+def contiene_palabra(texto_norm: str, patron_norm: str) -> bool:
+    """Evita falsos positivos por subcadenas (ej. 'm2' dentro de 'tm20')."""
+    if len(patron_norm) <= 3 and patron_norm.isalnum():
+        return bool(re.search(rf"\b{re.escape(patron_norm)}\b", texto_norm))
+    return patron_norm in texto_norm
 
 # ==============================================================================
 # 1. EXTRACCIÓN CON BÚSQUEDA NORMALIZADA (EXTRACT)
@@ -66,10 +73,11 @@ def buscar_id_datos_gob(
     requerir_palabras: list = None,
     evitar_en_titulo: list = None,
     preferir_palabras: list = None,
+    requerir_en_id: str = None,
     max_start: str = "2020-01-01",
     min_end: str = "2024-06-01"
 ) -> tuple[str, str]:
-    params = {"q": query, "limit": 50}
+    params = {"q": query, "limit": 60}
     resp = session_gob.get("https://apis.datos.gob.ar/series/api/search/", params=params, timeout=25)
     resp.raise_for_status()
     resultados = resp.json().get("data", [])
@@ -92,13 +100,14 @@ def buscar_id_datos_gob(
 
         if not sid or fin < min_end or (max_start and inicio > max_start):
             continue
-        if req_norm and not all(p in texto_completo for p in req_norm):
+        if requerir_en_id and requerir_en_id.lower() not in sid.lower():
             continue
-        # Excluir palabras solo en el título de la serie (no en el título general del dataset)
-        if evit_norm and any(p in titulo for p in evit_norm):
+        if req_norm and not all(contiene_palabra(texto_completo, p) for p in req_norm):
+            continue
+        if evit_norm and any(contiene_palabra(titulo, p) for p in evit_norm):
             continue
 
-        bonus = sum(1 for p in pref_norm if p in texto_completo)
+        bonus = sum(1 for p in pref_norm if contiene_palabra(texto_completo, p))
         candidatos.append((bonus, fin, -len(titulo), sid, titulo_raw))
 
     if not candidatos:
@@ -113,6 +122,7 @@ def resolver_datos_gob(
     requerir: list = None,
     evitar: list = None,
     preferir: list = None,
+    requerir_en_id: str = None,
     start_date: str = "2018-01-01",
     min_obs: int = 24,
     max_start: str = "2020-01-01",
@@ -133,6 +143,7 @@ def resolver_datos_gob(
             requerir_palabras=requerir,
             evitar_en_titulo=evitar,
             preferir_palabras=preferir,
+            requerir_en_id=requerir_en_id,
             max_start=max_start,
             min_end=min_end
         )
@@ -140,7 +151,7 @@ def resolver_datos_gob(
             s = descargar_serie_datos_gob(sid_encontrado, start_date=start_date)
             if len(s) >= min_obs:
                 s.name = nombre
-                return s, f"DatosGob ({sid_encontrado}: {titulo_encontrado[:40]})"
+                return s, f"DatosGob ({sid_encontrado}: {titulo_encontrado[:38]})"
     except Exception as e:
         print(f"[AVISO] Búsqueda fallida para {nombre}: {e}")
 
@@ -163,13 +174,10 @@ def descargar_bcra_directo(
     grupos_palabras: list,
     evitar_palabras: list = None,
     solo_positivos: bool = False,
+    min_valor_abs: float = None,
     desde: str = "2018-01-01",
     hasta: str = "2026-12-31"
 ) -> tuple[pd.Series, str]:
-    """
-    Busca en el catálogo del BCRA ignorando tildes y filtrando palabras excluidas.
-    `grupos_palabras` acepta una lista de listas de palabras clave (en orden de prioridad).
-    """
     if not catalogo:
         return pd.Series(dtype=float), ""
 
@@ -182,8 +190,8 @@ def descargar_bcra_directo(
         for it in catalogo["items"]:
             desc_raw = it.get("descripcion", "")
             desc_norm = normalizar_texto(desc_raw)
-            if all(p in desc_norm for p in kw_norm):
-                if evit_norm and any(e in desc_norm for e in evit_norm):
+            if all(contiene_palabra(desc_norm, p) for p in kw_norm):
+                if evit_norm and any(contiene_palabra(desc_norm, e) for e in evit_norm):
                     continue
                 candidatos.append((prioridad, len(desc_norm), it.get("idVariable"), desc_raw))
 
@@ -235,6 +243,8 @@ def descargar_bcra_directo(
             continue
         if solo_positivos and (s.median() <= 0 or (s < 0).mean() > 0.05):
             continue
+        if min_valor_abs is not None and s.abs().max() < min_valor_abs:
+            continue
 
         return s, f"BCRA [id={id_var}: {desc_raw[:42]}]"
 
@@ -280,18 +290,28 @@ SERIES_INDEC_CONFIG = {
         "preferir": ["indice"]
     },
     "ipc_bienes": {
-        "ids": ["148.3_IBIENESNAL_DICI_M_24", "148.3_IBIENESNAL_DICI_M_25"],
-        "query": "ipc bienes nacional indice",
+        "ids": [
+            "148.3_IBIENESNAL_DICI_M_25",
+            "148.3_IBIENESNAL_DICI_M_26",
+            "148.3_IBIENESNAL_DICI_M_24",
+            "148.3_IBIENESNAL_DICI_M_27"
+        ],
+        "query": "148.3 bienes nacional",
         "requerir": ["bienes", "nacional"],
         "evitar": ["variacion", "gba", "pampeana", "cuyo", "nea", "noa", "patagonia"],
-        "preferir": ["indice", "diciembre 2016"]
+        "preferir": ["diciembre 2016", "nacional"]
     },
     "ipc_servicios": {
-        "ids": ["148.3_ISERVICNAL_DICI_M_27", "148.3_ISERVICNAL_DICI_M_26"],
-        "query": "ipc servicios nacional indice",
+        "ids": [
+            "148.3_ISERVICNAL_DICI_M_28",
+            "148.3_ISERVICNAL_DICI_M_27",
+            "148.3_ISERVICNAL_DICI_M_26",
+            "148.3_ISERVICNAL_DICI_M_29"
+        ],
+        "query": "148.3 servicios nacional",
         "requerir": ["servicios", "nacional"],
         "evitar": ["variacion", "gba", "pampeana", "cuyo", "nea", "noa", "patagonia"],
-        "preferir": ["indice", "diciembre 2016"]
+        "preferir": ["diciembre 2016", "nacional"]
     },
     "indice_salarios": {
         "ids": ["149.1_TL_INDIIOS_OCTU_0_21", "149.1_TL_INDICI_0_M_26"],
@@ -307,6 +327,7 @@ SERIES_BCRA_CONFIG = {
         "tipo": "stock",
         "en_pesos": True,
         "solo_positivos": True,
+        "min_valor_abs": 10000,
         "bcra_kw": [["base monetaria", "total"], ["base monetaria"]],
         "bcra_evitar": ["variacion", "factor", "explicacion", "circulacion", "billetes", "pib", "%"],
         "gob_ids": ["174.1_BAS_MON_0_0_15", "331.2_BASE_MONETARIA_0_M_15"],
@@ -319,18 +340,27 @@ SERIES_BCRA_CONFIG = {
         "tipo": "stock",
         "en_pesos": True,
         "solo_positivos": True,
-        "bcra_kw": [["m2", "privado"], ["medios de pago", "privado"]],
-        "bcra_evitar": ["variacion", "transaccional", "pib", "%", "dolares", "interanual", "mensual"],
+        "min_valor_abs": 10000,
+        "bcra_kw": [
+            ["m2", "privado"],
+            ["medios de pago", "privado"],
+            ["m2"]
+        ],
+        "bcra_evitar": [
+            "tasa", "interes", "tm20", "badlar", "tamar", "variacion",
+            "transaccional", "pib", "%", "dolares", "interanual", "mensual"
+        ],
         "gob_ids": ["174.1_M2_PRIV_0_0_10", "331.2_M2_PRIVADO_0_M_10"],
         "query": "m2 privado",
         "requerir": ["m2", "privado"],
-        "evitar": ["variacion", "transaccional", "pib", "pbi", "dolares"],
+        "evitar": ["tasa", "tm20", "variacion", "transaccional", "pib", "pbi", "dolares"],
         "preferir": ["millones", "pesos"]
     },
     "reservas_brutas": {
         "tipo": "stock",
         "en_pesos": False,
         "solo_positivos": True,
+        "min_valor_abs": 1000,
         "bcra_kw": [["reservas internacionales"]],
         "bcra_evitar": ["variacion", "oro", "deg", "%"],
         "gob_ids": ["175.1_RES_INT_0_0_19", "89.2_TS_INTEL_0_M_20"],
@@ -368,48 +398,56 @@ SERIES_BCRA_CONFIG = {
         "en_pesos": False,
         "solo_positivos": True,
         "bcra_kw": [["tipo de cambio real multilateral"], ["itcrm"]],
-        "bcra_evitar": [
-            "variacion", "brasil", "eeuu", "estados unidos", "china",
-            "euro", "chile", "uruguay", "paraguay", "mexico",
-            "japon", "reino unido", "suiza", "canada", "india", "vietnam", "%"
+        "bcra_evitar": ["variacion", "brasil", "eeuu", "china", "euro", "%"],
+        "gob_ids": [
+            "116.4_ITCRM_2015_D_36_3",
+            "116.4_ITCRM_2015_D_36_5",
+            "116.3_ITCRM_0_0_5",
+            "116.4_ITCRM_0_0_5"
         ],
-        "gob_ids": ["116.3_ITCRM_0_0_5", "116.4_ITCRM_0_0_5"],
-        "query": "indice de tipo de cambio real multilateral",
+        "query": "itcrm",
         "requerir": ["multilateral"],
-        "evitar": ["variacion", "brasil", "eeuu", "china", "euro", "chile", "uruguay"],
-        "preferir": ["itcrm", "indice", "general"]
+        "requerir_en_id": "itcrm",
+        "evitar": ["variacion", "brasil", "eeuu", "china", "euro", "zona euro"],
+        "preferir": ["multilateral", "indice"]
     },
     "depositos_tesoro_bcra": {
         "tipo": "stock",
         "en_pesos": True,
         "solo_positivos": True,
+        "min_valor_abs": 1000,
         "bcra_kw": [
-            ["depositos", "gobierno", "bcra"],
-            ["depositos", "sector publico", "bcra"],
-            ["depositos", "tesoro"],
-            ["depositos", "gobierno nacional"]
+            ["depositos", "gobierno"],
+            ["depositos", "sector publico"],
+            ["cuentas corrientes", "sector publico"],
+            ["tesoro nacional", "depositos"]
         ],
         "bcra_evitar": ["variacion", "dolares", "privado", "entidades", "bancos", "pib", "%"],
-        "gob_ids": ["174.1_DEP_GOB_NA_0_0_24", "331.2_DEPOSITOS_GOB_0_M_26"],
-        "query": "depositos del gobierno nacional en el bcra",
-        "requerir": ["gobierno", "deposito"],
-        "evitar": ["variacion", "dolares", "privado", "pib", "otros", "entidades"],
-        "preferir": ["bcra", "nacional", "pesos"]
+        "gob_ids": ["174.1_DEP_GOB_NA_0_0_24", "331.2_DEPOSITOS_GOB_0_M_26", "174.1_DEP_SEC_PU_0_0_24"],
+        "query": "depositos sector publico pesos",
+        "requerir": ["deposito"],
+        "evitar": ["variacion", "dolares", "privado", "pib", "otros", "entidades", "plazo fijo"],
+        "preferir": ["gobierno", "sector publico", "nacional", "bcra", "pesos"]
     },
     "prestamos_privado_pesos": {
         "tipo": "stock",
         "en_pesos": True,
         "solo_positivos": True,
+        "min_valor_abs": 10000,
         "bcra_kw": [
             ["prestamos", "sector privado", "pesos"],
             ["prestamos", "privado", "pesos"],
-            ["prestamos", "sector privado", "total"]
+            ["prestamos", "sector privado"]
         ],
-        "bcra_evitar": ["variacion", "dolares", "tasa", "mora", "pib", "%", "uv"],
+        "bcra_evitar": [
+            "prendarios", "hipotecarios", "personales", "adelantos",
+            "documentos", "tarjetas", "otros", "variacion", "dolares",
+            "tasa", "mora", "pib", "%", "uv"
+        ],
         "gob_ids": ["174.1_PRE_SEC_PR_0_0_23", "89.2_PR_SEC_PR_0_M_29"],
         "query": "prestamos al sector privado en pesos",
         "requerir": ["prestamo", "privado", "pesos"],
-        "evitar": ["variacion", "dolares", "tasa", "mora", "pib"],
+        "evitar": ["prendarios", "hipotecarios", "personales", "variacion", "dolares", "tasa", "mora", "pib"],
         "preferir": ["pesos", "total", "millones"]
     },
     "factor_bm_externo": {
@@ -433,16 +471,18 @@ SERIES_BCRA_CONFIG = {
         "en_pesos": True,
         "solo_positivos": False,
         "bcra_kw": [
+            ["efecto monetario", "tesoro"],
+            ["operaciones", "tesoro"],
+            ["adelantos transitorios", "tesoro"],
             ["sector publico", "base monetaria"],
-            ["operaciones", "tesoro nacional"],
             ["sector publico"]
         ],
-        "bcra_evitar": ["variacion", "%", "depositos", "prestamos", "deuda"],
+        "bcra_evitar": ["resto", "variacion", "%", "depositos", "prestamos", "deuda"],
         "gob_ids": ["174.2_SEC_PUB_0_0_15", "331.3_SECTOR_PUBLICO_0_M_15"],
         "query": "factores de explicacion de la base monetaria sector publico",
         "requerir": ["sector publico"],
-        "evitar": ["variacion", "porcentaje", "deuda"],
-        "preferir": ["base monetaria", "explicacion", "factores"]
+        "evitar": ["resto", "variacion", "porcentaje", "deuda"],
+        "preferir": ["tesoro", "base monetaria", "explicacion"]
     }
 }
 
@@ -536,6 +576,7 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
             grupos_palabras=cfg["bcra_kw"],
             evitar_palabras=cfg.get("bcra_evitar", []),
             solo_positivos=cfg.get("solo_positivos", False),
+            min_valor_abs=cfg.get("min_valor_abs"),
             desde=start_date,
             hasta=hoy
         )
@@ -547,6 +588,7 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
                 requerir=cfg["requerir"],
                 evitar=cfg["evitar"],
                 preferir=cfg["preferir"],
+                requerir_en_id=cfg.get("requerir_en_id"),
                 start_date=start_date
             )
 
