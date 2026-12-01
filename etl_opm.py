@@ -1,5 +1,6 @@
 import io
 import ssl
+import time
 import json
 import requests
 from requests.adapters import HTTPAdapter
@@ -23,12 +24,17 @@ class LegacySSLAdapter(HTTPAdapter):
         kwargs["ssl_context"] = ctx
         return super().init_poolmanager(*args, **kwargs)
 
-session = requests.Session()
-session.mount("https://", LegacySSLAdapter())
-session.headers.update(HEADERS)
+# Sesión estándar para Datos Argentina (INDEC)
+session_indec = requests.Session()
+session_indec.headers.update(HEADERS)
+
+# Sesión con soporte TLS heredado exclusivamente para BCRA
+session_bcra = requests.Session()
+session_bcra.mount("https://", LegacySSLAdapter())
+session_bcra.headers.update(HEADERS)
 
 # ==============================================================================
-# 1. EXTRACCIÓN ROBUSTA (EXTRACT)
+# 1. EXTRACCIÓN ROBUSTA CON PAGINACIÓN (EXTRACT)
 # ==============================================================================
 
 def fetch_datos_gob_individual(nombre: str, series_id: str, start_date: str = "2018-01-01") -> pd.Series:
@@ -36,34 +42,47 @@ def fetch_datos_gob_individual(nombre: str, series_id: str, start_date: str = "2
         f"https://apis.datos.gob.ar/series/api/series/"
         f"?ids={series_id}&start_date={start_date}&limit=1000&format=csv"
     )
-    resp = session.get(url, timeout=25)
+    resp = session_indec.get(url, timeout=25)
     resp.raise_for_status()
     df = pd.read_csv(io.StringIO(resp.text), parse_dates=["indice_tiempo"], index_col="indice_tiempo")
     df.index = df.index.to_period("M").to_timestamp()
     serie = pd.to_numeric(df.iloc[:, 0], errors="coerce")
     serie.name = nombre
-    print(f"[OK] INDEC/DatosGob - {nombre}: {serie.dropna().shape[0]} obs (último: {serie.last_valid_index()})")
+    print(f"[OK] INDEC - {nombre}: {serie.dropna().shape[0]} meses (último: {serie.last_valid_index()})")
     return serie
 
 def fetch_bcra_variable(nombre: str, id_variable: int, desde: str, hasta: str) -> pd.Series:
-    last_resp = None
     for version in ("v3.0", "v4.0"):
         url = f"https://api.bcra.gob.ar/estadisticas/{version}/monetarias/{id_variable}"
-        params = {"desde": desde, "hasta": hasta, "limit": 3000}
-        resp = session.get(url, params=params, timeout=25)
-        last_resp = resp
-        if resp.status_code == 200:
-            data = resp.json().get("results", [])
-            if not data:
-                return pd.Series(dtype=float)
-            df = pd.DataFrame(data)
+        todos_registros = []
+        offset = 0
+        limit = 1000
+        exito = False
+
+        while True:
+            params = {"desde": desde, "hasta": hasta, "limit": limit, "offset": offset}
+            resp = session_bcra.get(url, params=params, timeout=25)
+            if resp.status_code != 200:
+                print(f"[AVISO] BCRA {version} {nombre} (ID {id_variable}) HTTP {resp.status_code}: {resp.text[:120]}")
+                break
+            exito = True
+            lote = resp.json().get("results", [])
+            if not lote:
+                break
+            todos_registros.extend(lote)
+            if len(lote) < limit:
+                break
+            offset += limit
+            time.sleep(0.2)
+
+        if exito and todos_registros:
+            df = pd.DataFrame(todos_registros)
             df["fecha"] = pd.to_datetime(df["fecha"])
-            df = df.set_index("fecha").sort_index()
+            df = df.drop_duplicates(subset=["fecha"]).set_index("fecha").sort_index()
             serie = pd.to_numeric(df["valor"], errors="coerce")
             print(f"[OK] BCRA ({version}) - {nombre}: {serie.dropna().shape[0]} días (último: {serie.last_valid_index()})")
             return serie
-    if last_resp is not None:
-        last_resp.raise_for_status()
+
     return pd.Series(dtype=float)
 
 IDS_DATOS_GOB = {
@@ -88,15 +107,23 @@ IDS_BCRA_DIARIAS = {
 # 2. TRANSFORMACIÓN Y CÁLCULO DE INDICADORES PUENTE (TRANSFORM)
 # ==============================================================================
 
-def build_observatorio_dataset(start_date: str = "2018-01-01") -> pd.DataFrame:
+def build_observatorio_dataset(start_date: str = "2018-01-01"):
     hoy = pd.Timestamp.today().strftime("%Y-%m-%d")
+    estado = {"indec_ok": [], "indec_error": [], "bcra_ok": [], "bcra_error": []}
 
     indec_series = []
     for nombre, sid in IDS_DATOS_GOB.items():
         try:
-            indec_series.append(fetch_datos_gob_individual(nombre, sid, start_date=start_date))
+            s = fetch_datos_gob_individual(nombre, sid, start_date=start_date)
+            if not s.dropna().empty:
+                indec_series.append(s)
+                estado["indec_ok"].append(nombre)
+            else:
+                estado["indec_error"].append(nombre)
         except Exception as e:
             print(f"[ERROR] INDEC {nombre} ({sid}): {e}")
+            estado["indec_error"].append(f"{nombre}: {str(e)[:80]}")
+        time.sleep(0.25)
 
     df_indec = pd.concat(indec_series, axis=1) if indec_series else pd.DataFrame()
 
@@ -107,8 +134,13 @@ def build_observatorio_dataset(start_date: str = "2018-01-01") -> pd.DataFrame:
             if not serie_diaria.empty:
                 bcra_mensual[f"{nombre}_prom"] = serie_diaria.resample("MS").mean()
                 bcra_mensual[f"{nombre}_fin"] = serie_diaria.resample("MS").last()
+                estado["bcra_ok"].append(nombre)
+            else:
+                estado["bcra_error"].append(nombre)
         except Exception as e:
             print(f"[ERROR] BCRA {nombre} (ID {var_id}): {e}")
+            estado["bcra_error"].append(f"{nombre}: {str(e)[:80]}")
+        time.sleep(0.25)
 
     df_bcra = pd.DataFrame(bcra_mensual)
 
@@ -156,27 +188,26 @@ def build_observatorio_dataset(start_date: str = "2018-01-01") -> pd.DataFrame:
     df["passthrough_servicios_6m"] = df["ipc_servicios"].pct_change(6, fill_method=None) / var_tc_6m
 
     df = df.replace([np.inf, -np.inf], np.nan)
-    return df
+    return df, estado
 
 # ==============================================================================
 # 3. EXPORTACIÓN (LOAD)
 # ==============================================================================
 
 if __name__ == "__main__":
-    panel = build_observatorio_dataset(start_date="2018-01-01")
+    panel, estado_fuentes = build_observatorio_dataset(start_date="2018-01-01")
 
-    # Exportar Parquet y Stata (asegurando float64 para evitar fallos por columnas vacías)
     panel.to_parquet("opm_base_maestra.parquet")
     df_stata = panel.astype("float64").reset_index()
     df_stata.to_stata("opm_series_svar.dta", write_index=False, version=118)
 
-    # Exportar JSON limpio para tablero web (convierte NaN en null estricto)
     df_web = panel.reset_index()
     df_web["fecha"] = df_web["fecha"].dt.strftime("%Y-%m-%d")
     df_web = df_web.astype(object).where(pd.notnull(df_web), None)
 
     payload = {
         "updated_at": pd.Timestamp.now(tz="America/Argentina/Buenos_Aires").strftime("%Y-%m-%d %H:%M ART"),
+        "estado_fuentes": estado_fuentes,
         "data": df_web.to_dict(orient="records")
     }
 
@@ -184,5 +215,3 @@ if __name__ == "__main__":
         json.dump(payload, f, ensure_ascii=False, indent=2, allow_nan=False)
 
     print(f"[FINALIZADO] Filas exportadas: {len(df_web)}")
-    with open("opm_tablero.json", "w", encoding="utf-8") as f:
-        json.dump(payload, f, ensure_ascii=False, indent=2, allow_nan=False)
