@@ -856,8 +856,8 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
         print(f"[{nombre}] -> {fuentes_detalle[nombre]['estado']} ({fuentes_detalle[nombre]['ultima_obs']})")
         time.sleep(0.15)
 
-    # 3. Tasa pasiva empalmada TAMAR / BADLAR
- pf_prom, pf_fin, meta_pf = obtener_tasa_tamar_pura(catalogo_bcra, start_date=start_date, hoy=hoy)
+# 3. Tasa pasiva TAMAR pura (sin empalme con BADLAR)
+    pf_prom, pf_fin, meta_pf = obtener_tasa_tamar_pura(catalogo_bcra, start_date=start_date, hoy=hoy)
     if not pf_prom.empty:
         series_dict["tasa_plazo_fijo_prom"] = pf_prom
         series_dict["tasa_plazo_fijo_fin"] = pf_fin
