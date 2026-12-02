@@ -931,8 +931,8 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
         df["prestamos_privado_pesos_prom"], df["m2_privado_prom"]
     ) * 100
 
-    # Tasa activa de referencia y tres versiones de tasa real (T1 y T5)
-  df["spread_tasas"] = df["tasa_adelantos_prom"] - df["tasa_plazo_fijo_prom"]
+    # Tasa de referencia TAMAR pura y versiones de tasa real (T1 y T5)
+    df["spread_tasas"] = df["tasa_adelantos_prom"] - df["tasa_plazo_fijo_prom"]
 
     tasas_reales_df = calcular_tasas_reales(
         tna_pct=df["tasa_plazo_fijo_prom"],
@@ -941,16 +941,6 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
     for col_r in tasas_reales_df.columns:
         df[col_r] = tasas_reales_df[col_r]
     df["tasa_activa_real_expost"] = df["tasa_real_interanual"]
-    tasas_reales_df = calcular_tasas_reales(
-        r_m = (1.0 + i_m) / (1.0 + pi_m) - 1.0
-    tasa_mens_anual = (r_m * 12.0) * 100.0
-    tasa_ma3 = tasa_mens_anual.rolling(3, min_periods=3).mean()
-    tasa_interanual = ((1.0 + i_ea) / (1.0 + pi_12m) - 1.0) * 100.0
-    )
-  
-    # Se conserva tasa_activa_real_expost apuntando a tasa_real_interanual para retrocompatibilidad
-    df["tasa_activa_real_expost"] = df["tasa_real_interanual"]
-
     # ITCRM / Proxy (T3) y Precios Relativos Bienes / Servicios (T4)
     if df["itcrm_prom"].notna().any():
         df["itcrm_es_proxy"] = False
