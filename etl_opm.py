@@ -637,13 +637,13 @@ def calcular_tasas_reales(
     )
 
 
-def obtener_tasa_pasiva_empalmada(catalogo_bcra: dict, start_date: str, hoy: str) -> tuple[pd.Series, pd.Series, dict]:
+def obtener_tasa_tamar_pura(catalogo_bcra: dict, start_date: str, hoy: str) -> tuple[pd.Series, pd.Series, dict]:
     s_tamar, id_t, desc_t, orig_tamar = descargar_bcra_directo(
         catalogo_bcra,
         grupos_palabras=[["tamar", "privados"], ["tamar"]],
         evitar_palabras=["variacion", "monto", "volumen", "dolares"],
         solo_positivos=True,
-        desde="2024-01-01",
+        desde=start_date,
         hasta=hoy,
     )
     if s_tamar.empty:
@@ -654,67 +654,40 @@ def obtener_tasa_pasiva_empalmada(catalogo_bcra: dict, start_date: str, hoy: str
             requerir=["tamar"],
             evitar=["variacion", "monto", "volumen", "dolares"],
             preferir=["tna", "privados", "total"],
-            start_date="2024-01-01",
-            min_obs=3,
-            max_start="2025-06-01",
-            min_end="2025-01-01",
-        )
-
-    s_hist, id_h, desc_h, orig_hist = descargar_bcra_directo(
-        catalogo_bcra,
-        grupos_palabras=[["badlar", "privados"], ["badlar"]],
-        evitar_palabras=["variacion", "dolares", "uva", "monto"],
-        solo_positivos=True,
-        desde=start_date,
-        hasta=hoy,
-    )
-    if s_hist.empty:
-        s_hist, id_h, desc_h, orig_hist = resolver_datos_gob(
-            nombre="badlar_pf",
-            ids_candidatos=["89.2_TS_BADLAR_0_M_24", "89.2_TS_PF_30_0_M_23"],
-            query_busqueda="tasa badlar bancos privados",
-            requerir=["badlar"],
-            evitar=["variacion", "dolares", "uva", "monto"],
-            preferir=["privados", "tna", "porcentaje"],
             start_date=start_date,
-            min_obs=24,
-            max_start="2020-01-01",
-            min_end="2023-01-01",
+            min_obs=1,
+            max_start="2026-12-01",
+            min_end="2024-10-01",
         )
 
     tamar_prom = s_tamar.resample("MS").mean() if not s_tamar.empty else pd.Series(dtype=float)
     tamar_fin = s_tamar.resample("MS").last() if not s_tamar.empty else pd.Series(dtype=float)
-    hist_prom = s_hist.resample("MS").mean() if not s_hist.empty else pd.Series(dtype=float)
-    hist_fin = s_hist.resample("MS").last() if not s_hist.empty else pd.Series(dtype=float)
 
-    s_prom = tamar_prom.combine_first(hist_prom) if not tamar_prom.empty else hist_prom
-    s_fin = tamar_fin.combine_first(hist_fin) if not tamar_fin.empty else hist_fin
-
-    if not s_prom.empty:
+    if not tamar_prom.empty:
         meta = {
-            "id": f"{id_t or 'N/D'}+{id_h or 'N/D'}",
-            "nombre_completo": f"Empalme TAMAR ({desc_t or 's/d'}) + BADLAR ({desc_h or 's/d'})",
+            "id": id_t or "N/D",
+            "nombre_completo": f"TAMAR pura sin empalme ({desc_t or 's/d'})",
             "fuente": "BCRA / DatosGob",
             "estado": "ok",
-            "n_obs": int(s_prom.notna().sum()),
-            "primera_obs": s_prom.dropna().index.min().strftime("%Y-%m-%d"),
-            "ultima_obs": s_prom.dropna().index.max().strftime("%Y-%m-%d"),
-            "ultimo_valor": round(float(s_prom.dropna().iloc[-1]), 2),
-            "nota": f"{orig_tamar} + {orig_hist}",
+            "n_obs": int(tamar_prom.notna().sum()),
+            "primera_obs": tamar_prom.dropna().index.min().strftime("%Y-%m-%d"),
+            "ultima_obs": tamar_prom.dropna().index.max().strftime("%Y-%m-%d"),
+            "ultimo_valor": round(float(tamar_prom.dropna().iloc[-1]), 2),
+            "nota": f"{orig_tamar} (sin empalme histórico BADLAR)",
         }
     else:
         meta = {
             "id": "",
-            "nombre_completo": "Empalme TAMAR / BADLAR bancos privados",
+            "nombre_completo": "TAMAR pura sin empalme",
             "fuente": "BCRA / DatosGob",
-            "estado": "error",
+            "estado": "advertencia",
             "n_obs": 0,
             "primera_obs": None,
             "ultima_obs": None,
             "ultimo_valor": None,
-            "nota": "ERROR (0 obs)",
+            "nota": "Sin observaciones TAMAR disponibles (sin empalme BADLAR)",
         }
-    return s_prom, s_fin, meta
+    return tamar_prom, tamar_fin, meta
 
 
 def validar_panel(df: pd.DataFrame, fuentes_detalle: dict) -> list[str]:
@@ -884,7 +857,7 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
         time.sleep(0.15)
 
     # 3. Tasa pasiva empalmada TAMAR / BADLAR
-    pf_prom, pf_fin, meta_pf = obtener_tasa_pasiva_empalmada(catalogo_bcra, start_date=start_date, hoy=hoy)
+ pf_prom, pf_fin, meta_pf = obtener_tasa_tamar_pura(catalogo_bcra, start_date=start_date, hoy=hoy)
     if not pf_prom.empty:
         series_dict["tasa_plazo_fijo_prom"] = pf_prom
         series_dict["tasa_plazo_fijo_fin"] = pf_fin
@@ -959,15 +932,22 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
     ) * 100
 
     # Tasa activa de referencia y tres versiones de tasa real (T1 y T5)
-    tasa_credito_base = df["tasa_prestamos_ref_prom"].combine_first(df["tasa_adelantos_prom"])
-    df["spread_tasas"] = tasa_credito_base - df["tasa_plazo_fijo_prom"]
+  df["spread_tasas"] = df["tasa_adelantos_prom"] - df["tasa_plazo_fijo_prom"]
 
     tasas_reales_df = calcular_tasas_reales(
-        tna_pct=tasa_credito_base,
+        tna_pct=df["tasa_plazo_fijo_prom"],
         ipc_nivel=df["ipc_general"],
     )
     for col_r in tasas_reales_df.columns:
         df[col_r] = tasas_reales_df[col_r]
+    df["tasa_activa_real_expost"] = df["tasa_real_interanual"]
+    tasas_reales_df = calcular_tasas_reales(
+        r_m = (1.0 + i_m) / (1.0 + pi_m) - 1.0
+    tasa_mens_anual = (r_m * 12.0) * 100.0
+    tasa_ma3 = tasa_mens_anual.rolling(3, min_periods=3).mean()
+    tasa_interanual = ((1.0 + i_ea) / (1.0 + pi_12m) - 1.0) * 100.0
+    )
+  
     # Se conserva tasa_activa_real_expost apuntando a tasa_real_interanual para retrocompatibilidad
     df["tasa_activa_real_expost"] = df["tasa_real_interanual"]
 
