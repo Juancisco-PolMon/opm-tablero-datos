@@ -3,62 +3,121 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Observatorio de Política Monetaria (OPM)</title>
+  <title>Observatorio de Política Monetaria (OPM) · UNLa</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <style>
     :root {
-      --bg: #f8fafc;
-      --card: #ffffff;
-      --border: #e2e8f0;
-      --text: #0f172a;
-      --muted: #64748b;
-      --primary: #0f172a;
-      --blue: #0284c7;
-      --red: #dc2626;
-      --green: #059669;
-      --amber: #d97706;
+      /* Gama inspirada en familia de billetes argentinos */
+      --bg-papel: #f5f4ef;
+      --card-bg: #ffffff;
+      --border: #dcd9ce;
+      --border-strong: #c4c0b2;
+      --verde-billete: #133a3e;     /* $1.000 / $20.000 petróleo profundo */
+      --verde-esmeralda: #1f6e58;   /* Positivo / expansión real */
+      --azul-belgrano: #1d5b79;     /* $10.000 azul celeste */
+      --ocre-hornero: #b87d2b;      /* $1.000 dorado/ocre */
+      --terracota: #a63a3a;         /* $2.000 terracota / contracción */
+      --text-main: #182224;
+      --text-muted: #566366;
+      --tag-bg: #eae8df;
     }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
+      font-family: "Montserrat", -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-papel);
+      color: var(--text-main);
+      line-height: 1.55;
       padding: 24px;
     }
-    .container { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 20px;
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+
+    .container {
+      max-width: 1320px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
     }
-    header {
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 22px;
+      box-shadow: 0 2px 6px rgba(19, 58, 62, 0.04);
+    }
+
+    /* Encabezado Institucional estilo Papel Moneda */
+    header.hero {
+      background: linear-gradient(135deg, var(--verde-billete) 0%, #1a4d52 65%, var(--azul-belgrano) 100%);
+      color: #ffffff;
+      border: none;
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      gap: 16px;
+      gap: 18px;
+      padding: 26px 28px;
+      position: relative;
+      overflow: hidden;
     }
+
+    header.hero::after {
+      content: "";
+      position: absolute;
+      right: -40px;
+      top: -40px;
+      width: 220px;
+      height: 220px;
+      border-radius: 50%;
+      border: 24px solid rgba(184, 125, 43, 0.16);
+      pointer-events: none;
+    }
+
     .eyebrow {
       font-size: 11px;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--muted);
+      letter-spacing: 0.09em;
+      color: #e6c58e;
     }
-    h1 { font-size: 24px; font-weight: 700; margin-top: 4px; }
-    .subtitle { font-size: 13px; color: var(--muted); margin-top: 2px; }
-    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+    h1 {
+      font-size: 25px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-top: 4px;
+    }
+
+    .subtitle {
+      font-size: 13px;
+      font-weight: 400;
+      color: rgba(255, 255, 255, 0.85);
+      margin-top: 4px;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      z-index: 1;
+    }
+
     .btn-group {
       display: inline-flex;
-      background: #f1f5f9;
-      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.22);
       border-radius: 8px;
       padding: 3px;
     }
+
     .btn-group button, .btn-refresh {
+      font-family: "Montserrat", sans-serif;
       border: none;
       background: transparent;
       padding: 6px 12px;
@@ -66,127 +125,477 @@
       font-weight: 600;
       border-radius: 6px;
       cursor: pointer;
-      color: var(--muted);
+      color: rgba(255, 255, 255, 0.85);
       transition: all 0.15s;
     }
+
     .btn-group button.active {
-      background: var(--primary);
-      color: #fff;
+      background: var(--ocre-hornero);
+      color: #ffffff;
     }
+
     .btn-refresh {
-      background: #fff;
-      border: 1px solid #cbd5e1;
-      color: var(--text);
+      background: #ffffff;
+      color: var(--verde-billete);
+      font-weight: 700;
     }
-    .btn-refresh:hover { background: #f1f5f9; }
+
+    .btn-refresh:hover { background: #f2efe6; }
+
     .error-banner {
       display: none;
-      background: #fef2f2;
-      border: 1px solid #fecaca;
-      color: #991b1b;
+      background: #fdf2f2;
+      border: 1px solid #e5b5b5;
+      color: var(--terracota);
       padding: 14px 18px;
-      border-radius: 10px;
+      border-radius: 8px;
       font-size: 13px;
+      font-weight: 500;
     }
+
+    /* Tarjetas KPI */
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 14px;
     }
-    .kpi-card { display: flex; flex-direction: column; justify-content: space-between; padding: 16px; }
-    .kpi-title { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--muted); }
-    .kpi-value { font-size: 26px; font-weight: 700; margin: 8px 0; }
+
+    .kpi-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px 18px;
+      border-top: 3px solid var(--verde-billete);
+    }
+
+    .kpi-card:nth-child(2) { border-top-color: var(--azul-belgrano); }
+    .kpi-card:nth-child(3) { border-top-color: var(--ocre-hornero); }
+    .kpi-card:nth-child(4) { border-top-color: var(--verde-esmeralda); }
+    .kpi-card:nth-child(5) { border-top-color: var(--terracota); }
+
+    .kpi-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .kpi-value {
+      font-size: 25px;
+      font-weight: 800;
+      color: var(--verde-billete);
+      margin: 8px 0;
+    }
+
     .kpi-footer {
       display: flex;
       justify-content: space-between;
       align-items: center;
       font-size: 11px;
-      color: var(--muted);
-      border-top: 1px solid #f1f5f9;
+      font-weight: 500;
+      color: var(--text-muted);
+      border-top: 1px solid #efede6;
       padding-top: 8px;
     }
+
     .badge-date {
-      background: #f1f5f9;
-      color: #334155;
-      font-weight: 600;
-      padding: 2px 7px;
+      background: var(--tag-bg);
+      color: var(--verde-billete);
+      font-weight: 700;
+      padding: 2px 8px;
       border-radius: 4px;
     }
+
+    /* Navegación de Pestañas */
     .tabs {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
-      border-bottom: 1px solid var(--border);
+      border-bottom: 2px solid var(--border);
       padding-bottom: 10px;
     }
+
     .tab-btn {
-      padding: 8px 14px;
-      font-size: 13px;
-      font-weight: 600;
+      font-family: "Montserrat", sans-serif;
+      padding: 9px 15px;
+      font-size: 12.5px;
+      font-weight: 700;
       border-radius: 8px;
       border: 1px solid var(--border);
-      background: #fff;
-      color: var(--muted);
+      background: #ffffff;
+      color: var(--text-muted);
       cursor: pointer;
+      transition: all 0.15s;
     }
+
+    .tab-btn:hover {
+      border-color: var(--verde-billete);
+      color: var(--verde-billete);
+    }
+
     .tab-btn.active {
-      background: var(--primary);
-      color: #fff;
-      border-color: var(--primary);
+      background: var(--verde-billete);
+      color: #ffffff;
+      border-color: var(--verde-billete);
     }
+
     .tab-panel { display: none; }
     .tab-panel.active { display: block; }
+
     .charts-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
       gap: 20px;
     }
+
     @media (max-width: 540px) {
       .charts-grid { grid-template-columns: 1fr; }
     }
-    .chart-title { font-size: 15px; font-weight: 700; }
-    .chart-desc { font-size: 12px; color: var(--muted); margin-bottom: 14px; }
-    .chart-box { position: relative; height: 320px; width: 100%; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { padding: 10px 14px; border-bottom: 1px solid var(--border); }
-    th { background: #f1f5f9; font-size: 11px; text-transform: uppercase; color: var(--muted); text-align: left; }
-    td.num, th.num { text-align: right; }
-    tr:hover { background: #f8fafc; }
-    .audit-grid {
+
+    .section-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .chart-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--verde-billete);
+    }
+
+    .chart-desc {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+    }
+
+    .chart-box { position: relative; height: 315px; width: 100%; }
+
+    /* Módulo de Reservas Brutas, Netas y Composición */
+    .nota-contable-box {
+      background: #f8f6ef;
+      border: 1px solid #dfd8c5;
+      border-left: 4px solid var(--ocre-hornero);
+      border-radius: 6px;
+      padding: 11px 14px;
+      font-size: 12px;
+      color: var(--text-main);
+      margin-bottom: 16px;
+    }
+
+    .reservas-layout {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 22px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .reservas-layout { grid-template-columns: 1fr; }
+    }
+
+    .res-summary-boxes {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    @media (max-width: 820px) {
+      .res-summary-boxes { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    @media (max-width: 500px) {
+      .res-summary-boxes { grid-template-columns: 1fr; }
+    }
+
+    .res-mini {
+      background: var(--bg-papel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+    }
+
+    .res-mini-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .res-mini-val {
+      font-size: 18px;
+      font-weight: 800;
+      margin-top: 4px;
+    }
+
+    .res-mini-sub {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .res-mini.brutas .res-mini-val { color: var(--azul-belgrano); }
+    .res-mini.deduc .res-mini-val { color: var(--terracota); }
+    .res-mini.netas .res-mini-val { color: var(--verde-billete); }
+    .res-mini.api-ref .res-mini-val { color: var(--ocre-hornero); }
+
+    .swaps-notas-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 12px;
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    .swap-card {
+      background: var(--bg-papel);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--azul-belgrano);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 12px;
+    }
+
+    .swap-card.oro { border-top-color: var(--ocre-hornero); }
+    .swap-card.eeuu { border-top-color: var(--verde-esmeralda); }
+
+    .swap-card-title {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--verde-billete);
+      margin-bottom: 4px;
+    }
+
+    /* Tablas */
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { padding: 9px 11px; border-bottom: 1px solid var(--border); }
+    th {
+      background: var(--tag-bg);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--verde-billete);
+      text-align: left;
+    }
+    td.num, th.num { text-align: right; }
+    tr:hover { background: #faf9f5; }
+    tr.row-subtotal td {
+      background: #f2f0e8;
+      font-weight: 700;
+      color: var(--verde-billete);
+    }
+    tr.row-info td {
+      background: #f6f9fa;
+      color: var(--text-muted);
+      font-style: italic;
+    }
+
+    /* Módulo de Informes OPM */
+    .informes-layout {
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 860px) {
+      .informes-layout { grid-template-columns: 1fr; }
+    }
+
+    .informe-nav-item {
+      width: 100%;
+      text-align: left;
+      font-family: "Montserrat", sans-serif;
+      background: var(--bg-papel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .informe-nav-item.active {
+      background: var(--verde-billete);
+      color: #ffffff;
+      border-color: var(--verde-billete);
+    }
+
+    .informe-nav-date {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      opacity: 0.78;
+    }
+
+    .informe-nav-title {
+      font-size: 13px;
+      font-weight: 700;
+      margin-top: 3px;
+    }
+
+    .informe-article h2 {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--verde-billete);
+      margin-top: 6px;
+    }
+
+    .informe-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin: 10px 0 16px 0;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .tag-pill {
+      background: var(--tag-bg);
+      color: var(--verde-billete);
+      font-weight: 700;
+      font-size: 10.5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .informe-lead {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--azul-belgrano);
+      background: #f0f5f7;
+      border-left: 4px solid var(--azul-belgrano);
+      padding: 12px 16px;
+      border-radius: 0 8px 8px 0;
+      margin-bottom: 16px;
+    }
+
+    .informe-body p {
+      font-size: 13.5px;
+      margin-bottom: 12px;
+      color: var(--text-main);
+    }
+
+    /* Glosario */
+    .glosario-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 14px;
+      margin-top: 12px;
+    }
+
+    .glosario-item {
+      background: var(--bg-papel);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--ocre-hornero);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+
+    .glosario-term {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--verde-billete);
+      margin-bottom: 4px;
+    }
+
+    .glosario-def {
+      font-size: 12px;
+      color: var(--text-main);
+    }
+
+    .glosario-formula {
+      margin-top: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--azul-belgrano);
+      background: #ffffff;
+      padding: 4px 8px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      display: inline-block;
+    }
+
+    /* Auditoría y Descargas */
+    .downloads-bar {
+      display: flex;
+      flex-wrap: wrap;
       gap: 10px;
       margin-top: 12px;
     }
+
+    .btn-download {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 8px 14px;
+      border-radius: 7px;
+      background: var(--verde-billete);
+      color: #ffffff;
+      transition: opacity 0.15s;
+    }
+
+    .btn-download.secondary {
+      background: var(--azul-belgrano);
+    }
+
+    .btn-download:hover { opacity: 0.9; }
+
+    .audit-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+
     .audit-item {
       padding: 10px 12px;
       border-radius: 8px;
-      font-size: 12px;
-      border: 1px solid #bbf7d0;
-      background: #f0fdf4;
+      font-size: 11.5px;
+      border: 1px solid #b8d8ce;
+      background: #f1f8f5;
+      color: var(--verde-billete);
     }
+
     .audit-item.err {
-      border-color: #fecaca;
-      background: #fef2f2;
-      color: #991b1b;
+      border-color: #e5b5b5;
+      background: #fdf2f2;
+      color: var(--terracota);
     }
+
     footer {
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
-      font-size: 12px;
-      color: var(--muted);
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-muted);
       padding-top: 6px;
     }
   </style>
 </head>
 <body>
   <div class="container">
-    <header class="card">
+    <!-- ENCABEZADO -->
+    <header class="card hero">
       <div>
-        <div class="eyebrow">UNLa · Licenciatura en Economía Política · Serie 2018–2026</div>
+        <div class="eyebrow">UNLa · Licenciatura en Economía Política · Serie Histórica 2018–2026</div>
         <h1>Observatorio de Política Monetaria (OPM)</h1>
-        <p class="subtitle">Liquidez, esterilización fiscal del Tesoro, tasas de interés y precios relativos.</p>
+        <p class="subtitle">Esterilización fiscal del Tesoro, liquidez, tasas de interés, reservas internacionales y precios relativos.</p>
       </div>
       <div class="controls">
         <div class="btn-group" id="ventana-group">
@@ -195,43 +604,46 @@
           <button data-win="48">48M</button>
           <button data-win="0">2018+</button>
         </div>
-        <button class="btn-refresh" id="btn-reload">↻ Actualizar</button>
+        <button class="btn-refresh" id="btn-reload">↻ Actualizar datos</button>
       </div>
     </header>
 
     <div class="error-banner" id="error-box"></div>
 
+    <!-- TARJETAS KPI -->
     <section class="kpi-grid" id="kpi-container"></section>
 
+    <!-- PESTAÑAS -->
     <nav class="tabs" id="tabs-nav">
-      <button class="tab-btn active" data-tab="tab-tesoro">1. Esterilización del Tesoro y Liquidez</button>
+      <button class="tab-btn active" data-tab="tab-tesoro">1. Tesoro y Liquidez</button>
       <button class="tab-btn" data-tab="tab-credito">2. Tasas y Canal del Crédito</button>
-      <button class="tab-btn" data-tab="tab-precios">3. Precios Relativos y Tipo de Cambio</button>
-      <button class="tab-btn" data-tab="tab-matriz">4. Matriz Coyuntural y Fuentes</button>
+      <button class="tab-btn" data-tab="tab-reservas">3. Reservas y Sector Externo</button>
+      <button class="tab-btn" data-tab="tab-informes">4. Informes OPM</button>
+      <button class="tab-btn" data-tab="tab-glosario">5. Matriz, Glosario y Datos</button>
     </nav>
 
-    <!-- TAB 1 -->
+    <!-- PESTAÑA 1: TESORO Y LIQUIDEZ -->
     <section id="tab-tesoro" class="tab-panel active">
       <div class="charts-grid">
         <div class="card">
           <div class="chart-title">Pinza Monetaria: Sector Externo vs. Tesoro y Colchón (% BM)</div>
-          <div class="chart-desc">Flujos mensuales de explicación de Base Monetaria ($M) y stock de depósitos del Tesoro (% BM).</div>
+          <div class="chart-desc">Factores mensuales de explicación de Base Monetaria ($M) y depósitos del Tesoro (% BM).</div>
           <div class="chart-box"><canvas id="chart-pinza"></canvas></div>
         </div>
         <div class="card">
           <div class="chart-title">Agregados Monetarios Reales (Índice Base 100 = Ene 2018)</div>
-          <div class="chart-desc">Evolución real de M2 Privado y Base Monetaria deflactados por IPC Nacional.</div>
+          <div class="chart-desc">Poder de compra de M2 Privado y Base Monetaria deflactados por IPC Nacional.</div>
           <div class="chart-box"><canvas id="chart-agregados"></canvas></div>
         </div>
       </div>
     </section>
 
-    <!-- TAB 2 -->
+    <!-- PESTAÑA 2: TASAS Y CRÉDITO -->
     <section id="tab-credito" class="tab-panel">
       <div class="charts-grid">
         <div class="card">
           <div class="chart-title">Estructura de Tasas Nominales y Tasa Real Ex-Post (TNA %)</div>
-          <div class="chart-desc">Adelantos en cuenta corriente, TAMAR / BADLAR y tasa activa real (Fisher).</div>
+          <div class="chart-desc">Adelantos en cuenta corriente, TAMAR / BADLAR empalmada y rendimiento real ex-post (Fisher).</div>
           <div class="chart-box"><canvas id="chart-tasas"></canvas></div>
         </div>
         <div class="card">
@@ -242,8 +654,45 @@
       </div>
     </section>
 
-    <!-- TAB 3 -->
-    <section id="tab-precios" class="tab-panel">
+    <!-- PESTAÑA 3: RESERVAS BRUTAS, NETAS, COMPOSICIÓN Y TIPO DE CAMBIO -->
+    <section id="tab-reservas" class="tab-panel">
+      <div class="card" style="margin-bottom: 20px;">
+        <div class="section-header">
+          <div>
+            <div class="chart-title">Reservas Internacionales: Brutas, Netas y Composición por Divisas, Swaps y Oro</div>
+            <div class="chart-desc">Desagregación patrimonial en millones de dólares estadounidenses (USD M) según Estados Contables del BCRA.</div>
+          </div>
+          <span class="badge-date" id="reservas-badge">EE.CC. BCRA al 31/12/2025</span>
+        </div>
+
+        <div class="nota-contable-box" id="reservas-nota-box"></div>
+
+        <div class="res-summary-boxes" id="reservas-summary-boxes"></div>
+
+        <div class="reservas-layout">
+          <div style="overflow-x: auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Moneda / Componente Contable (EE.CC. 31/12/2025)</th>
+                  <th>Clasificación</th>
+                  <th class="num">Monto (USD M)</th>
+                  <th class="num">% Brutas</th>
+                </tr>
+              </thead>
+              <tbody id="reservas-table-body"></tbody>
+            </table>
+          </div>
+          <div>
+            <div class="chart-title" style="font-size: 13.5px; margin-bottom: 4px;">Composición Bruta vs. Pasivos Exigibles (USD M)</div>
+            <div class="chart-desc">Apertura de tenencias por moneda/oro frente a encajes, swap PBOC y líneas externas.</div>
+            <div class="chart-box" style="height: 310px;"><canvas id="chart-reservas-comp"></canvas></div>
+          </div>
+        </div>
+
+        <div class="swaps-notas-grid" id="swaps-notas-grid"></div>
+      </div>
+
       <div class="charts-grid">
         <div class="card">
           <div class="chart-title">Competitividad Cambiaria (ITCRM) y Precios Relativos</div>
@@ -258,11 +707,27 @@
       </div>
     </section>
 
-    <!-- TAB 4 -->
-    <section id="tab-matriz" class="tab-panel">
+    <!-- PESTAÑA 4: INFORMES DE COYUNTURA OPM -->
+    <section id="tab-informes" class="tab-panel">
+      <div class="card">
+        <div class="section-header">
+          <div>
+            <div class="chart-title">Informes y Notas de Coyuntura · OPM UNLa</div>
+            <div class="chart-desc">Análisis periódicos elaborados por el equipo del Observatorio de Política Monetaria.</div>
+          </div>
+        </div>
+        <div class="informes-layout">
+          <div id="informes-lista"></div>
+          <article class="informe-article" id="informe-visor"></article>
+        </div>
+      </div>
+    </section>
+
+    <!-- PESTAÑA 5: MATRIZ, GLOSARIO, METODOLOGÍA Y DATOS -->
+    <section id="tab-glosario" class="tab-panel">
       <div class="card" style="margin-bottom: 20px; overflow-x: auto;">
         <div class="chart-title">Matriz de Indicadores Coyunturales (Último Dato Disponible por Serie)</div>
-        <div class="chart-desc">Cada indicador reporta su último mes publicado para evitar distorsiones por rezago del INDEC.</div>
+        <div class="chart-desc">Cada indicador reporta su último mes publicado para neutralizar el rezago estadístico (ragged edge) del INDEC.</div>
         <table>
           <thead>
             <tr>
@@ -276,26 +741,169 @@
           <tbody id="tabla-body"></tbody>
         </table>
       </div>
+
+      <div class="card" style="margin-bottom: 20px;">
+        <div class="chart-title">Glosario de Términos y Nota Metodológica</div>
+        <div class="chart-desc">Definiciones operativas de los indicadores construidos para el seguimiento del régimen monetario argentino.</div>
+        <div class="glosario-grid" id="glosario-container"></div>
+
+        <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border);">
+          <div class="chart-title" style="font-size: 14px;">Bases Abiertas para Investigación Econométrica</div>
+          <div class="chart-desc" style="margin-bottom: 8px;">Descargá el panel mensual empalmado y deflactado generado automáticamente por el pipeline ETL:</div>
+          <div class="downloads-bar">
+            <a class="btn-download" href="https://raw.githubusercontent.com/Juancisco-PolMon/opm-tablero-datos/refs/heads/main/opm_tablero.json" target="_blank" rel="noopener">↓ JSON Web (opm_tablero.json)</a>
+            <a class="btn-download secondary" href="https://raw.githubusercontent.com/Juancisco-PolMon/opm-tablero-datos/refs/heads/main/opm_series_svar.dta" target="_blank" rel="noopener">↓ Base Stata (opm_series_svar.dta)</a>
+            <a class="btn-download secondary" href="https://raw.githubusercontent.com/Juancisco-PolMon/opm-tablero-datos/refs/heads/main/opm_base_maestra.parquet" target="_blank" rel="noopener">↓ Base Python/R (opm_base_maestra.parquet)</a>
+          </div>
+        </div>
+      </div>
+
       <div class="card">
         <div class="chart-title">Auditoría en Vivo de Extracción ETL (fuentes_detalle)</div>
-        <div class="chart-desc">Estado de las series descargadas desde BCRA y Datos Argentina en la última ejecución.</div>
+        <div class="chart-desc">Estado de las series descargadas desde API BCRA (v4.0/v3.0) y Datos Argentina (INDEC).</div>
         <div class="audit-grid" id="audit-container"></div>
       </div>
     </section>
 
     <footer>
-      <span>Fuentes oficiales: BCRA (Estadísticas Monetarias) e INDEC (Datos Argentina).</span>
-      <span id="updated-label">Última actualización: cargando...</span>
+      <span>Observatorio de Política Monetaria (OPM) · Licenciatura en Economía Política · UNLa</span>
+      <span id="updated-label">Última actualización ETL: cargando...</span>
     </footer>
   </div>
 
   <script>
+    // =========================================================================
+    // BLOQUE EDITORIAL Y CONTABLE: RESERVAS BCRA (EE.CC. 2025) E INFORMES OPM
+    // =========================================================================
+    const RESERVAS_EECC_2025 = {
+      fecha_corte: "31/12/2025",
+      tc_cierre_ars_usd: 1459.4167,
+      nota_metodologica: "Aclaración metodológica: El desglose por monedas, oro y líneas de swap corresponde al último Estado Contable auditado del BCRA (cierre al 31/12/2025, valuado al Tipo de Cambio de Referencia de $1.459,4167/USD; Notas 2.2, 2.11, 4.1, 7.2.2.2 y Anexo II), dado que la serie diaria de la API del BCRA informa únicamente el stock agregado de reservas brutas.",
+      // Apertura por moneda / activo (Nota 7.2.2.2 y Nota 4.1 - en millones de USD):
+      componentes_activos: [
+        { rubro: "Renminbi (CNY / CNH · Contrapartida Swap PBOC)", monto_usd: 18649, tipo: "Divisa (CNY)" },
+        { rubro: "Dólar Estadounidense (USD · Ctas. ctes., billetes y colocaciones)", monto_usd: 13489, tipo: "Divisa (USD)" },
+        { rubro: "Oro en barras (Neto · 1.984,96 mil oz troy a USD 4.326,01/oz)", monto_usd: 8586, tipo: "Oro Monetario" },
+        { rubro: "Euro (EUR)", monto_usd: 266, tipo: "Divisa (EUR)" },
+        { rubro: "Derechos Especiales de Giro (DEG: 49,76M) y Otras monedas", monto_usd: 105, tipo: "DEG y Otras" }
+      ],
+      // Pasivos exigibles y contrapartidas de corto plazo (Anexo II - en millones de USD):
+      deducciones_netas: [
+        { rubro: "Encajes por Depósitos en Moneda Extranjera (Ctas. Ctes. Otras Monedas)", monto_usd: 15048, tipo: "Encajes USD" },
+        { rubro: "Swap de Monedas con Banco Popular de China (PBOC · Pasivo contable)", monto_usd: 18622, tipo: "Swap China" },
+        { rubro: "REPO con Bancos Internacionales (Garantía BOPREAL Serie 1-D)", monto_usd: 3043, tipo: "REPO Externo" },
+        { rubro: "Facilidad Crediticia con el Banco Internacional de Pagos (BIS)", monto_usd: 2502, tipo: "Línea BIS" }
+      ],
+      // Líneas fuera de balance o canceladas antes del cierre (informativas):
+      lineas_informativas: [
+        {
+          rubro: "Acuerdo de Estabilización Cambiaria con Tesoro de EE.UU. (Marco USD 20.000 M en Cuentas de Orden; USD 2.500 M activados y cancelados en 4T-2025)",
+          monto_usd: 0,
+          tipo: "Sin saldo al cierre"
+        }
+      ],
+      fichas_detalle: [
+        {
+          clase: "oro",
+          titulo: "Posición en Oro (Nota 4.1.1)",
+          texto: "Tenencia física constante de 1.984,96 mil onzas troy valuadas a USD 4.326,01/oz al cierre (USD 8.586 M netos de previsión por costos de traslado). El incremento de +64,9% en dólares durante 2025 responde íntegramente a la revalorización internacional del metal."
+        },
+        {
+          clase: "china",
+          titulo: "Swap Bilateral PBOC China (Notas 2.11 y 8.3)",
+          texto: "Acuerdo marco renovado por CNY 130.000 M (vto. 06/08/2026). En balance figura por USD 18.649 M en el activo y USD 18.622 M en el pasivo. Los fondos efectivamente activados al 31/12/2025 eran CNY 7.000 M (~USD 1.002 M), reducidos a CNY 4.600 M el 14/01/2026."
+        },
+        {
+          clase: "eeuu",
+          titulo: "Swap Tesoro EE.UU. y REPO (Notas 2.1, 2.2 y 8.1)",
+          texto: "El acuerdo con el Tesoro de EE.UU. (hasta USD 20.000 M) registró operaciones por USD 2.500 M en el 4T-2025 canceladas antes del cierre. En enero de 2026 se amplió el REPO internacional en +USD 3.000 M con BONAR 2025 y 2038."
+        }
+      ]
+    };
+
+    const INFORMES_OPM = [
+      {
+        id: "inf-01",
+        fecha: "Diciembre 2026",
+        titulo: "Dinámica de la esterilización fiscal y canal del crédito en pesos",
+        autor: "Equipo OPM · Licenciatura en Economía Política (UNLa)",
+        etiquetas: ["Política Monetaria", "Tesoro Nacional", "Crédito Privado"],
+        bajada: "El traslado del eje de absorción monetaria desde los pasivos remunerados del BCRA hacia los depósitos del Tesoro redefine la lectura tradicional de la Base Monetaria y condiciona la liquidez bancaria.",
+        parrafos: [
+          "Durante el último tramo del año, el seguimiento conjunto de la Base Monetaria y el colchón de depósitos del Gobierno Nacional en el BCRA resulta indispensable para evaluar la posición neta de liquidez del sistema financiero. A diferencia de los esquemas basados en Leliq o Pases Pasivos, la esterilización mediante superávit financiero y colocaciones primarias del Tesoro opera directamente sobre los factores de explicación de la Base Monetaria.",
+          "En paralelo, la evolución de las tasas activas reales ex-post —medidas a partir de los adelantos en cuenta corriente deflactados por la inflación interanual— permite monitorear el costo del capital de trabajo para el entramado productivo y evaluar si la expansión del crédito privado en pesos logra recomponer su participación respecto del M2 privado."
+        ]
+      },
+      {
+        id: "inf-02",
+        fecha: "Noviembre 2026",
+        titulo: "Nota Metodológica: Empalme TAMAR–BADLAR y rezago estadístico",
+        autor: "Área Cuantitativa · OPM UNLa",
+        etiquetas: ["Metodología", "Tasas de Interés", "Series de Tiempo"],
+        bajada: "Criterios técnicos aplicados en el pipeline automatizado para garantizar continuidad histórica entre 2018 y 2026.",
+        parrafos: [
+          "Para sostener una serie homogénea del costo de fondeo mayorista del sistema bancario tras la discontinuación operativa de la tasa BADLAR como referencia principal, el Observatorio empalma la serie histórica BADLAR de bancos privados (2018–2024) con la tasa TAMAR de bancos privados publicada por el BCRA.",
+          "Asimismo, cada indicador coyuntural del tablero identifica de forma independiente su último mes publicado, evitando que el rezago natural de las publicaciones mensuales del INDEC (IPC, EMAE e Índice de Salarios) distorsione la lectura de las variables diarias del BCRA."
+        ]
+      }
+    ];
+
+    const GLOSARIO_OPM = [
+      {
+        termino: "Colchón del Tesoro (% BM)",
+        definicion: "Cociente entre los depósitos en pesos del Gobierno Nacional en el BCRA y la Base Monetaria total. Mide el poder de absorción monetaria acumulado por el Tesoro.",
+        formula: "(Depósitos Gob. Nacional en BCRA / Base Monetaria) × 100"
+      },
+      {
+        termino: "Pinza Monetaria (Factores de Explicación)",
+        definicion: "Descomposición de los flujos mensuales que crean o absorben Base Monetaria, contrastando la expansión por compra neta de divisas (sector externo) frente a las operaciones del Tesoro.",
+        formula: "ΔBM = Factor Sector Externo + Factor Tesoro + Otros"
+      },
+      {
+        termino: "M2 Privado Real y Multiplicador",
+        definicion: "Circulante en poder del público más depósitos a la vista y cajas de ahorro del sector privado en pesos, deflactado por IPC Nacional (Base 100 = Ene 2018). El multiplicador relaciona M2 Privado con Base Monetaria.",
+        formula: "Multiplicador = M2 Privado / Base Monetaria"
+      },
+      {
+        termino: "Ratio Préstamos / M2 Privado",
+        definicion: "Indicador de intermediación financiera y desplazamiento crediticio (crowding-out): mide qué proporción de la liquidez transaccional privada en pesos se canaliza hacia préstamos al sector privado.",
+        formula: "(Préstamos Sector Privado en $ / M2 Privado) × 100"
+      },
+      {
+        termino: "Tasa Activa Real Ex-Post (Ecuación de Fisher)",
+        definicion: "Rendimiento real efectivo de los adelantos en cuenta corriente a empresas, descontando la variación interanual observada del IPC Nacional.",
+        formula: "r = [ (1 + TNA_adelantos) / (1 + π_ia) − 1 ] × 100"
+      },
+      {
+        termino: "Empalme TAMAR / BADLAR",
+        definicion: "Serie continua de tasa pasiva mayorista que combina la tasa BADLAR de bancos privados (desde 2018) con la tasa TAMAR para depósitos a plazo de más de $1.000 millones.",
+        formula: "Serie continua mensual (promedio y fin de mes)"
+      },
+      {
+        termino: "Reservas Brutas vs. Reservas Netas (Criterio EE.CC.)",
+        definicion: "Las Reservas Brutas contabilizan oro, divisas (USD, CNY, EUR, DEG) y colocaciones externas en el activo del BCRA. Las Reservas Netas deducen encajes en moneda extranjera, contrapartida pasiva del swap PBOC, REPO externo y facilidad BIS.",
+        formula: "Netas = Brutas − Encajes USD − Swap PBOC − REPO − BIS"
+      },
+      {
+        termino: "Brecha de Remonetización (p.p.)",
+        definicion: "Diferencia entre la tasa de crecimiento interanual del M2 Privado Real y la variación interanual del EMAE desestacionalizado. Valores positivos indican recomposición de demanda real de dinero.",
+        formula: "Var. i.a. M2 Real (%) − Var. i.a. EMAE (%)"
+      }
+    ];
+
+    // =========================================================================
+    // LÓGICA DEL TABLERO Y VISUALIZACIÓN
+    // =========================================================================
     const JSON_URL = "https://raw.githubusercontent.com/Juancisco-PolMon/opm-tablero-datos/refs/heads/main/opm_tablero.json";
     const MESES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
     let rawData = [];
     let ventanaMeses = 24;
+    let informeActivoId = INFORMES_OPM[0].id;
     const charts = {};
+
+    Chart.defaults.font.family = "'Montserrat', sans-serif";
+    Chart.defaults.color = "#566366";
 
     function esValido(v) {
       return v !== null && v !== undefined && v !== "" && !Number.isNaN(Number(v));
@@ -342,17 +950,23 @@
       return { val, fechaLabel, varM, diffPP, varIA };
     }
 
+    function dibujarChart(canvasId, config) {
+      const el = document.getElementById(canvasId);
+      if (!el) return;
+      if (charts[canvasId]) charts[canvasId].destroy();
+      charts[canvasId] = new Chart(el.getContext("2d"), config);
+    }
+
     function renderKPIs() {
       const specs = [
         { title: "Colchón del Tesoro (% BM)", key: "colchon_tesoro_bm", dec: 1, suf: "%", pp: true },
         { title: "M2 Privado Real", key: "m2_priv_real", dec: 1, suf: "", pp: false },
         { title: "Tasa TAMAR / Pasiva", key: "tasa_plazo_fijo_prom", dec: 1, suf: "%", pp: true },
         { title: "Tasa Activa Real Ex-Post", key: "tasa_activa_real_expost", dec: 1, suf: "%", pp: true },
-        { title: "ITCRM Multilateral", key: "itcrm", dec: 1, suf: "", pp: false }
+        { title: "Reservas Brutas (USD M)", key: "reservas_brutas_fin", dec: 0, suf: "", pp: false }
       ];
 
-      const container = document.getElementById("kpi-container");
-      container.innerHTML = specs.map(s => {
+      document.getElementById("kpi-container").innerHTML = specs.map(s => {
         const d = getUltimoValido(rawData, s.key);
         let deltaTxt = "Sin variación previa";
         if (s.pp && d.diffPP !== null) {
@@ -366,11 +980,187 @@
             <div class="kpi-value">${fmtNum(d.val, s.dec, s.suf)}</div>
             <div class="kpi-footer">
               <span>${deltaTxt}</span>
-              <span class="badge-date">Dato: ${d.fechaLabel}</span>
+              <span class="badge-date">Corte: ${d.fechaLabel}</span>
             </div>
           </div>
         `;
       }).join("");
+    }
+
+    function renderReservas() {
+      const resJson = getUltimoValido(rawData, "reservas_brutas_fin");
+      const activos = RESERVAS_EECC_2025.componentes_activos;
+      const deducciones = RESERVAS_EECC_2025.deducciones_netas;
+
+      const brutasEECC = activos.reduce((acc, x) => acc + x.monto_usd, 0);
+      const totalDeducciones = deducciones.reduce((acc, x) => acc + x.monto_usd, 0);
+      const netasEECC = brutasEECC - totalDeducciones;
+
+      document.getElementById("reservas-badge").textContent =
+        `Último Estado Contable BCRA: ${RESERVAS_EECC_2025.fecha_corte}`;
+      document.getElementById("reservas-nota-box").textContent =
+        RESERVAS_EECC_2025.nota_metodologica;
+
+      document.getElementById("reservas-summary-boxes").innerHTML = `
+        <div class="res-mini brutas">
+          <div class="res-mini-label">Reservas Brutas (EE.CC. 2025)</div>
+          <div class="res-mini-val">USD ${fmtNum(brutasEECC, 0)} M</div>
+          <div class="res-mini-sub">Corte auditado al ${RESERVAS_EECC_2025.fecha_corte}</div>
+        </div>
+        <div class="res-mini deduc">
+          <div class="res-mini-label">Pasivos Exigibles / Encajes / Swap</div>
+          <div class="res-mini-val">- USD ${fmtNum(totalDeducciones, 0)} M</div>
+          <div class="res-mini-sub">Encajes USD + Swap PBOC + REPO/BIS</div>
+        </div>
+        <div class="res-mini netas">
+          <div class="res-mini-label">Reservas Netas (EE.CC. 2025)</div>
+          <div class="res-mini-val">${netasEECC >= 0 ? "+" : ""}USD ${fmtNum(netasEECC, 0)} M</div>
+          <div class="res-mini-sub">Posición patrimonial neta al cierre</div>
+        </div>
+        <div class="res-mini api-ref">
+          <div class="res-mini-label">Ref. Brutas Diarias (API BCRA)</div>
+          <div class="res-mini-val">${resJson.val !== null ? "USD " + fmtNum(resJson.val, 0) + " M" : "s/d"}</div>
+          <div class="res-mini-sub">Último dato ETL: ${resJson.fechaLabel}</div>
+        </div>
+      `;
+
+      const filasActivos = activos.map(a => `
+        <tr>
+          <td>${a.rubro}</td>
+          <td><span class="tag-pill">${a.tipo}</span></td>
+          <td class="num"><strong>${fmtNum(a.monto_usd, 0)}</strong></td>
+          <td class="num">${fmtNum((a.monto_usd / brutasEECC) * 100, 1, "%")}</td>
+        </tr>
+      `).join("");
+
+      const filasDeduc = deducciones.map(d => `
+        <tr>
+          <td>${d.rubro}</td>
+          <td><span class="tag-pill" style="background:#f9e6e6;color:#a63a3a;">${d.tipo}</span></td>
+          <td class="num" style="color:#a63a3a;">-${fmtNum(d.monto_usd, 0)}</td>
+          <td class="num">${fmtNum((d.monto_usd / brutasEECC) * 100, 1, "%")}</td>
+        </tr>
+      `).join("");
+
+      const filasInfo = RESERVAS_EECC_2025.lineas_informativas.map(l => `
+        <tr class="row-info">
+          <td>${l.rubro}</td>
+          <td><span class="tag-pill" style="background:#e6eff2;color:#1d5b79;">${l.tipo}</span></td>
+          <td class="num">0</td>
+          <td class="num">0,0%</td>
+        </tr>
+      `).join("");
+
+      document.getElementById("reservas-table-body").innerHTML = `
+        ${filasActivos}
+        <tr class="row-subtotal">
+          <td colspan="2">Total Reservas Internacionales Brutas (EE.CC. 31/12/2025)</td>
+          <td class="num">USD ${fmtNum(brutasEECC, 0)} M</td>
+          <td class="num">100,0%</td>
+        </tr>
+        ${filasDeduc}
+        ${filasInfo}
+        <tr class="row-subtotal">
+          <td colspan="2">Posición de Reservas Internacionales Netas (EE.CC. 31/12/2025)</td>
+          <td class="num">${netasEECC >= 0 ? "+" : ""}USD ${fmtNum(netasEECC, 0)} M</td>
+          <td class="num">${fmtNum((netasEECC / brutasEECC) * 100, 1, "%")}</td>
+        </tr>
+      `;
+
+      document.getElementById("swaps-notas-grid").innerHTML = RESERVAS_EECC_2025.fichas_detalle.map(f => `
+        <div class="swap-card ${f.clase}">
+          <div class="swap-card-title">${f.titulo}</div>
+          <p>${f.texto}</p>
+        </div>
+      `).join("");
+
+      dibujarChart("chart-reservas-comp", {
+        type: "bar",
+        data: {
+          labels: ["Brutas (EE.CC.)", "Deducciones", "Netas"],
+          datasets: [
+            {
+              label: "Renminbi (Swap PBOC)",
+              data: [18649, 0, 0],
+              backgroundColor: "#1d5b79"
+            },
+            {
+              label: "Dólar USD / Netas",
+              data: [13489, 0, Math.max(0, netasEECC)],
+              backgroundColor: "#133a3e"
+            },
+            {
+              label: "Oro Monetario (neto)",
+              data: [8586, 0, 0],
+              backgroundColor: "#b87d2b"
+            },
+            {
+              label: "Euro y DEG",
+              data: [371, 0, 0],
+              backgroundColor: "#1f6e58"
+            },
+            {
+              label: "Encajes + Swap + REPO/BIS",
+              data: [0, totalDeducciones, netasEECC < 0 ? Math.abs(netasEECC) : 0],
+              backgroundColor: "#a63a3a"
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: "bottom", labels: { boxWidth: 11, font: { size: 10.5 } } }
+          },
+          scales: {
+            x: { stacked: true },
+            y: { stacked: true, ticks: { font: { size: 11 } } }
+          }
+        }
+      });
+    }
+
+    function renderInformes() {
+      const listaEl = document.getElementById("informes-lista");
+      const visorEl = document.getElementById("informe-visor");
+
+      listaEl.innerHTML = INFORMES_OPM.map(inf => `
+        <button class="informe-nav-item ${inf.id === informeActivoId ? "active" : ""}" data-inf="${inf.id}">
+          <div class="informe-nav-date">${inf.fecha}</div>
+          <div class="informe-nav-title">${inf.titulo}</div>
+        </button>
+      `).join("");
+
+      listaEl.querySelectorAll(".informe-nav-item").forEach(btn => {
+        btn.addEventListener("click", () => {
+          informeActivoId = btn.dataset.inf;
+          renderInformes();
+        });
+      });
+
+      const actual = INFORMES_OPM.find(i => i.id === informeActivoId) || INFORMES_OPM[0];
+      visorEl.innerHTML = `
+        <div class="eyebrow" style="color: var(--ocre-hornero);">${actual.fecha}</div>
+        <h2>${actual.titulo}</h2>
+        <div class="informe-meta">
+          <span><strong>Autoría:</strong> ${actual.autor}</span>
+          ${actual.etiquetas.map(t => `<span class="tag-pill">${t}</span>`).join("")}
+        </div>
+        <div class="informe-lead">${actual.bajada}</div>
+        <div class="informe-body">
+          ${actual.parrafos.map(p => `<p>${p}</p>`).join("")}
+        </div>
+      `;
+    }
+
+    function renderGlosario() {
+      document.getElementById("glosario-container").innerHTML = GLOSARIO_OPM.map(g => `
+        <div class="glosario-item">
+          <div class="glosario-term">${g.termino}</div>
+          <div class="glosario-def">${g.definicion}</div>
+          <div class="glosario-formula">${g.formula}</div>
+        </div>
+      `).join("");
     }
 
     function renderTabla() {
@@ -384,6 +1174,7 @@
         { key: "tasa_plazo_fijo_prom", label: "Tasa Pasiva TAMAR / BADLAR (TNA)", dec: 1, suf: "%", pp: true },
         { key: "tasa_adelantos_prom", label: "Tasa Activa Adelantos (TNA)", dec: 1, suf: "%", pp: true },
         { key: "tasa_activa_real_expost", label: "Tasa Activa Real Ex-Post (Fisher)", dec: 1, suf: "%", pp: true },
+        { key: "reservas_brutas_fin", label: "Reservas Internacionales Brutas (USD M)", dec: 0, suf: "", pp: false },
         { key: "itcrm", label: "ITCRM Multilateral (BCRA)", dec: 1, suf: "", pp: false },
         { key: "salario_real", label: "Salario Real Registrado (Base 100)", dec: 1, suf: "", pp: false },
         { key: "ratio_bienes_servicios", label: "Precios Relativos (IPC Bienes / Servicios)", dec: 2, suf: "", pp: false }
@@ -412,7 +1203,7 @@
       const container = document.getElementById("audit-container");
       const entries = Object.entries(fuentes || {});
       if (!entries.length) {
-        container.innerHTML = `<p style="font-size:12px;color:#64748b;">El JSON aún no incluye fuentes_detalle. Ejecutá el workflow en GitHub Actions.</p>`;
+        container.innerHTML = `<p style="font-size:12px;color:#566366;">El JSON aún no incluye fuentes_detalle. Ejecutá el workflow en GitHub Actions.</p>`;
         return;
       }
       container.innerHTML = entries.map(([k, v]) => {
@@ -424,12 +1215,6 @@
           </div>
         `;
       }).join("");
-    }
-
-    function dibujarChart(canvasId, config) {
-      if (charts[canvasId]) charts[canvasId].destroy();
-      const ctx = document.getElementById(canvasId).getContext("2d");
-      charts[canvasId] = new Chart(ctx, config);
     }
 
     function renderCharts() {
@@ -463,9 +1248,9 @@
         data: {
           labels,
           datasets: [
-            { label: "Factor Sector Externo ($M)", data: serie.map(r => r.factor_bm_externo_mes), backgroundColor: "#0284c7", yAxisID: "y" },
-            { label: "Factor Tesoro / Sec. Público ($M)", data: serie.map(r => r.factor_bm_tesoro_mes), backgroundColor: "#dc2626", yAxisID: "y" },
-            { type: "line", label: "Colchón Tesoro (% BM)", data: serie.map(r => r.colchon_tesoro_bm), borderColor: "#0f172a", borderWidth: 2.5, pointRadius: 0, spanGaps: false, yAxisID: "y1" }
+            { label: "Factor Sector Externo ($M)", data: serie.map(r => r.factor_bm_externo_mes), backgroundColor: "#1d5b79", yAxisID: "y" },
+            { label: "Factor Tesoro / Sec. Público ($M)", data: serie.map(r => r.factor_bm_tesoro_mes), backgroundColor: "#a63a3a", yAxisID: "y" },
+            { type: "line", label: "Colchón Tesoro (% BM)", data: serie.map(r => r.colchon_tesoro_bm), borderColor: "#133a3e", borderWidth: 2.5, pointRadius: 0, spanGaps: false, yAxisID: "y1" }
           ]
         },
         options: baseOpts(true)
@@ -477,8 +1262,8 @@
         data: {
           labels,
           datasets: [
-            { label: "M2 Privado Real", data: serie.map(r => r.m2_priv_real), borderColor: "#0f172a", borderWidth: 2.5, pointRadius: 0, spanGaps: false },
-            { label: "Base Monetaria Real", data: serie.map(r => r.bm_real), borderColor: "#64748b", borderDash: [5, 5], borderWidth: 2, pointRadius: 0, spanGaps: false }
+            { label: "M2 Privado Real", data: serie.map(r => r.m2_priv_real), borderColor: "#133a3e", borderWidth: 2.5, pointRadius: 0, spanGaps: false },
+            { label: "Base Monetaria Real", data: serie.map(r => r.bm_real), borderColor: "#b87d2b", borderDash: [5, 5], borderWidth: 2.2, pointRadius: 0, spanGaps: false }
           ]
         },
         options: baseOpts(false)
@@ -490,9 +1275,9 @@
         data: {
           labels,
           datasets: [
-            { label: "Tasa Activa Adelantos (%)", data: serie.map(r => r.tasa_adelantos_prom), borderColor: "#dc2626", borderWidth: 2, pointRadius: 0, spanGaps: false },
-            { label: "Tasa TAMAR / BADLAR (%)", data: serie.map(r => r.tasa_plazo_fijo_prom), borderColor: "#0284c7", borderWidth: 2, pointRadius: 0, spanGaps: false },
-            { label: "Tasa Activa Real Ex-Post (%)", data: serie.map(r => r.tasa_activa_real_expost), borderColor: "#059669", borderWidth: 2.5, pointRadius: 0, spanGaps: false }
+            { label: "Tasa Activa Adelantos (%)", data: serie.map(r => r.tasa_adelantos_prom), borderColor: "#a63a3a", borderWidth: 2, pointRadius: 0, spanGaps: false },
+            { label: "Tasa TAMAR / BADLAR (%)", data: serie.map(r => r.tasa_plazo_fijo_prom), borderColor: "#1d5b79", borderWidth: 2, pointRadius: 0, spanGaps: false },
+            { label: "Tasa Activa Real Ex-Post (%)", data: serie.map(r => r.tasa_activa_real_expost), borderColor: "#1f6e58", borderWidth: 2.5, pointRadius: 0, spanGaps: false }
           ]
         },
         options: baseOpts(false)
@@ -504,8 +1289,8 @@
         data: {
           labels,
           datasets: [
-            { label: "Crédito Privado Real (Base 100)", data: serie.map(r => r.credito_priv_real), borderColor: "#0f172a", borderWidth: 2.5, pointRadius: 0, spanGaps: false, yAxisID: "y" },
-            { label: "Préstamos / M2 Privado (%)", data: serie.map(r => r.ratio_credito_liquidez), borderColor: "#d97706", borderWidth: 2, pointRadius: 0, spanGaps: false, yAxisID: "y1" }
+            { label: "Crédito Privado Real (Base 100)", data: serie.map(r => r.credito_priv_real), borderColor: "#133a3e", borderWidth: 2.5, pointRadius: 0, spanGaps: false, yAxisID: "y" },
+            { label: "Préstamos / M2 Privado (%)", data: serie.map(r => r.ratio_credito_liquidez), borderColor: "#b87d2b", borderWidth: 2.2, pointRadius: 0, spanGaps: false, yAxisID: "y1" }
           ]
         },
         options: baseOpts(true)
@@ -517,68 +1302,4 @@
         data: {
           labels,
           datasets: [
-            { label: "ITCRM (BCRA)", data: serie.map(r => r.itcrm), borderColor: "#0284c7", borderWidth: 2.5, pointRadius: 0, spanGaps: false, yAxisID: "y" },
-            { label: "Ratio Bienes / Servicios", data: serie.map(r => r.ratio_bienes_servicios), borderColor: "#7c3aed", borderWidth: 2, pointRadius: 0, spanGaps: false, yAxisID: "y1" }
-          ]
-        },
-        options: baseOpts(true)
-      });
-
-      // 3B. Salarios y Brecha
-      dibujarChart("chart-salarios", {
-        type: "bar",
-        data: {
-          labels,
-          datasets: [
-            { type: "line", label: "Salario Real (Base 100)", data: serie.map(r => r.salario_real), borderColor: "#059669", borderWidth: 2.5, pointRadius: 0, spanGaps: false, yAxisID: "y" },
-            { label: "Brecha M2 Real vs. EMAE (p.p.)", data: serie.map(r => r.brecha_remonetizacion_ia), backgroundColor: "rgba(148, 163, 184, 0.55)", yAxisID: "y1" }
-          ]
-        },
-        options: baseOpts(true)
-      });
-    }
-
-    async function cargarTodo() {
-      const errBox = document.getElementById("error-box");
-      errBox.style.display = "none";
-      try {
-        const res = await fetch(`${JSON_URL}?t=${Date.now()}`, { cache: "no-store" });
-        if (!res.ok) throw new Error(`HTTP ${res.status} al descargar opm_tablero.json`);
-        const json = await res.json();
-        rawData = Array.isArray(json) ? json : (json.data || []);
-        document.getElementById("updated-label").textContent = `Última actualización: ${json.updated_at || "sin fecha"}`;
-        renderKPIs();
-        renderCharts();
-        renderTabla();
-        renderAuditoria(json.fuentes_detalle);
-      } catch (e) {
-        errBox.textContent = `Error al cargar los datos: ${e.message}`;
-        errBox.style.display = "block";
-      }
-    }
-
-    // Eventos de ventana temporal
-    document.querySelectorAll("#ventana-group button").forEach(btn => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll("#ventana-group button").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        ventanaMeses = parseInt(btn.dataset.win, 10);
-        renderCharts();
-      });
-    });
-
-    // Eventos de pestañas
-    document.querySelectorAll("#tabs-nav .tab-btn").forEach(btn => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll("#tabs-nav .tab-btn").forEach(b => b.classList.remove("active"));
-        document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
-        btn.classList.add("active");
-        document.getElementById(btn.dataset.tab).classList.add("active");
-      });
-    });
-
-    document.getElementById("btn-reload").addEventListener("click", cargarTodo);
-    cargarTodo();
-  </script>
-</body>
-</html>
+            { label: "ITCRM (BCRA)", data: serie.map(r => r.itcrm), borderColor: "#1d5b79", borderWidth: 2.5, pointRadius: 0,
