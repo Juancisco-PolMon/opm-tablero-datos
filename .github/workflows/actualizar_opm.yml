@@ -1,20 +1,38 @@
-if df["itcrm_prom"].notna().any():
-        df["itcrm_es_proxy"] = False
-    else:
-        ipc_eeuu_proxy = pd.Series(100.0, index=df.index)
-        proxy = (df["tc_mayorista_prom"] * ipc_eeuu_proxy) / df["ipc_general"]
-        base_p = proxy.dropna().iloc[0] if not proxy.dropna().empty else 1.0
-        df["itcrm_prom"] = (proxy / base_p) * 100.0
-        df["itcrm_fin"] = df["itcrm_prom"]
-        df["itcrm_es_proxy"] = True
-        fuentes_detalle["itcrm"] = {
-            "id": "PROXY_TC_IPC",
-            "nombre_completo": "Proxy TC Real Bilateral (TC mayorista / IPC Nacional)",
-            "fuente": "Cálculo interno OPM",
-            "estado": "advertencia",
-            "n_obs": int(df["itcrm_prom"].notna().sum()),
-            "primera_obs": df["itcrm_prom"].dropna().index.min().strftime("%Y-%m-%d") if df["itcrm_prom"].notna().any() else None,
-            "ultima_obs": df["itcrm_prom"].dropna().index.max().strftime("%Y-%m-%d") if df["itcrm_prom"].notna().any() else None,
-            "ultimo_valor": round(float(df["itcrm_prom"].dropna().iloc[-1]), 2) if df["itcrm_prom"].notna().any() else None,
-            "nota": "ITCRM oficial sin datos en fuente; se publicó proxy rotulado.",
-        }
+name: Actualizar Datos del Observatorio (OPM)
+
+on:
+  schedule:
+    - cron: '30 22 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  actualizar-series:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install pandas numpy requests pyarrow urllib3
+
+      - name: Ejecutar pipeline ETL (BCRA + INDEC)
+        run: python etl_opm.py
+
+      - name: Publicar datos actualizados en el repositorio
+        run: |
+          git config --local user.email "bot-opm@observatorio.local"
+          git config --local user.name "OPM Data Bot"
+          git add opm_tablero.json opm_base_maestra.parquet opm_series_svar.dta diccionario_variables.csv
+          git diff --staged --quiet || git commit -m "chore(data): actualización automática series BCRA/INDEC"
+          git push
