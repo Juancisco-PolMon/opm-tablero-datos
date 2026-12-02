@@ -1302,4 +1302,72 @@
         data: {
           labels,
           datasets: [
-            { label: "ITCRM (BCRA)", data: serie.map(r => r.itcrm), borderColor: "#1d5b79", borderWidth: 2.5, pointRadius: 0,
+            { label: "ITCRM (BCRA)", data: serie.map(r => r.itcrm), borderColor: "#1d5b79", borderWidth: 2.5, pointRadius: 0, spanGaps: false, yAxisID: "y" },
+            { label: "Ratio Bienes / Servicios", data: serie.map(r => r.ratio_bienes_servicios), borderColor: "#b87d2b", borderWidth: 2, pointRadius: 0, spanGaps: false, yAxisID: "y1" }
+          ]
+        },
+        options: baseOpts(true)
+      });
+
+      // 3B. Salarios y Brecha
+      dibujarChart("chart-salarios", {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            { type: "line", label: "Salario Real (Base 100)", data: serie.map(r => r.salario_real), borderColor: "#1f6e58", borderWidth: 2.5, pointRadius: 0, spanGaps: false, yAxisID: "y" },
+            { label: "Brecha M2 Real vs. EMAE (p.p.)", data: serie.map(r => r.brecha_remonetizacion_ia), backgroundColor: "rgba(19, 58, 62, 0.25)", yAxisID: "y1" }
+          ]
+        },
+        options: baseOpts(true)
+      });
+    }
+
+    async function cargarTodo() {
+      const errBox = document.getElementById("error-box");
+      errBox.style.display = "none";
+      renderInformes();
+      renderGlosario();
+      try {
+        const res = await fetch(`${JSON_URL}?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status} al descargar opm_tablero.json`);
+        const json = await res.json();
+        rawData = Array.isArray(json) ? json : (json.data || []);
+        document.getElementById("updated-label").textContent = `Última actualización ETL: ${json.updated_at || "sin fecha"}`;
+        renderKPIs();
+        renderReservas();
+        renderCharts();
+        renderTabla();
+        renderAuditoria(json.fuentes_detalle);
+      } catch (e) {
+        errBox.textContent = `Error al cargar los datos remotos: ${e.message}`;
+        errBox.style.display = "block";
+        renderReservas();
+      }
+    }
+
+    // Eventos de ventana temporal
+    document.querySelectorAll("#ventana-group button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#ventana-group button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        ventanaMeses = parseInt(btn.dataset.win, 10);
+        renderCharts();
+      });
+    });
+
+    // Eventos de pestañas
+    document.querySelectorAll("#tabs-nav .tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#tabs-nav .tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.add("active");
+      });
+    });
+
+    document.getElementById("btn-reload").addEventListener("click", cargarTodo);
+    cargarTodo();
+  </script>
+</body>
+</html>
