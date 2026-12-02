@@ -11,26 +11,35 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <style>
     :root {
-      /* Gama inspirada en familia de billetes argentinos */
-      --bg-papel: #f5f4ef;
+      /* Paleta Serie Animales Autóctonos (BCRA 2016-2018) */
+      --papel-algodon: #f6f4ec;
       --card-bg: #ffffff;
-      --border: #dcd9ce;
-      --border-strong: #c4c0b2;
-      --verde-billete: #133a3e;     /* $1.000 / $20.000 petróleo profundo */
-      --verde-esmeralda: #1f6e58;   /* Positivo / expansión real */
-      --azul-belgrano: #1d5b79;     /* $10.000 azul celeste */
-      --ocre-hornero: #b87d2b;      /* $1.000 dorado/ocre */
-      --terracota: #a63a3a;         /* $2.000 terracota / contracción */
-      --text-main: #182224;
-      --text-muted: #566366;
-      --tag-bg: #eae8df;
+      --border: #dcd7c8;
+      --border-strong: #c2bba8;
+
+      --yaguarete-500: #0f4c3a;     /* $500 Verde selva */
+      --yaguarete-claro: #1b6e55;   /* $500 Verde esmeralda */
+      --ballena-200: #125875;       /* $200 Azul mar austral */
+      --hornero-1000: #c96e28;      /* $1.000 Ocre terracota */
+      --taruca-100: #6d3b68;        /* $100 Violeta andino */
+      --guanaco-20: #a33b32;        /* $20 Rojo estepa */
+      --condor-50: #5a636a;         /* $50 Gris pizarra */
+
+      --text-main: #182220;
+      --text-muted: #52605c;
+      --tag-bg: #ece8dc;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
       font-family: "Montserrat", -apple-system, BlinkMacSystemFont, sans-serif;
-      background-color: var(--bg-papel);
+      background-color: var(--papel-algodon);
+      background-image:
+        radial-gradient(rgba(15, 76, 58, 0.035) 1px, transparent 0),
+        radial-gradient(rgba(201, 110, 40, 0.03) 1px, transparent 0);
+      background-size: 28px 28px;
+      background-position: 0 0, 14px 14px;
       color: var(--text-main);
       line-height: 1.55;
       padding: 24px;
@@ -49,33 +58,64 @@
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 22px;
-      box-shadow: 0 2px 6px rgba(19, 58, 62, 0.04);
+      box-shadow: 0 2px 8px rgba(15, 76, 58, 0.05);
     }
 
-    /* Encabezado Institucional estilo Papel Moneda */
+    /* Encabezado Institucional estilo Billete Serie Fauna Autóctona */
     header.hero {
-      background: linear-gradient(135deg, var(--verde-billete) 0%, #1a4d52 65%, var(--azul-belgrano) 100%);
+      background:
+        repeating-radial-gradient(
+          circle at 88% 50%,
+          rgba(255, 255, 255, 0.045) 0px,
+          rgba(255, 255, 255, 0.045) 1px,
+          transparent 1px,
+          transparent 11px
+        ),
+        linear-gradient(125deg, var(--yaguarete-500) 0%, #155c47 52%, var(--ballena-200) 100%);
       color: #ffffff;
-      border: none;
+      border: 1px solid rgba(255, 255, 255, 0.18);
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       gap: 18px;
-      padding: 26px 28px;
+      padding: 26px 32px 26px 40px;
       position: relative;
       overflow: hidden;
     }
 
-    header.hero::after {
+    /* Hilo de seguridad aventanillado */
+    header.hero::before {
       content: "";
       position: absolute;
-      right: -40px;
-      top: -40px;
-      width: 220px;
-      height: 220px;
-      border-radius: 50%;
-      border: 24px solid rgba(184, 125, 43, 0.16);
+      left: 16px;
+      top: 0;
+      bottom: 0;
+      width: 6px;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(235, 193, 128, 0.85) 0px,
+        rgba(235, 193, 128, 0.85) 18px,
+        rgba(255, 255, 255, 0.14) 18px,
+        rgba(255, 255, 255, 0.14) 28px
+      );
+      border-left: 1px solid rgba(255, 255, 255, 0.25);
+      border-right: 1px solid rgba(15, 76, 58, 0.45);
+    }
+
+    /* Sello de roseta de seguridad */
+    header.hero::after {
+      content: "SERIE FAUNA · BCRA";
+      position: absolute;
+      right: 26px;
+      top: 12px;
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      color: rgba(244, 214, 166, 0.72);
+      border: 1px solid rgba(244, 214, 166, 0.35);
+      padding: 2px 8px;
+      border-radius: 3px;
       pointer-events: none;
     }
 
@@ -84,7 +124,7 @@
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.09em;
-      color: #e6c58e;
+      color: #f3c88b;
     }
 
     h1 {
@@ -97,7 +137,7 @@
     .subtitle {
       font-size: 13px;
       font-weight: 400;
-      color: rgba(255, 255, 255, 0.85);
+      color: rgba(255, 255, 255, 0.88);
       margin-top: 4px;
     }
 
@@ -107,12 +147,13 @@
       gap: 10px;
       align-items: center;
       z-index: 1;
+      margin-top: 8px;
     }
 
     .btn-group {
       display: inline-flex;
       background: rgba(255, 255, 255, 0.12);
-      border: 1px solid rgba(255, 255, 255, 0.22);
+      border: 1px solid rgba(255, 255, 255, 0.24);
       border-radius: 8px;
       padding: 3px;
     }
@@ -126,38 +167,38 @@
       font-weight: 600;
       border-radius: 6px;
       cursor: pointer;
-      color: rgba(255, 255, 255, 0.85);
+      color: rgba(255, 255, 255, 0.88);
       transition: all 0.15s;
     }
 
     .btn-group button.active {
-      background: var(--ocre-hornero);
+      background: var(--hornero-1000);
       color: #ffffff;
     }
 
     .btn-refresh {
-      background: #ffffff;
-      color: var(--verde-billete);
+      background: #f6f4ec;
+      color: var(--yaguarete-500);
       font-weight: 700;
     }
 
-    .btn-refresh:hover { background: #f2efe6; }
+    .btn-refresh:hover { background: #ffffff; }
 
     .error-banner {
       display: none;
       background: #fdf2f2;
       border: 1px solid #e5b5b5;
-      color: var(--terracota);
+      color: var(--guanaco-20);
       padding: 14px 18px;
       border-radius: 8px;
       font-size: 13px;
       font-weight: 500;
     }
 
-    /* Tarjetas KPI */
+    /* Tarjetas KPI con identidad de cada denominación */
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(225px, 1fr));
       gap: 14px;
     }
 
@@ -166,13 +207,23 @@
       flex-direction: column;
       justify-content: space-between;
       padding: 16px 18px;
-      border-top: 3px solid var(--verde-billete);
+      border-top: 4px solid var(--hornero-1000);
+      position: relative;
+      overflow: hidden;
     }
 
-    .kpi-card:nth-child(2) { border-top-color: var(--azul-belgrano); }
-    .kpi-card:nth-child(3) { border-top-color: var(--ocre-hornero); }
-    .kpi-card:nth-child(4) { border-top-color: var(--verde-esmeralda); }
-    .kpi-card:nth-child(5) { border-top-color: var(--terracota); }
+    .kpi-card:nth-child(1) { border-top-color: var(--hornero-1000); }   /* Hornero $1000 */
+    .kpi-card:nth-child(2) { border-top-color: var(--yaguarete-500); }  /* Yaguareté $500 */
+    .kpi-card:nth-child(3) { border-top-color: var(--ballena-200); }    /* Ballena $200 */
+    .kpi-card:nth-child(4) { border-top-color: var(--taruca-100); }     /* Taruca $100 */
+    .kpi-card:nth-child(5) { border-top-color: var(--guanaco-20); }     /* Guanaco $20 */
+
+    .kpi-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 6px;
+    }
 
     .kpi-title {
       font-size: 11px;
@@ -182,10 +233,23 @@
       color: var(--text-muted);
     }
 
+    .kpi-especie {
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--papel-algodon);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
     .kpi-value {
       font-size: 25px;
       font-weight: 800;
-      color: var(--verde-billete);
+      color: var(--yaguarete-500);
       margin: 8px 0;
     }
 
@@ -196,13 +260,13 @@
       font-size: 11px;
       font-weight: 500;
       color: var(--text-muted);
-      border-top: 1px solid #efede6;
+      border-top: 1px solid #efede4;
       padding-top: 8px;
     }
 
     .badge-date {
       background: var(--tag-bg);
-      color: var(--verde-billete);
+      color: var(--yaguarete-500);
       font-weight: 700;
       padding: 2px 8px;
       border-radius: 4px;
@@ -231,14 +295,14 @@
     }
 
     .tab-btn:hover {
-      border-color: var(--verde-billete);
-      color: var(--verde-billete);
+      border-color: var(--yaguarete-500);
+      color: var(--yaguarete-500);
     }
 
     .tab-btn.active {
-      background: var(--verde-billete);
+      background: var(--yaguarete-500);
       color: #ffffff;
-      border-color: var(--verde-billete);
+      border-color: var(--yaguarete-500);
     }
 
     .tab-panel { display: none; }
@@ -266,7 +330,7 @@
     .chart-title {
       font-size: 15px;
       font-weight: 700;
-      color: var(--verde-billete);
+      color: var(--yaguarete-500);
     }
 
     .chart-desc {
@@ -279,9 +343,9 @@
 
     /* Módulo de Reservas Brutas, Netas y Composición */
     .nota-contable-box {
-      background: #f8f6ef;
-      border: 1px solid #dfd8c5;
-      border-left: 4px solid var(--ocre-hornero);
+      background: #f8f5ec;
+      border: 1px solid #dfd6c0;
+      border-left: 4px solid var(--hornero-1000);
       border-radius: 6px;
       padding: 11px 14px;
       font-size: 12px;
@@ -316,7 +380,7 @@
     }
 
     .res-mini {
-      background: var(--bg-papel);
+      background: var(--papel-algodon);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 12px;
@@ -341,10 +405,10 @@
       margin-top: 2px;
     }
 
-    .res-mini.brutas .res-mini-val { color: var(--azul-belgrano); }
-    .res-mini.deduc .res-mini-val { color: var(--terracota); }
-    .res-mini.netas .res-mini-val { color: var(--verde-billete); }
-    .res-mini.api-ref .res-mini-val { color: var(--ocre-hornero); }
+    .res-mini.brutas .res-mini-val { color: var(--ballena-200); }
+    .res-mini.deduc .res-mini-val { color: var(--guanaco-20); }
+    .res-mini.netas .res-mini-val { color: var(--yaguarete-500); }
+    .res-mini.api-ref .res-mini-val { color: var(--hornero-1000); }
 
     .swaps-notas-grid {
       display: grid;
@@ -356,21 +420,21 @@
     }
 
     .swap-card {
-      background: var(--bg-papel);
+      background: var(--papel-algodon);
       border: 1px solid var(--border);
-      border-top: 3px solid var(--azul-belgrano);
+      border-top: 3px solid var(--ballena-200);
       border-radius: 8px;
       padding: 12px 14px;
       font-size: 12px;
     }
 
-    .swap-card.oro { border-top-color: var(--ocre-hornero); }
-    .swap-card.eeuu { border-top-color: var(--verde-esmeralda); }
+    .swap-card.oro { border-top-color: var(--hornero-1000); }
+    .swap-card.eeuu { border-top-color: var(--yaguarete-claro); }
 
     .swap-card-title {
       font-size: 12.5px;
       font-weight: 800;
-      color: var(--verde-billete);
+      color: var(--yaguarete-500);
       margin-bottom: 4px;
     }
 
@@ -382,18 +446,18 @@
       font-size: 11px;
       font-weight: 700;
       text-transform: uppercase;
-      color: var(--verde-billete);
+      color: var(--yaguarete-500);
       text-align: left;
     }
     td.num, th.num { text-align: right; }
-    tr:hover { background: #faf9f5; }
+    tr:hover { background: #faf8f2; }
     tr.row-subtotal td {
-      background: #f2f0e8;
+      background: #f1eee3;
       font-weight: 700;
-      color: var(--verde-billete);
+      color: var(--yaguarete-500);
     }
     tr.row-info td {
-      background: #f6f9fa;
+      background: #f5f8f9;
       color: var(--text-muted);
       font-style: italic;
     }
@@ -414,7 +478,7 @@
       width: 100%;
       text-align: left;
       font-family: "Montserrat", sans-serif;
-      background: var(--bg-papel);
+      background: var(--papel-algodon);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 12px 14px;
@@ -424,16 +488,16 @@
     }
 
     .informe-nav-item.active {
-      background: var(--verde-billete);
+      background: var(--yaguarete-500);
       color: #ffffff;
-      border-color: var(--verde-billete);
+      border-color: var(--yaguarete-500);
     }
 
     .informe-nav-date {
       font-size: 10.5px;
       font-weight: 700;
       text-transform: uppercase;
-      opacity: 0.78;
+      opacity: 0.8;
     }
 
     .informe-nav-title {
@@ -445,7 +509,7 @@
     .informe-article h2 {
       font-size: 20px;
       font-weight: 800;
-      color: var(--verde-billete);
+      color: var(--yaguarete-500);
       margin-top: 6px;
     }
 
@@ -463,7 +527,7 @@
 
     .tag-pill {
       background: var(--tag-bg);
-      color: var(--verde-billete);
+      color: var(--yaguarete-500);
       font-weight: 700;
       font-size: 10.5px;
       padding: 3px 9px;
@@ -474,9 +538,9 @@
     .informe-lead {
       font-size: 14px;
       font-weight: 600;
-      color: var(--azul-belgrano);
-      background: #f0f5f7;
-      border-left: 4px solid var(--azul-belgrano);
+      color: var(--ballena-200);
+      background: #eef5f8;
+      border-left: 4px solid var(--ballena-200);
       padding: 12px 16px;
       border-radius: 0 8px 8px 0;
       margin-bottom: 16px;
@@ -488,6 +552,15 @@
       color: var(--text-main);
     }
 
+    .informe-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+
     /* Glosario */
     .glosario-grid {
       display: grid;
@@ -497,9 +570,9 @@
     }
 
     .glosario-item {
-      background: var(--bg-papel);
+      background: var(--papel-algodon);
       border: 1px solid var(--border);
-      border-left: 4px solid var(--ocre-hornero);
+      border-left: 4px solid var(--hornero-1000);
       border-radius: 8px;
       padding: 14px 16px;
     }
@@ -507,7 +580,7 @@
     .glosario-term {
       font-size: 13px;
       font-weight: 800;
-      color: var(--verde-billete);
+      color: var(--yaguarete-500);
       margin-bottom: 4px;
     }
 
@@ -520,7 +593,7 @@
       margin-top: 6px;
       font-size: 11px;
       font-weight: 600;
-      color: var(--azul-belgrano);
+      color: var(--ballena-200);
       background: #ffffff;
       padding: 4px 8px;
       border-radius: 4px;
@@ -545,13 +618,17 @@
       font-weight: 700;
       padding: 8px 14px;
       border-radius: 7px;
-      background: var(--verde-billete);
+      background: var(--yaguarete-500);
       color: #ffffff;
       transition: opacity 0.15s;
     }
 
     .btn-download.secondary {
-      background: var(--azul-belgrano);
+      background: var(--ballena-200);
+    }
+
+    .btn-download.accent {
+      background: var(--hornero-1000);
     }
 
     .btn-download:hover { opacity: 0.9; }
@@ -569,13 +646,13 @@
       font-size: 11.5px;
       border: 1px solid #b8d8ce;
       background: #f1f8f5;
-      color: var(--verde-billete);
+      color: var(--yaguarete-500);
     }
 
     .audit-item.err {
       border-color: #e5b5b5;
       background: #fdf2f2;
-      color: var(--terracota);
+      color: var(--guanaco-20);
     }
 
     footer {
@@ -714,7 +791,7 @@
         <div class="section-header">
           <div>
             <div class="chart-title">Informes y Notas de Coyuntura · OPM UNLa</div>
-            <div class="chart-desc">Análisis periódicos elaborados por el equipo del Observatorio de Política Monetaria.</div>
+            <div class="chart-desc">Análisis periódicos y presentaciones elaborados por el equipo del Observatorio de Política Monetaria.</div>
           </div>
         </div>
         <div class="informes-layout">
@@ -780,7 +857,6 @@
       fecha_corte: "31/12/2025",
       tc_cierre_ars_usd: 1459.4167,
       nota_metodologica: "Aclaración metodológica: El desglose por monedas, oro y líneas de swap corresponde al último Estado Contable auditado del BCRA (cierre al 31/12/2025, valuado al Tipo de Cambio de Referencia de $1.459,4167/USD; Notas 2.2, 2.11, 4.1, 7.2.2.2 y Anexo II), dado que la serie diaria de la API del BCRA informa únicamente el stock agregado de reservas brutas.",
-      // Apertura por moneda / activo (Nota 7.2.2.2 y Nota 4.1 - en millones de USD):
       componentes_activos: [
         { rubro: "Renminbi (CNY / CNH · Contrapartida Swap PBOC)", monto_usd: 18649, tipo: "Divisa (CNY)" },
         { rubro: "Dólar Estadounidense (USD · Ctas. ctes., billetes y colocaciones)", monto_usd: 13489, tipo: "Divisa (USD)" },
@@ -788,14 +864,12 @@
         { rubro: "Euro (EUR)", monto_usd: 266, tipo: "Divisa (EUR)" },
         { rubro: "Derechos Especiales de Giro (DEG: 49,76M) y Otras monedas", monto_usd: 105, tipo: "DEG y Otras" }
       ],
-      // Pasivos exigibles y contrapartidas de corto plazo (Anexo II - en millones de USD):
       deducciones_netas: [
         { rubro: "Encajes por Depósitos en Moneda Extranjera (Ctas. Ctes. Otras Monedas)", monto_usd: 15048, tipo: "Encajes USD" },
         { rubro: "Swap de Monedas con Banco Popular de China (PBOC · Pasivo contable)", monto_usd: 18622, tipo: "Swap China" },
         { rubro: "REPO con Bancos Internacionales (Garantía BOPREAL Serie 1-D)", monto_usd: 3043, tipo: "REPO Externo" },
         { rubro: "Facilidad Crediticia con el Banco Internacional de Pagos (BIS)", monto_usd: 2502, tipo: "Línea BIS" }
       ],
-      // Líneas fuera de balance o canceladas antes del cierre (informativas):
       lineas_informativas: [
         {
           rubro: "Acuerdo de Estabilización Cambiaria con Tesoro de EE.UU. (Marco USD 20.000 M en Cuentas de Orden; USD 2.500 M activados y cancelados en 4T-2025)",
@@ -833,7 +907,9 @@
         parrafos: [
           "Durante el último tramo del año, el seguimiento conjunto de la Base Monetaria y el colchón de depósitos del Gobierno Nacional en el BCRA resulta indispensable para evaluar la posición neta de liquidez del sistema financiero. A diferencia de los esquemas basados en Leliq o Pases Pasivos, la esterilización mediante superávit financiero y colocaciones primarias del Tesoro opera directamente sobre los factores de explicación de la Base Monetaria.",
           "En paralelo, la evolución de las tasas activas reales ex-post —medidas a partir de los adelantos en cuenta corriente deflactados por la inflación interanual— permite monitorear el costo del capital de trabajo para el entramado productivo y evaluar si la expansión del crédito privado en pesos logra recomponer su participación respecto del M2 privado."
-        ]
+        ],
+        link_texto: null,
+        link_presentacion: null
       },
       {
         id: "inf-02",
@@ -845,7 +921,9 @@
         parrafos: [
           "Para sostener una serie homogénea del costo de fondeo mayorista del sistema bancario tras la discontinuación operativa de la tasa BADLAR como referencia principal, el Observatorio empalma la serie histórica BADLAR de bancos privados (2018–2024) con la tasa TAMAR de bancos privados publicada por el BCRA.",
           "Asimismo, cada indicador coyuntural del tablero identifica de forma independiente su último mes publicado, evitando que el rezago natural de las publicaciones mensuales del INDEC (IPC, EMAE e Índice de Salarios) distorsione la lectura de las variables diarias del BCRA."
-        ]
+        ],
+        link_texto: null,
+        link_presentacion: null
       }
     ];
 
@@ -904,7 +982,7 @@
     const charts = {};
 
     Chart.defaults.font.family = "'Montserrat', sans-serif";
-    Chart.defaults.color = "#566366";
+    Chart.defaults.color = "#52605c";
 
     function esValido(v) {
       return v !== null && v !== undefined && v !== "" && !Number.isNaN(Number(v));
@@ -960,11 +1038,11 @@
 
     function renderKPIs() {
       const specs = [
-        { title: "Colchón del Tesoro (% BM)", key: "colchon_tesoro_bm", dec: 1, suf: "%", pp: true },
-        { title: "M2 Privado Real", key: "m2_priv_real", dec: 1, suf: "", pp: false },
-        { title: "Tasa TAMAR / Pasiva", key: "tasa_plazo_fijo_prom", dec: 1, suf: "%", pp: true },
-        { title: "Tasa Activa Real Ex-Post", key: "tasa_activa_real_expost", dec: 1, suf: "%", pp: true },
-        { title: "Reservas Brutas (USD M)", key: "reservas_brutas_fin", dec: 0, suf: "", pp: false }
+        { title: "Colchón del Tesoro (% BM)", especie: "Hornero · $1000", key: "colchon_tesoro_bm", dec: 1, suf: "%", pp: true },
+        { title: "M2 Privado Real", especie: "Yaguareté · $500", key: "m2_priv_real", dec: 1, suf: "", pp: false },
+        { title: "Tasa TAMAR / Pasiva", especie: "Ballena · $200", key: "tasa_plazo_fijo_prom", dec: 1, suf: "%", pp: true },
+        { title: "Tasa Activa Real Ex-Post", especie: "Taruca · $100", key: "tasa_activa_real_expost", dec: 1, suf: "%", pp: true },
+        { title: "Reservas Brutas (USD M)", especie: "Guanaco · $20", key: "reservas_brutas_fin", dec: 0, suf: "", pp: false }
       ];
 
       document.getElementById("kpi-container").innerHTML = specs.map(s => {
@@ -977,7 +1055,10 @@
         }
         return `
           <div class="card kpi-card">
-            <div class="kpi-title">${s.title}</div>
+            <div class="kpi-header">
+              <div class="kpi-title">${s.title}</div>
+              <span class="kpi-especie">${s.especie}</span>
+            </div>
             <div class="kpi-value">${fmtNum(d.val, s.dec, s.suf)}</div>
             <div class="kpi-footer">
               <span>${deltaTxt}</span>
@@ -1037,8 +1118,8 @@
       const filasDeduc = deducciones.map(d => `
         <tr>
           <td>${d.rubro}</td>
-          <td><span class="tag-pill" style="background:#f9e6e6;color:#a63a3a;">${d.tipo}</span></td>
-          <td class="num" style="color:#a63a3a;">-${fmtNum(d.monto_usd, 0)}</td>
+          <td><span class="tag-pill" style="background:#f9e6e6;color:#a33b32;">${d.tipo}</span></td>
+          <td class="num" style="color:#a33b32;">-${fmtNum(d.monto_usd, 0)}</td>
           <td class="num">${fmtNum((d.monto_usd / brutasEECC) * 100, 1, "%")}</td>
         </tr>
       `).join("");
@@ -1046,7 +1127,7 @@
       const filasInfo = RESERVAS_EECC_2025.lineas_informativas.map(l => `
         <tr class="row-info">
           <td>${l.rubro}</td>
-          <td><span class="tag-pill" style="background:#e6eff2;color:#1d5b79;">${l.tipo}</span></td>
+          <td><span class="tag-pill" style="background:#e6eff2;color:#125875;">${l.tipo}</span></td>
           <td class="num">0</td>
           <td class="num">0,0%</td>
         </tr>
@@ -1083,27 +1164,27 @@
             {
               label: "Renminbi (Swap PBOC)",
               data: [18649, 0, 0],
-              backgroundColor: "#1d5b79"
+              backgroundColor: "#125875"
             },
             {
               label: "Dólar USD / Netas",
               data: [13489, 0, Math.max(0, netasEECC)],
-              backgroundColor: "#133a3e"
+              backgroundColor: "#0f4c3a"
             },
             {
               label: "Oro Monetario (neto)",
               data: [8586, 0, 0],
-              backgroundColor: "#b87d2b"
+              backgroundColor: "#c96e28"
             },
             {
               label: "Euro y DEG",
               data: [371, 0, 0],
-              backgroundColor: "#1f6e58"
+              backgroundColor: "#6d3b68"
             },
             {
               label: "Encajes + Swap + REPO/BIS",
               data: [0, totalDeducciones, netasEECC < 0 ? Math.abs(netasEECC) : 0],
-              backgroundColor: "#a63a3a"
+              backgroundColor: "#a33b32"
             }
           ]
         },
@@ -1140,8 +1221,16 @@
       });
 
       const actual = INFORMES_OPM.find(i => i.id === informeActivoId) || INFORMES_OPM[0];
+      const botonesDrive = [];
+      if (actual.link_texto) {
+        botonesDrive.push(`<a class="btn-download" href="${actual.link_texto}" target="_blank" rel="noopener">↗ Leer Informe Completo (Drive)</a>`);
+      }
+      if (actual.link_presentacion) {
+        botonesDrive.push(`<a class="btn-download accent" href="${actual.link_presentacion}" target="_blank" rel="noopener">↗ Ver Presentación (Drive)</a>`);
+      }
+
       visorEl.innerHTML = `
-        <div class="eyebrow" style="color: var(--ocre-hornero);">${actual.fecha}</div>
+        <div class="eyebrow" style="color: var(--hornero-1000);">${actual.fecha}</div>
         <h2>${actual.titulo}</h2>
         <div class="informe-meta">
           <span><strong>Autoría:</strong> ${actual.autor}</span>
@@ -1151,6 +1240,7 @@
         <div class="informe-body">
           ${actual.parrafos.map(p => `<p>${p}</p>`).join("")}
         </div>
+        ${botonesDrive.length ? `<div class="informe-links">${botonesDrive.join("")}</div>` : ""}
       `;
     }
 
@@ -1204,7 +1294,7 @@
       const container = document.getElementById("audit-container");
       const entries = Object.entries(fuentes || {});
       if (!entries.length) {
-        container.innerHTML = `<p style="font-size:12px;color:#566366;">El JSON aún no incluye fuentes_detalle. Ejecutá el workflow en GitHub Actions.</p>`;
+        container.innerHTML = `<p style="font-size:12px;color:#52605c;">El JSON aún no incluye fuentes_detalle. Ejecutá el workflow en GitHub Actions.</p>`;
         return;
       }
       container.innerHTML = entries.map(([k, v]) => {
@@ -1249,9 +1339,9 @@
         data: {
           labels,
           datasets: [
-            { label: "Factor Sector Externo ($M)", data: serie.map(r => r.factor_bm_externo_mes), backgroundColor: "#1d5b79", yAxisID: "y" },
-            { label: "Factor Tesoro / Sec. Público ($M)", data: serie.map(r => r.factor_bm_tesoro_mes), backgroundColor: "#a63a3a", yAxisID: "y" },
-            { type: "line", label: "Colchón Tesoro (% BM)", data: serie.map(r => r.colchon_tesoro_bm), borderColor: "#133a3e", borderWidth: 2.5, pointRadius: 0, spanGaps: false, yAxisID: "y1" }
+            { label: "Factor Sector Externo ($M)", data: serie.map(r => r.factor_bm_externo_mes), backgroundColor: "#125875", yAxisID: "y" },
+            { label: "Factor Tesoro / Sec. Público ($M)", data: serie.map(r => r.factor_bm_tesoro_mes), backgroundColor: "#a33b32", yAxisID: "y" },
+            { type: "line", label: "Colchón Tesoro (% BM)", data: serie.map(r => r.colchon_tesoro_bm), borderColor: "#0f4c3a", borderWidth: 2.5, pointRadius: 0, spanGaps: false, yAxisID: "y1" }
           ]
         },
         options: baseOpts(true)
@@ -1263,8 +1353,8 @@
         data: {
           labels,
           datasets: [
-            { label: "M2 Privado Real", data: serie.map(r => r.m2_priv_real), borderColor: "#133a3e", borderWidth: 2.5, pointRadius: 0, spanGaps: false },
-            { label: "Base Monetaria Real", data: serie.map(r => r.bm_real), borderColor: "#b87d2b", borderDash: [5, 5], borderWidth: 2.2, pointRadius: 0, spanGaps: false }
+            { label: "M2 Privado Real", data: serie.map(r => r.m2_priv_real), borderColor: "#0f4c3a", borderWidth: 2.5, pointRadius: 0, spanGaps: false },
+            { label: "Base Monetaria Real", data: serie.map(r => r.bm_real), borderColor: "#c96e28", borderDash: [5, 5], borderWidth: 2.2, pointRadius: 0, spanGaps: false }
           ]
         },
         options: baseOpts(false)
@@ -1276,9 +1366,9 @@
         data: {
           labels,
           datasets: [
-            { label: "Tasa Activa Adelantos (%)", data: serie.map(r => r.tasa_adelantos_prom), borderColor: "#a63a3a", borderWidth: 2, pointRadius: 0, spanGaps: false },
-            { label: "Tasa TAMAR / BADLAR (%)", data: serie.map(r => r.tasa_plazo_fijo_prom), borderColor: "#1d5b79", borderWidth: 2, pointRadius: 0, spanGaps: false },
-            { label: "Tasa Activa Real Ex-Post (%)", data: serie.map(r => r.tasa_activa_real_expost), borderColor: "#1f6e58", borderWidth: 2.5, pointRadius: 0, spanGaps: false }
+            { label: "Tasa Activa Adelantos (%)", data: serie.map(r => r.tasa_adelantos_prom), borderColor: "#a33b32", borderWidth: 2, pointRadius: 0, spanGaps: false },
+            { label: "Tasa TAMAR / BADLAR (%)", data: serie.map(r => r.tasa_plazo_fijo_prom), borderColor: "#125875", borderWidth: 2, pointRadius: 0, spanGaps: false },
+            { label: "Tasa Activa Real Ex-Post (%)", data: serie.map(r => r.tasa_activa_real_expost), borderColor: "#6d3b68", borderWidth: 2.5, pointRadius: 0, spanGaps: false }
           ]
         },
         options: baseOpts(false)
@@ -1290,8 +1380,8 @@
         data: {
           labels,
           datasets: [
-            { label: "Crédito Privado Real (Base 100)", data: serie.map(r => r.credito_priv_real), borderColor: "#133a3e", borderWidth: 2.5, pointRadius: 0, spanGaps: false, yAxisID: "y" },
-            { label: "Préstamos / M2 Privado (%)", data: serie.map(r => r.ratio_credito_liquidez), borderColor: "#b87d2b", borderWidth: 2.2, pointRadius: 0, spanGaps: false, yAxisID: "y1" }
+            { label: "Crédito Privado Real (Base 100)", data: serie.map(r => r.credito_priv_real), borderColor: "#0f4c3a", borderWidth: 2.5, pointRadius: 0, spanGaps: false, yAxisID: "y" },
+            { label: "Préstamos / M2 Privado (%)", data: serie.map(r => r.ratio_credito_liquidez), borderColor: "#c96e28", borderWidth: 2.2, pointRadius: 0, spanGaps: false, yAxisID: "y1" }
           ]
         },
         options: baseOpts(true)
@@ -1303,8 +1393,8 @@
         data: {
           labels,
           datasets: [
-            { label: "ITCRM (BCRA)", data: serie.map(r => r.itcrm), borderColor: "#1d5b79", borderWidth: 2.5, pointRadius: 0, spanGaps: false, yAxisID: "y" },
-            { label: "Ratio Bienes / Servicios", data: serie.map(r => r.ratio_bienes_servicios), borderColor: "#b87d2b", borderWidth: 2, pointRadius: 0, spanGaps: false, yAxisID: "y1" }
+            { label: "ITCRM (BCRA)", data: serie.map(r => r.itcrm), borderColor: "#125875", borderWidth: 2.5, pointRadius: 0, spanGaps: false, yAxisID: "y" },
+            { label: "Ratio Bienes / Servicios", data: serie.map(r => r.ratio_bienes_servicios), borderColor: "#c96e28", borderWidth: 2, pointRadius: 0, spanGaps: false, yAxisID: "y1" }
           ]
         },
         options: baseOpts(true)
@@ -1316,8 +1406,8 @@
         data: {
           labels,
           datasets: [
-            { type: "line", label: "Salario Real (Base 100)", data: serie.map(r => r.salario_real), borderColor: "#1f6e58", borderWidth: 2.5, pointRadius: 0, spanGaps: false, yAxisID: "y" },
-            { label: "Brecha M2 Real vs. EMAE (p.p.)", data: serie.map(r => r.brecha_remonetizacion_ia), backgroundColor: "rgba(19, 58, 62, 0.25)", yAxisID: "y1" }
+            { type: "line", label: "Salario Real (Base 100)", data: serie.map(r => r.salario_real), borderColor: "#1b6e55", borderWidth: 2.5, pointRadius: 0, spanGaps: false, yAxisID: "y" },
+            { label: "Brecha M2 Real vs. EMAE (p.p.)", data: serie.map(r => r.brecha_remonetizacion_ia), backgroundColor: "rgba(15, 76, 58, 0.25)", yAxisID: "y1" }
           ]
         },
         options: baseOpts(true)
