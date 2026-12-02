@@ -1,0 +1,18 @@
+variable,definicion,unidad,fuente
+fecha,Primer día de cada mes (YYYY-MM-DD),Fecha,Panel OPM
+mes_parcial,True si falta algún insumo clave en el mes,Booleano,ETL OPM
+colchon_tesoro_bm,Depósitos Gobierno/Tesoro en BCRA (fin mes) / Base Monetaria (fin mes),%,BCRA
+m2_priv_real,M2 Privado deflactado por IPC Nacional,Índice,BCRA / INDEC
+m2_real_yoy,Variación interanual del M2 Privado Real,% i.a.,BCRA / INDEC
+bm_real,Base Monetaria deflactada por IPC Nacional,Índice,BCRA / INDEC
+bm_real_yoy,Variación interanual de la Base Monetaria Real,% i.a.,BCRA / INDEC
+credito_priv_real,Préstamos al sector privado en $ deflactados por IPC Nacional,Índice,BCRA / INDEC
+prestamos_sobre_depositos,Préstamos al sector privado en $ / Depósitos privados totales en $,%,BCRA
+prestamos_sobre_m2,Préstamos al sector privado en $ / M2 privado,%,BCRA
+tasa_real_interanual,Tasa efectiva anual contra inflación interanual retrospectiva (12m),% TNA/EA,BCRA / INDEC
+tasa_real_mensual_anualizada,Tasa mensual anualizada deflactada por inflación mensual corriente,% EA,BCRA / INDEC
+tasa_real_ma3,Media móvil de 3 meses de tasa_real_mensual_anualizada,% EA,BCRA / INDEC
+tasa_real_exante,Tasa efectiva anual contra expectativa de inflación REM 12m,% EA,BCRA REM
+itcrm_prom,ITCRM BCRA (o proxy bilateral si itcrm_es_proxy=True),Índice,BCRA / INDEC
+itcrm_es_proxy,Indica si ITCRM usa proxy bilateral en vez de serie oficial,Booleano,ETL OPM
+ratio_bienes_servicios,Cociente entre niveles de IPC Bienes e IPC Servicios (INDEC),Índice,INDEC
