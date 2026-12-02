@@ -11,23 +11,22 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <style>
     :root {
-      /* Paleta Serie Animales Autóctonos (BCRA 2016-2018) */
-      --papel-algodon: #f6f4ec;
+      /* Paleta Serie Animales Autóctonos (BCRA) */
+      --papel-algodon: #f3f0e6;
       --card-bg: #ffffff;
-      --border: #dcd7c8;
-      --border-strong: #c2bba8;
+      --border: #d9d3c3;
+      --border-strong: #bfb7a2;
 
-      --yaguarete-500: #0f4c3a;     /* $500 Verde selva */
-      --yaguarete-claro: #1b6e55;   /* $500 Verde esmeralda */
-      --ballena-200: #125875;       /* $200 Azul mar austral */
-      --hornero-1000: #c96e28;      /* $1.000 Ocre terracota */
-      --taruca-100: #6d3b68;        /* $100 Violeta andino */
-      --guanaco-20: #a33b32;        /* $20 Rojo estepa */
-      --condor-50: #5a636a;         /* $50 Gris pizarra */
+      --yaguarete-500: #0f4c3a;     /* Verde selva */
+      --yaguarete-claro: #1b6e55;   /* Verde esmeralda */
+      --ballena-200: #125875;       /* Azul mar austral */
+      --hornero-1000: #c96e28;      /* Ocre terracota */
+      --taruca-100: #6d3b68;        /* Violeta andino */
+      --guanaco-20: #a33b32;        /* Rojo estepa */
 
       --text-main: #182220;
       --text-muted: #52605c;
-      --tag-bg: #ece8dc;
+      --tag-bg: #ebe6d8;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -35,11 +34,12 @@
     body {
       font-family: "Montserrat", -apple-system, BlinkMacSystemFont, sans-serif;
       background-color: var(--papel-algodon);
+      /* Fondo fiduciario con trama guilloché sutil y sombreado de papel moneda */
       background-image:
-        radial-gradient(rgba(15, 76, 58, 0.035) 1px, transparent 0),
-        radial-gradient(rgba(201, 110, 40, 0.03) 1px, transparent 0);
-      background-size: 28px 28px;
-      background-position: 0 0, 14px 14px;
+        radial-gradient(circle at 12% 8%, rgba(15, 76, 58, 0.065) 0%, transparent 42%),
+        radial-gradient(circle at 88% 92%, rgba(201, 110, 40, 0.065) 0%, transparent 45%),
+        url("data:image/svg+xml,%3Csvg width='120' height='120' viewBox='0 0 120 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%230f4c3a' stroke-opacity='0.055' stroke-width='0.9'%3E%3Ccircle cx='60' cy='60' r='54'/%3E%3Ccircle cx='60' cy='60' r='42'/%3E%3Ccircle cx='60' cy='60' r='30'/%3E%3Ccircle cx='0' cy='0' r='30'/%3E%3Ccircle cx='120' cy='0' r='30'/%3E%3Ccircle cx='0' cy='120' r='30'/%3E%3Ccircle cx='120' cy='120' r='30'/%3E%3Cpath d='M0 60 Q30 30 60 60 T120 60'/%3E%3Cpath d='M0 60 Q30 90 60 60 T120 60'/%3E%3C/g%3E%3C/svg%3E");
+      background-attachment: fixed;
       color: var(--text-main);
       line-height: 1.55;
       padding: 24px;
@@ -54,14 +54,15 @@
     }
 
     .card {
-      background: var(--card-bg);
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(2px);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 22px;
-      box-shadow: 0 2px 8px rgba(15, 76, 58, 0.05);
+      box-shadow: 0 3px 10px rgba(15, 76, 58, 0.055);
     }
 
-    /* Encabezado Institucional estilo Billete Serie Fauna Autóctona */
+    /* Encabezado Institucional estilo Papel Moneda */
     header.hero {
       background:
         repeating-radial-gradient(
@@ -103,22 +104,6 @@
       border-right: 1px solid rgba(15, 76, 58, 0.45);
     }
 
-    /* Sello de roseta de seguridad */
-    header.hero::after {
-      content: "SERIE FAUNA · BCRA";
-      position: absolute;
-      right: 26px;
-      top: 12px;
-      font-size: 9.5px;
-      font-weight: 800;
-      letter-spacing: 0.16em;
-      color: rgba(244, 214, 166, 0.72);
-      border: 1px solid rgba(244, 214, 166, 0.35);
-      padding: 2px 8px;
-      border-radius: 3px;
-      pointer-events: none;
-    }
-
     .eyebrow {
       font-size: 11px;
       font-weight: 700;
@@ -131,14 +116,13 @@
       font-size: 25px;
       font-weight: 800;
       letter-spacing: -0.02em;
-      margin-top: 4px;
     }
 
     .subtitle {
       font-size: 13px;
       font-weight: 400;
       color: rgba(255, 255, 255, 0.88);
-      margin-top: 4px;
+      margin-top: 5px;
     }
 
     .controls {
@@ -147,7 +131,6 @@
       gap: 10px;
       align-items: center;
       z-index: 1;
-      margin-top: 8px;
     }
 
     .btn-group {
@@ -195,7 +178,7 @@
       font-weight: 500;
     }
 
-    /* Tarjetas KPI con identidad de cada denominación */
+    /* Tarjetas KPI */
     .kpi-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(225px, 1fr));
@@ -212,18 +195,11 @@
       overflow: hidden;
     }
 
-    .kpi-card:nth-child(1) { border-top-color: var(--hornero-1000); }   /* Hornero $1000 */
-    .kpi-card:nth-child(2) { border-top-color: var(--yaguarete-500); }  /* Yaguareté $500 */
-    .kpi-card:nth-child(3) { border-top-color: var(--ballena-200); }    /* Ballena $200 */
-    .kpi-card:nth-child(4) { border-top-color: var(--taruca-100); }     /* Taruca $100 */
-    .kpi-card:nth-child(5) { border-top-color: var(--guanaco-20); }     /* Guanaco $20 */
-
-    .kpi-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 6px;
-    }
+    .kpi-card:nth-child(1) { border-top-color: var(--hornero-1000); }
+    .kpi-card:nth-child(2) { border-top-color: var(--yaguarete-500); }
+    .kpi-card:nth-child(3) { border-top-color: var(--ballena-200); }
+    .kpi-card:nth-child(4) { border-top-color: var(--taruca-100); }
+    .kpi-card:nth-child(5) { border-top-color: var(--guanaco-20); }
 
     .kpi-title {
       font-size: 11px;
@@ -231,19 +207,6 @@
       text-transform: uppercase;
       letter-spacing: 0.04em;
       color: var(--text-muted);
-    }
-
-    .kpi-especie {
-      font-size: 9.5px;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      padding: 2px 6px;
-      border-radius: 4px;
-      background: var(--papel-algodon);
-      color: var(--text-muted);
-      border: 1px solid var(--border);
-      white-space: nowrap;
     }
 
     .kpi-value {
@@ -288,7 +251,7 @@
       font-weight: 700;
       border-radius: 8px;
       border: 1px solid var(--border);
-      background: #ffffff;
+      background: rgba(255, 255, 255, 0.92);
       color: var(--text-muted);
       cursor: pointer;
       transition: all 0.15s;
@@ -671,7 +634,6 @@
     <!-- ENCABEZADO -->
     <header class="card hero">
       <div>
-        <div class="eyebrow">UNLa · Licenciatura en Economía Política · Serie Histórica 2018–2026</div>
         <h1>Observatorio de Política Monetaria (OPM)</h1>
         <p class="subtitle">Esterilización fiscal del Tesoro, liquidez, tasas de interés, reservas internacionales y precios relativos.</p>
       </div>
@@ -1038,11 +1000,11 @@
 
     function renderKPIs() {
       const specs = [
-        { title: "Colchón del Tesoro (% BM)", especie: "Hornero · $1000", key: "colchon_tesoro_bm", dec: 1, suf: "%", pp: true },
-        { title: "M2 Privado Real", especie: "Yaguareté · $500", key: "m2_priv_real", dec: 1, suf: "", pp: false },
-        { title: "Tasa TAMAR / Pasiva", especie: "Ballena · $200", key: "tasa_plazo_fijo_prom", dec: 1, suf: "%", pp: true },
-        { title: "Tasa Activa Real Ex-Post", especie: "Taruca · $100", key: "tasa_activa_real_expost", dec: 1, suf: "%", pp: true },
-        { title: "Reservas Brutas (USD M)", especie: "Guanaco · $20", key: "reservas_brutas_fin", dec: 0, suf: "", pp: false }
+        { title: "Colchón del Tesoro (% BM)", key: "colchon_tesoro_bm", dec: 1, suf: "%", pp: true },
+        { title: "M2 Privado Real", key: "m2_priv_real", dec: 1, suf: "", pp: false },
+        { title: "Tasa TAMAR / Pasiva", key: "tasa_plazo_fijo_prom", dec: 1, suf: "%", pp: true },
+        { title: "Tasa Activa Real Ex-Post", key: "tasa_activa_real_expost", dec: 1, suf: "%", pp: true },
+        { title: "Reservas Brutas (USD M)", key: "reservas_brutas_fin", dec: 0, suf: "", pp: false }
       ];
 
       document.getElementById("kpi-container").innerHTML = specs.map(s => {
@@ -1055,10 +1017,7 @@
         }
         return `
           <div class="card kpi-card">
-            <div class="kpi-header">
-              <div class="kpi-title">${s.title}</div>
-              <span class="kpi-especie">${s.especie}</span>
-            </div>
+            <div class="kpi-title">${s.title}</div>
             <div class="kpi-value">${fmtNum(d.val, s.dec, s.suf)}</div>
             <div class="kpi-footer">
               <span>${deltaTxt}</span>
