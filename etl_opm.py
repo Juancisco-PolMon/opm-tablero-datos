@@ -1022,7 +1022,9 @@ def exportar_diccionario_variables(path: str = "diccionario_variables.csv"):
         ("tasa_real_exante", "Tasa efectiva anual contra expectativa de inflación REM 12m", "% EA", "BCRA REM"),
         ("itcrm_prom", "ITCRM BCRA (o proxy bilateral si itcrm_es_proxy=True)", "Índice", "BCRA / INDEC"),
         ("itcrm_es_proxy", "Indica si ITCRM usa proxy bilateral en vez de serie oficial", "Booleano", "ETL OPM"),
-        ("ratio_bienes_servicios", "Cociente entre niveles de IPC Bienes e IPC Servicios (INDEC)", "Índice", "INDEC"),
+        ("ratio_bienes_servicios", "Cociente entre niveles de IPC Bienes e IPC Servicios (INDEC)", "Índice", "INDEC"),("tasa_plazo_fijo_prom", "TAMAR pura sin empalme histórico (promedio mensual)", "% TNA", "BCRA / DatosGob"),
+        ("tasa_real_mensual_anualizada", "Tasa real mensual sobre TAMAR pura en TNA equivalente (r_m * 12)", "% TNA eq.", "BCRA / INDEC"),
+        ("tasa_real_ma3", "Media móvil de 3 meses de tasa_real_mensual_anualizada (TAMAR pura)", "% TNA eq.", "BCRA / INDEC"),
     ]
     pd.DataFrame(filas, columns=["variable", "definicion", "unidad", "fuente"]).to_csv(path, index=False, encoding="utf-8")
 
