@@ -23,7 +23,6 @@ SERIES_CRITICAS = {
     "depositos_tesoro_bcra",
     "ipc_general",
     "tc_mayorista",
-    "itcrm",
 }
 
 HEADERS = {
@@ -976,14 +975,23 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
     if df["itcrm_prom"].notna().any():
         df["itcrm_es_proxy"] = False
     else:
-        # Fallback proxy bilateral EE.UU. si el ITCRM oficial no está disponible
         ipc_eeuu_proxy = pd.Series(100.0, index=df.index)
         proxy = (df["tc_mayorista_prom"] * ipc_eeuu_proxy) / df["ipc_general"]
         base_p = proxy.dropna().iloc[0] if not proxy.dropna().empty else 1.0
         df["itcrm_prom"] = (proxy / base_p) * 100.0
         df["itcrm_fin"] = df["itcrm_prom"]
         df["itcrm_es_proxy"] = True
-
+        fuentes_detalle["itcrm"] = {
+            "id": "PROXY_TC_IPC",
+            "nombre_completo": "Proxy TC Real Bilateral (TC mayorista / IPC Nacional)",
+            "fuente": "Cálculo interno OPM",
+            "estado": "advertencia",
+            "n_obs": int(df["itcrm_prom"].notna().sum()),
+            "primera_obs": df["itcrm_prom"].dropna().index.min().strftime("%Y-%m-%d") if df["itcrm_prom"].notna().any() else None,
+            "ultima_obs": df["itcrm_prom"].dropna().index.max().strftime("%Y-%m-%d") if df["itcrm_prom"].notna().any() else None,
+            "ultimo_valor": round(float(df["itcrm_prom"].dropna().iloc[-1]), 2) if df["itcrm_prom"].notna().any() else None,
+            "nota": "ITCRM oficial sin datos en fuente; se publicó proxy rotulado.",
+        }
     ratio_bs = df["ipc_bienes"] / df["ipc_servicios"]
     if not ratio_bs.dropna().empty:
         # Normalizado a enero 2018 (o primer dato disponible) = 100
