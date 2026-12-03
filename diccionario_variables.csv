@@ -5,7 +5,7 @@ colchon_tesoro_bm,Depósitos Gobierno Nacional en BCRA / Base Monetaria,Dep_Gob_
 m2_priv_real,M2 Privado deflactado por IPC Nacional,(M2_priv_prom / IPC) base 100,Índice,Sector privado,BCRA / INDEC
 bm_real,Base Monetaria deflactada por IPC Nacional,(BM_prom / IPC) base 100,Índice,BCRA,BCRA / INDEC
 credito_priv_real,Préstamos al sector privado en $ deflactados por IPC,(Prestamos_priv / IPC) base 100,Índice,Sector privado,BCRA / INDEC
-prestamos_sobre_depositos_privados,Préstamos sector privado en $ / Depósitos sector privado en $,Prestamos_priv_prom / Dep_priv_prom * 100,%,Sector privado no financiero,BCRA
+prestamos_sobre_depositos_privados,Préstamos sector privado en $ / Depósitos sector privado en $ (Stata: prest_sobre_dep_priv),Prestamos_priv_prom / Dep_priv_prom * 100,%,Sector privado no financiero,BCRA
 tasa_plazo_fijo_prom,TAMAR pura sin empalme histórico (promedio mensual),Promedio mensual diario,% TNA,Plazo fijo mayorista,BCRA
 tamar_real_mensual_tna,Tasa real mensual TAMAR anualizada linealmente (TNA eq.),((1+i_m)/(1+pi_m)-1)*12*100,% TNA eq.,TAMAR / IPC,BCRA / INDEC
 tamar_real_mensual_tea,Tasa real mensual TAMAR capitalizada (TEA),(((1+i_m)/(1+pi_m))^12 - 1)*100,% TEA,TAMAR / IPC,BCRA / INDEC
