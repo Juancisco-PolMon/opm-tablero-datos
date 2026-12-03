@@ -172,6 +172,11 @@ def resolver_datos_gob(
             if len(s) >= min_obs:
                 s.name = nombre
                 return s, sid_encontrado, titulo_encontrado, f"DatosGob ({sid_encontrado}: {titulo_encontrado[:45]})"
+                if sid_encontrado:
+            s = descargar_serie_datos_gob(sid_encontrado, start_date=start_date)
+            if len(s) >= min_obs and str(s.index.max()) >= min_end:
+                s.name = nombre
+                return s, sid_encontrado, titulo_encontrado, f"DatosGob ({sid_encontrado}: {titulo_encontrado[:45]})"
     except Exception as e:
         ultimo_err = str(e)
         print(f"[AVISO] Búsqueda fallida para {nombre}: {e}")
