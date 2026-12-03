@@ -320,17 +320,17 @@ SERIES_INDEC_CONFIG = {
         "evitar": ["variacion", "gba", "pampeana"],
         "preferir": ["indice"],
     },
-    "ipc_bienes": {
+   "ipc_bienes": {
         "ids": [
             "148.3_IBIENESNAL_DICI_M_25",
             "148.3_IBIENESNAL_DICI_M_26",
             "148.3_IBIENESNAL_DICI_M_24",
             "148.3_IBIENESNAL_DICI_M_27",
         ],
-        "query": "148.3 bienes nacional",
-        "requerir": ["bienes", "nacional"],
+        "query": "ipc bienes nivel general nacional indice",
+        "requerir": ["bienes", "nacional", "indice"],
         "evitar": ["variacion", "gba", "pampeana", "cuyo", "nea", "noa", "patagonia"],
-        "preferir": ["diciembre 2016", "nacional"],
+        "preferir": ["indice", "diciembre 2016", "nacional"],
     },
     "ipc_servicios": {
         "ids": [
@@ -339,10 +339,10 @@ SERIES_INDEC_CONFIG = {
             "148.3_ISERVICNAL_DICI_M_26",
             "148.3_ISERVICNAL_DICI_M_29",
         ],
-        "query": "148.3 servicios nacional",
-        "requerir": ["servicios", "nacional"],
+        "query": "ipc servicios nivel general nacional indice",
+        "requerir": ["servicios", "nacional", "indice"],
         "evitar": ["variacion", "gba", "pampeana", "cuyo", "nea", "noa", "patagonia"],
-        "preferir": ["diciembre 2016", "nacional"],
+        "preferir": ["indice", "diciembre 2016", "nacional"],
     },
     "indice_salarios": {
         "ids": ["149.1_TL_INDIIOS_OCTU_0_21", "149.1_TL_INDICI_0_M_26"],
