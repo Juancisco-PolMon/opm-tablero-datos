@@ -44,6 +44,10 @@
       padding: 24px;
     }
 
+    @media (max-width: 640px) {
+      body { padding: 12px; }
+    }
+
     .container {
       max-width: 1340px;
       margin: 0 auto;
@@ -210,10 +214,10 @@
       font-weight: 500;
     }
 
-    /* Resumen Ejecutivo (T11.1 - 8 KPIs) */
+    /* Resumen Ejecutivo (8 KPIs) */
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(245px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
       gap: 12px;
     }
 
@@ -268,7 +272,7 @@
       font-size: 23px;
       font-weight: 800;
       color: var(--yaguarete-500);
-      margin: 6px 0;
+      margin: 6px 0 4px 0;
     }
 
     .kpi-deltas {
@@ -288,6 +292,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 6px;
       font-size: 10.5px;
       font-weight: 500;
       color: var(--text-muted);
@@ -301,6 +306,7 @@
       font-weight: 700;
       padding: 2px 7px;
       border-radius: 4px;
+      white-space: nowrap;
     }
 
     /* Navegación de Pestañas */
@@ -314,8 +320,8 @@
 
     .tab-btn {
       font-family: "Montserrat", sans-serif;
-      padding: 9px 15px;
-      font-size: 12.5px;
+      padding: 9px 14px;
+      font-size: 12px;
       font-weight: 700;
       border-radius: 8px;
       border: 1px solid var(--border);
@@ -388,7 +394,8 @@
       color: var(--yaguarete-500);
     }
 
-    .chart-toolbar select {
+    .chart-toolbar select,
+    .chart-toolbar input[type="checkbox"] {
       font-family: "Montserrat", sans-serif;
       font-size: 11.5px;
       font-weight: 600;
@@ -401,7 +408,22 @@
 
     .chart-box { position: relative; height: 315px; width: 100%; }
 
-    /* Pie de gráfico: fecha de corte + descargas CSV/PNG (T7.3 & T11.4) */
+    .status-strip {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: #faf8f2;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      margin-bottom: 10px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* Pie de gráfico: fecha de corte + descargas CSV/PNG */
     .chart-footer-bar {
       display: flex;
       flex-wrap: wrap;
@@ -441,7 +463,7 @@
       border-color: var(--yaguarete-500);
     }
 
-    /* Bloque Qué muestra / Cómo leerlo / Límites (T11.2) */
+    /* Bloque Qué muestra / Cómo leerlo / Límites */
     details.metodo-box {
       margin-top: 8px;
       background: #faf8f2;
@@ -475,7 +497,7 @@
       margin-bottom: 2px;
     }
 
-    /* Módulo de Reservas Brutas, Netas (2 definiciones) y Composición (T10) */
+    /* Módulo de Reservas Brutas, Netas (2 definiciones) y Composición */
     .nota-contable-box {
       background: #f8f5ec;
       border: 1px solid #dfd6c0;
@@ -562,6 +584,51 @@
       font-weight: 800;
       color: var(--yaguarete-500);
       margin-bottom: 4px;
+    }
+
+    /* Explorador Bivariado y Regímenes (Sección 6) */
+    .explorer-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 10px;
+      margin: 12px 0;
+    }
+
+    .stat-pill-box {
+      background: var(--papel-algodon);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .stat-pill-label {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .stat-pill-val {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--yaguarete-500);
+      margin-top: 2px;
+    }
+
+    .stat-pill-sub {
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+
+    .explorer-alerts {
+      background: #fdf7ef;
+      border: 1px solid #ebd0b0;
+      border-left: 4px solid var(--hornero-1000);
+      border-radius: 6px;
+      padding: 10px 14px;
+      font-size: 11.5px;
+      color: #6f3b12;
+      margin-top: 10px;
     }
 
     /* Tablas */
@@ -841,16 +908,17 @@
 
     <div class="error-banner" id="error-box" role="alert"></div>
 
-    <!-- RESUMEN EJECUTIVO (8 KPIs - T11.1) -->
-    <section class="kpi-grid" id="kpi-container" aria-label="Resumen ejecutivo de indicadores"></section>
+    <!-- RESUMEN EJECUTIVO (8 KPIs) -->
+    <section class="kpi-grid" id="kpi-container" aria-label="Resumen ejecutivo de indicadores" aria-live="polite"></section>
 
     <!-- PESTAÑAS -->
     <nav class="tabs" id="tabs-nav" role="tablist">
-      <button class="tab-btn active" data-tab="tab-tesoro" data-anchor="tesoro">1. Tesoro y Liquidez</button>
-      <button class="tab-btn" data-tab="tab-credito" data-anchor="credito">2. Tasas y Canal del Crédito</button>
-      <button class="tab-btn" data-tab="tab-reservas" data-anchor="reservas">3. Reservas y Sector Externo</button>
-      <button class="tab-btn" data-tab="tab-informes" data-anchor="informes">4. Informes OPM</button>
-      <button class="tab-btn" data-tab="tab-glosario" data-anchor="matriz">5. Matriz, Glosario y Datos</button>
+      <button class="tab-btn active" role="tab" aria-selected="true" data-tab="tab-tesoro" data-anchor="tesoro">1. Tesoro y Liquidez</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="tab-credito" data-anchor="credito">2. Tasas y Canal del Crédito</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="tab-reservas" data-anchor="reservas">3. Reservas y Sector Externo</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="tab-explorador" data-anchor="explorador">4. Explorador y Regímenes</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="tab-informes" data-anchor="informes">5. Informes OPM</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="tab-glosario" data-anchor="matriz">6. Matriz, Glosario y Datos</button>
     </nav>
 
     <!-- PESTAÑA 1: TESORO Y LIQUIDEZ -->
@@ -860,17 +928,18 @@
           <div class="section-header">
             <div>
               <div class="chart-title">Factores de Explicación de la Base Monetaria y Colchón del Tesoro</div>
-              <div class="chart-desc">Creación/absorción mensual por sector ($M) y depósitos del Tesoro en BCRA (% BM).</div>
+              <div class="chart-desc">Creación/absorción mensual por origen ($M) y depósitos del Gobierno Nacional en BCRA (% BM).</div>
             </div>
           </div>
+          <div class="status-strip" id="bm-conciliacion-status"></div>
           <div class="chart-box"><canvas id="chart-pinza" role="img" aria-label="Gráfico de factores de explicación de Base Monetaria y colchón del Tesoro"></canvas></div>
           <div class="chart-footer-bar" id="footer-chart-pinza"></div>
           <details class="metodo-box">
             <summary>Lectura OPM · Qué muestra / Cómo leerlo / Límites</summary>
             <div class="metodo-grid">
-              <div class="metodo-col"><strong>Qué muestra</strong>Descompone la variación mensual de la Base Monetaria por origen (sector externo, sector público/Tesoro, absorción BCRA y otros) junto al stock de depósitos del Tesoro sobre BM.</div>
-              <div class="metodo-col"><strong>Cómo leerlo</strong>En la lectura del OPM ("pinza monetaria"), cuando el sector externo expande liquidez y el Tesoro acumula depósitos en el BCRA, la esterilización se traslada de pasivos remunerados del BCRA hacia superávit o colocaciones fiscales.</div>
-              <div class="metodo-col"><strong>Límites</strong>Requiere distinguir variaciones contables de flujos efectivos de caja y verificar la conciliación completa entre suma de factores y ΔBM mensual.</div>
+              <div class="metodo-col"><strong>Qué muestra</strong>Descompone la variación mensual de la Base Monetaria por origen (sector externo, adelantos transitorios al Tesoro, operaciones con el sistema financiero y residual) junto al stock de depósitos del Gobierno Nacional sobre BM.</div>
+              <div class="metodo-col"><strong>Cómo leerlo</strong>Cuando el sector externo expande liquidez y el Tesoro acumula depósitos en el BCRA, la esterilización se desplaza desde pasivos remunerados del BCRA hacia superávit o colocaciones fiscales.</div>
+              <div class="metodo-col"><strong>Límites</strong>La serie de adelantos transitorios no captura transferencias de utilidades ni operaciones con títulos. El residual ("Otros") solo se calcula en meses con conciliación completa (los 3 factores principales observados).</div>
             </div>
           </details>
         </div>
@@ -910,23 +979,27 @@
           <div class="section-header">
             <div>
               <div class="chart-title">Estructura de Tasas Nominales y Tasa Real</div>
-              <div class="chart-desc">Comparación entre tasas nominales (TNA %) y tasa real efectiva según deflactor elegido.</div>
+              <div class="chart-desc">Sincronizado con el KPI ejecutivo: elegí instrumento nominal, deflactor y convención matemática (TNA eq. vs. TEA).</div>
             </div>
           </div>
           <div class="chart-toolbar">
-            <label for="select-tasa-ref">Tasa real sobre:</label>
+            <label for="select-tasa-ref">Instrumento:</label>
             <select id="select-tasa-ref">
-              <option value="auto" selected>Crédito representativo / Préstamos</option>
+              <option value="tamar" selected>Tasa Pasiva TAMAR (pura)</option>
               <option value="adelantos">Adelantos en Cuenta Corriente</option>
-              <option value="pasiva">Tasa Pasiva TAMAR / BADLAR</option>
-              <option value="politica">Tasa de Política Monetaria</option>
+              <option value="politica" disabled>Tasa Política Monetaria (No disp.)</option>
             </select>
             <label for="select-tasa-deflactor">Deflactor:</label>
             <select id="select-tasa-deflactor">
-              <option value="ma3" selected>Mensual anualizada (MA3 · IPC del mes)</option>
-              <option value="mensual">Mensual anualizada (cruda · IPC del mes)</option>
-              <option value="exante">Ex-ante (expectativa REM 12m)</option>
-              <option value="interanual">Interanual retrospectiva (IPC 12m previos)</option>
+              <option value="ma3" selected>Mensual anualizada (MA3 · IPC mes)</option>
+              <option value="mensual">Mensual anualizada (cruda · IPC mes)</option>
+              <option value="interanual">Interanual retrospectiva (IPC 12m)</option>
+              <option value="exante" disabled>Ex-ante (REM 12m · No disp.)</option>
+            </select>
+            <label for="select-tasa-convencion">Convención:</label>
+            <select id="select-tasa-convencion">
+              <option value="tna" selected>TNA eq. (r_m × 12)</option>
+              <option value="tea">TEA ((1 + r_m)^12 − 1)</option>
             </select>
           </div>
           <div class="chart-box"><canvas id="chart-tasas" role="img" aria-label="Gráfico de tasas nominales y tasa real"></canvas></div>
@@ -934,9 +1007,9 @@
           <details class="metodo-box">
             <summary>Lectura OPM · Qué muestra / Cómo leerlo / Límites</summary>
             <div class="metodo-grid">
-              <div class="metodo-col"><strong>Qué muestra</strong>Tasas nominales anuales (TNA) y tasa real efectiva mensual anualizada: r_m = (1 + TNA/12)/(1 + π_m) − 1, anualizada a 12 meses.</div>
-              <div class="metodo-col"><strong>Cómo leerlo</strong>En procesos de desinflación, la tasa interanual retrospectiva (contra inflación pasada de 12m) sobreestima la inflación corriente; la métrica mensual anualizada (MA3) captura el cambio de régimen en tiempo real.</div>
-              <div class="metodo-col"><strong>Límites</strong>La tasa de adelantos es volátil por operaciones corporativas puntuales de fin de mes; para crédito masivo conviene observar préstamos personales o documentos.</div>
+              <div class="metodo-col"><strong>Qué muestra</strong>Tasas nominales anuales (TNA) y tasa real ex-post calculada sobre la tasa mensual efectiva i_m = TNA/12 deflactada por inflación del mes π_m: r_m = (1 + i_m)/(1 + π_m) − 1.</div>
+              <div class="metodo-col"><strong>Cómo leerlo</strong>La convención <strong>TNA eq.</strong> (r_m × 12) permite comparar linealmente contra tasas nominales TNA; la convención <strong>TEA</strong> ((1 + r_m)^12 − 1) expresa el rendimiento real compuesto anual.</div>
+              <div class="metodo-col"><strong>Límites</strong>La serie TAMAR se presenta sin empalme histórico artificial con BADLAR. La opción Ex-ante permanece deshabilitada hasta contar con serie vigente del REM 12m.</div>
             </div>
           </details>
         </div>
@@ -945,17 +1018,17 @@
           <div class="section-header">
             <div>
               <div class="chart-title">Canal del Crédito Privado y Liquidez Bancaria</div>
-              <div class="chart-desc">Préstamos al sector privado en pesos reales (Base seleccionable = 100) y ratio Préstamos / Depósitos Privados (%).</div>
+              <div class="chart-desc">Préstamos al sector privado en pesos reales (Base seleccionable = 100) y ratio Préstamos / Depósitos del Sector Privado en Pesos (%).</div>
             </div>
           </div>
-          <div class="chart-box"><canvas id="chart-credito" role="img" aria-label="Gráfico de crédito privado real y ratio préstamos sobre depósitos"></canvas></div>
+          <div class="chart-box"><canvas id="chart-credito" role="img" aria-label="Gráfico de crédito privado real y ratio préstamos sobre depósitos privados"></canvas></div>
           <div class="chart-footer-bar" id="footer-chart-credito"></div>
           <details class="metodo-box">
             <summary>Lectura OPM · Qué muestra / Cómo leerlo / Límites</summary>
             <div class="metodo-grid">
-              <div class="metodo-col"><strong>Qué muestra</strong>Stock real de préstamos al sector privado en pesos junto al cociente Préstamos / Depósitos privados en pesos (acotado en torno a 0–100% en condiciones normales).</div>
-              <div class="metodo-col"><strong>Cómo leerlo</strong>Mide qué proporción del fondeo privado total (vista + plazo) se canaliza al crédito productivo y de consumo, evitando la distorsión de dividir por M2 (que excluye plazos fijos).</div>
-              <div class="metodo-col"><strong>Límites</strong>No refleja por sí solo causalidad de desplazamiento fiscal (crowding-out) sin contrastar la cartera de títulos públicos de las entidades financieras.</div>
+              <div class="metodo-col"><strong>Qué muestra</strong>Stock real de préstamos al sector privado en pesos junto al cociente Préstamos privados en $ / Depósitos del sector privado no financiero en $ (ambos promedios mensuales).</div>
+              <div class="metodo-col"><strong>Cómo leerlo</strong>Enfrenta universo homogéneo del sector privado no financiero en moneda nacional, midiendo qué proporción del fondeo privado total (vista + plazo) se canaliza al crédito.</div>
+              <div class="metodo-col"><strong>Límites</strong>No refleja por sí solo desplazamiento fiscal (crowding-out) sin contrastar la tenencia bancaria de títulos del Tesoro.</div>
             </div>
           </details>
         </div>
@@ -1006,18 +1079,18 @@
         <div class="card" id="card-itcrm">
           <div class="section-header">
             <div>
-              <div class="chart-title" id="title-itcrm">Competitividad Cambiaria (ITCRM) y Precios Relativos</div>
-              <div class="chart-desc" id="desc-itcrm">Tipo de cambio real multilateral (BCRA) y cociente de niveles IPC Bienes / IPC Servicios (Base 100).</div>
+              <div class="chart-title" id="title-itcrm">Competitividad Cambiaria (TCR) y Precios Relativos</div>
+              <div class="chart-desc" id="desc-itcrm">Tipo de cambio real y cociente de niveles IPC Bienes / IPC Servicios (Base 100).</div>
             </div>
           </div>
-          <div class="chart-box"><canvas id="chart-itcrm" role="img" aria-label="Gráfico de ITCRM y precios relativos bienes sobre servicios"></canvas></div>
+          <div class="chart-box"><canvas id="chart-itcrm" role="img" aria-label="Gráfico de tipo de cambio real y precios relativos bienes sobre servicios"></canvas></div>
           <div class="chart-footer-bar" id="footer-chart-itcrm"></div>
           <details class="metodo-box">
             <summary>Lectura OPM · Qué muestra / Cómo leerlo / Límites</summary>
             <div class="metodo-grid">
-              <div class="metodo-col"><strong>Qué muestra</strong>Índice de Tipo de Cambio Real Multilateral del BCRA (promedio mensual) y cociente de niveles entre IPC Bienes e IPC Servicios normalizado a Base 100.</div>
-              <div class="metodo-col"><strong>Cómo leerlo</strong>Caídas en el ITCRM indican apreciación real del peso frente a la canasta de socios comerciales; caídas en el ratio Bienes/Servicios reflejan recomposición de tarifas y servicios frente a bienes transables.</div>
-              <div class="metodo-col"><strong>Límites</strong>Si el ETL utiliza el proxy bilateral con EE.UU. (TC mayorista × IPC EE.UU. / IPC Arg.), no pondera monedas de Brasil, Eurozona ni China.</div>
+              <div class="metodo-col"><strong>Qué muestra</strong>Indicador de tipo de cambio real (según disponibilidad: ITCRM multilateral BCRA, TCR bilateral Argentina–EE.UU. o TC mayorista deflactado por IPC local) y cociente IPC Bienes / IPC Servicios.</div>
+              <div class="metodo-col"><strong>Cómo leerlo</strong>Caídas en el índice de TCR indican apreciación real del peso; caídas en el ratio Bienes/Servicios reflejan recomposición de precios regulados y servicios frente a transables.</div>
+              <div class="metodo-col"><strong>Límites</strong>Cuando no se encuentra publicado el IPC externo en el corte, la serie se rotula explícitamente como TC mayorista deflactado por IPC local (sin ponderar precios externos).</div>
             </div>
           </details>
         </div>
@@ -1025,18 +1098,18 @@
         <div class="card" id="card-brecha">
           <div class="section-header">
             <div>
-              <div class="chart-title">Brecha Cambiaria y Tipo de Cambio Oficial</div>
-              <div class="chart-desc">Diferencial porcentual entre cotizaciones financieras (CCL / MEP) y tipo de cambio mayorista.</div>
+              <div class="chart-title">Brechas Cambiarias (CCL y MEP) y Tipo de Cambio Oficial</div>
+              <div class="chart-desc">Diferencial porcentual entre cotizaciones financieras (CCL / MEP) y tipo de cambio mayorista Com. A 3500.</div>
             </div>
           </div>
-          <div class="chart-box"><canvas id="chart-brecha" role="img" aria-label="Gráfico de brecha cambiaria"></canvas></div>
+          <div class="chart-box"><canvas id="chart-brecha" role="img" aria-label="Gráfico de brechas cambiarias CCL y MEP"></canvas></div>
           <div class="chart-footer-bar" id="footer-chart-brecha"></div>
           <details class="metodo-box">
             <summary>Lectura OPM · Qué muestra / Cómo leerlo / Límites</summary>
             <div class="metodo-grid">
-              <div class="metodo-col"><strong>Qué muestra</strong>Brecha cambiaria porcentual ((TC financiero / TC mayorista − 1) × 100) y evolución nominal del dólar mayorista.</div>
-              <div class="metodo-col"><strong>Cómo leerlo</strong>Permite evaluar tensiones sobre las expectativas de devaluación y el incentivo a adelantar o postergar liquidaciones comerciales.</div>
-              <div class="metodo-col"><strong>Límites</strong>Depende de la disponibilidad de la serie CCL/MEP en el pipeline ETL; si figura como pendiente, se muestra la serie del TC mayorista.</div>
+              <div class="metodo-col"><strong>Qué muestra</strong>Brecha cambiaria porcentual ((TC financiero / TC mayorista − 1) × 100) para Dólar Contado con Liquidación (CCL) y Dólar MEP, junto al TC mayorista promedio mensual.</div>
+              <div class="metodo-col"><strong>Cómo leerlo</strong>Permite evaluar tensiones sobre las expectativas de devaluación y el incentivo a adelantar o postergar liquidaciones comerciales y financieras.</div>
+              <div class="metodo-col"><strong>Límites</strong>Promedios mensuales calculados sobre cotizaciones de cierre vendedor del mercado financiero local.</div>
             </div>
           </details>
         </div>
@@ -1046,11 +1119,11 @@
         <div class="card" id="card-salarios">
           <div class="section-header">
             <div>
-              <div class="chart-title">Salario Real Registrado</div>
-              <div class="chart-desc">Índice de salarios registrados deflactado por IPC Nacional (Base seleccionable = 100).</div>
+              <div class="chart-title">Salario Real · Sector Privado Registrado</div>
+              <div class="chart-desc">Índice de salarios del sector privado registrado (INDEC) deflactado por IPC Nacional (Base seleccionable = 100).</div>
             </div>
           </div>
-          <div class="chart-box"><canvas id="chart-salarios" role="img" aria-label="Gráfico de salario real registrado"></canvas></div>
+          <div class="chart-box"><canvas id="chart-salarios" role="img" aria-label="Gráfico de salario real del sector privado registrado"></canvas></div>
           <div class="chart-footer-bar" id="footer-chart-salarios"></div>
         </div>
 
@@ -1075,13 +1148,85 @@
       </div>
     </section>
 
-    <!-- PESTAÑA 4: INFORMES DE COYUNTURA OPM -->
+    <!-- PESTAÑA 4: EXPLORADOR DE RELACIONES Y CRONOLOGÍA DE REGÍMENES (SECCIÓN 6) -->
+    <section id="tab-explorador" class="tab-panel">
+      <div class="card" style="margin-bottom: 20px;">
+        <div class="section-header">
+          <div>
+            <div class="chart-title">Explorador Bivariado de Relaciones Monetarias (Análisis Exploratorio)</div>
+            <div class="chart-desc">Seleccioná dos variables, la transformación deseada y evaluá dispersión, correlación lineal/monótona y estructura de rezagos en la ventana activa.</div>
+          </div>
+          <button class="btn-mini" id="btn-export-explorer">↓ Descargar Pares CSV</button>
+        </div>
+
+        <div class="chart-toolbar">
+          <label for="exp-var-x">Variable X:</label>
+          <select id="exp-var-x"></select>
+
+          <label for="exp-var-y">Variable Y:</label>
+          <select id="exp-var-y"></select>
+
+          <label for="exp-transform">Transformación:</label>
+          <select id="exp-transform">
+            <option value="yoy" selected>Variación Interanual (12m)</option>
+            <option value="mom">Variación Mensual (1m)</option>
+            <option value="zscore">Puntaje Estandarizado (Z-Score)</option>
+            <option value="base100">Índice Base 100 (inicio ventana)</option>
+            <option value="nivel">Nivel observado</option>
+          </select>
+
+          <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
+            <input type="checkbox" id="exp-show-ols" checked /> Recta OLS
+          </label>
+        </div>
+
+        <div class="explorer-stats-grid" id="explorer-stats-grid"></div>
+
+        <div class="charts-grid" style="margin-top: 12px;">
+          <div>
+            <div class="chart-title" style="font-size: 13.5px; margin-bottom: 6px;">Diagrama de Dispersión (Observaciones por Fecha)</div>
+            <div class="chart-box" style="height: 310px;"><canvas id="chart-explorer-scatter" role="img" aria-label="Gráfico de dispersión entre Variable X y Variable Y"></canvas></div>
+          </div>
+          <div>
+            <div class="chart-title" style="font-size: 13.5px; margin-bottom: 6px;">Correlación Cruzada con Rezagos: Corr(X<sub>t+k</sub>, Y<sub>t</sub>)</div>
+            <div class="chart-box" style="height: 310px;"><canvas id="chart-explorer-lags" role="img" aria-label="Gráfico de correlaciones cruzadas con desfasajes"></canvas></div>
+          </div>
+        </div>
+
+        <div class="explorer-alerts" id="explorer-alerts"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-header">
+          <div>
+            <div class="chart-title">Cronología Institucional de Regímenes e Instrumentos Monetarios (2018–2026)</div>
+            <div class="chart-desc">Registro versionado de quiebres operativos que condicionan la comparabilidad temporal entre períodos.</div>
+          </div>
+        </div>
+        <div style="overflow-x: auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Período</th>
+                <th>Régimen / Hito</th>
+                <th>Instrumento Rector</th>
+                <th>Variables Afectadas</th>
+                <th>Nota Metodológica</th>
+              </tr>
+            </thead>
+            <tbody id="regimenes-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- PESTAÑA 5: INFORMES DE COYUNTURA OPM -->
     <section id="tab-informes" class="tab-panel">
       <div class="card">
         <div class="section-header">
           <div>
             <div class="chart-title">Informes y Notas de Coyuntura · OPM UNLa</div>
-            <div class="chart-desc">Análisis periódicos, presentaciones en Google Drive y enlaces directos a los gráficos del tablero.</div>
+            <div class="chart-desc">Análisis periódicos, presentaciones y enlaces directos a los gráficos del tablero.</div>
           </div>
         </div>
         <div class="informes-layout">
@@ -1091,7 +1236,7 @@
       </div>
     </section>
 
-    <!-- PESTAÑA 5: MATRIZ, GLOSARIO, METODOLOGÍA Y DATOS -->
+    <!-- PESTAÑA 6: MATRIZ, GLOSARIO, METODOLOGÍA Y DATOS -->
     <section id="tab-glosario" class="tab-panel">
       <div class="card" id="card-matriz" style="margin-bottom: 20px; overflow-x: auto;">
         <div class="chart-title">Matriz de Indicadores Coyunturales (Último Dato Disponible por Serie)</div>
@@ -1112,13 +1257,13 @@
       </div>
 
       <div class="card" style="margin-bottom: 20px;">
-        <div class="chart-title">Glosario de Términos y Nota Metodológica</div>
-        <div class="chart-desc">Definiciones operativas de los indicadores construidos para el seguimiento del régimen monetario argentino.</div>
+        <div class="chart-title">Glosario de Términos y Nota Metodológica (v3.0.1)</div>
+        <div class="chart-desc">Definiciones operativas sincronizadas con el catálogo del pipeline ETL.</div>
         <div class="glosario-grid" id="glosario-container"></div>
 
         <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border);">
           <div class="chart-title" style="font-size: 14px;">Bases Abiertas para Investigación Econométrica</div>
-          <div class="chart-desc" style="margin-bottom: 8px;">Descargá el panel mensual empalmado y deflactado generado automáticamente por el pipeline ETL:</div>
+          <div class="chart-desc" style="margin-bottom: 8px;">Descargá el panel mensual auditado y deflactado generado automáticamente por el pipeline ETL:</div>
           <div class="downloads-bar">
             <a class="btn-download" href="https://raw.githubusercontent.com/Juancisco-PolMon/opm-tablero-datos/refs/heads/main/opm_tablero.json" target="_blank" rel="noopener">↓ JSON Web (opm_tablero.json)</a>
             <a class="btn-download secondary" href="https://raw.githubusercontent.com/Juancisco-PolMon/opm-tablero-datos/refs/heads/main/opm_series_svar.dta" target="_blank" rel="noopener">↓ Base Stata (opm_series_svar.dta)</a>
@@ -1130,7 +1275,8 @@
 
       <div class="card">
         <div class="chart-title">Auditoría en Vivo de Extracción ETL (fuentes_detalle)</div>
-        <div class="chart-desc">Estado de las series descargadas desde API BCRA, Datos Argentina (INDEC) y fuentes complementarias.</div>
+        <div class="chart-desc">Estado de descarga, universo institucional y cobertura de las series en opm_tablero.json.</div>
+        <div id="alertas-etl-box"></div>
         <div class="audit-grid" id="audit-container"></div>
       </div>
     </section>
@@ -1143,7 +1289,7 @@
 
   <script>
     // =========================================================================
-    // BLOQUE EDITORIAL Y CONTABLE: RESERVAS BCRA (EE.CC. 2025) E INFORMES OPM
+    // BLOQUE EDITORIAL, CONTABLE Y REGÍMENES MONETARIOS
     // =========================================================================
     const RESERVAS_EECC_2025 = {
       fecha_corte: "31/12/2025",
@@ -1162,7 +1308,6 @@
         { rubro: "REPO con Bancos Internacionales (Garantía BOPREAL Serie 1-D)", monto_usd: 3043, tipo: "REPO Externo" },
         { rubro: "Facilidad Crediticia con el Banco Internacional de Pagos (BIS)", monto_usd: 2502, tipo: "Línea BIS" }
       ],
-      // Definición 2 (T10): Criterio operativo / FMI (deduce encajes USD, tramo activado de swap y líneas externas exigibles)
       netas_fmi_criterio: {
         monto_usd: 19500,
         nota: "Brutas (USD 41.095 M) menos encajes USD (USD 15.048 M), tramo activado Swap PBOC (USD 1.002 M) y pasivos externos <12m (REPO + BIS: USD 5.545 M)."
@@ -1193,7 +1338,6 @@
       ]
     };
 
-    // Hitos monetarios y cambiarios por defecto (T11.3 - se sobreescriben si existe eventos.json en el repo)
     const EVENTOS_DEFAULT = [
       { fecha: "2018-06", titulo: "Acuerdo Stand-By FMI", tipo: "FMI" },
       { fecha: "2019-09", titulo: "Control de cambios (CEPO)", tipo: "Cambiario" },
@@ -1201,6 +1345,51 @@
       { fecha: "2024-07", titulo: "Migración Pases → LEFI (Tesoro)", tipo: "Monetario" },
       { fecha: "2025-04", titulo: "Nuevo esquema de bandas cambiarias / FMI", tipo: "Cambiario" },
       { fecha: "2025-10", titulo: "Acuerdo Swap Tesoro EE.UU.", tipo: "Externo" }
+    ];
+
+    const CRONOLOGIA_REGIMENES = [
+      {
+        periodo: "Ene 2018 – Sep 2018",
+        hito: "Metas de inflación y desarme de LEBAC",
+        instrumento: "LEBAC / Tasa de Pases / LELIQ",
+        variables: "Base Monetaria, Tasas nominales, Reservas",
+        nota: "Fuerte volatilidad cambiaria y firma del acuerdo Stand-By con el FMI (junio 2018)."
+      },
+      {
+        periodo: "Oct 2018 – Ago 2019",
+        hito: "Agregados Monetarios (Crecimiento cero de BM) y Zonas de No Intervención",
+        instrumento: "LELIQ (subasta diaria) + Encajes remunerados",
+        variables: "Base Monetaria, Factor BCRA, ITCRM",
+        nota: "Esterilización mediante LELIQ a 7 días y bandas cambiarias."
+      },
+      {
+        periodo: "Sep 2019 – Nov 2023",
+        hito: "Control de cambios (CEPO), crawling peg y pasivos remunerados",
+        instrumento: "LELIQ (28 días) + Pases Pasivos + BADLAR",
+        variables: "Brecha CCL/MEP, M2 Privado, Factor BCRA",
+        nota: "Desdoblamiento cambiario de hecho; expansión de pasivos remunerados del BCRA."
+      },
+      {
+        periodo: "Dic 2023 – Jun 2024",
+        hito: "Salto cambiario, crawling peg 2% mensual y migración a Pases",
+        instrumento: "Pases Pasivos a 1 día + BOPREAL",
+        variables: "TC Mayorista, Tasas reales, Colchón del Tesoro",
+        nota: "Desarme de LELIQ hacia Pases Pasivos e inicio de acumulación de depósitos del Tesoro."
+      },
+      {
+        periodo: "Jul 2024 – Mar 2025",
+        hito: "Esterilización fiscal y Letras Fiscales de Liquidez (LEFI)",
+        instrumento: "LEFI (Tesoro) + TAMAR",
+        variables: "Colchón del Tesoro, Factor BM BCRA, TAMAR",
+        nota: "Traslado de pasivos remunerados del balance del BCRA al Tesoro Nacional; aparición de TAMAR."
+      },
+      {
+        periodo: "Abr 2025 – Presente",
+        hito: "Esquema de flotación entre bandas cambiarias y programa EFF FMI",
+        instrumento: "Tasa endógena / TAMAR / Operaciones de mercado",
+        variables: "Reservas Brutas y Netas, Brecha CCL/MEP, Crédito Privado",
+        nota: "Flexibilización cambiaria y recomposición de reservas internacionales."
+      }
     ];
 
     const INFORMES_OPM = [
@@ -1213,10 +1402,10 @@
         etiquetas: ["Política Monetaria", "Tesoro Nacional", "Crédito Privado"],
         grafico_anchor: "card-pinza",
         grafico_label: "Ver gráfico de Factores de Base Monetaria y Tesoro →",
-        bajada: "El traslado del eje de absorción monetaria desde los pasivos remunerados del BCRA hacia los depósitos del Tesoro redefine la lectura tradicional de la Base Monetaria y condiciona la liquidez bancaria.",
+        bajada: "El traslado del eje de absorción monetaria desde los pasivos remunerados del BCRA hacia los depósitos del Gobierno Nacional redefine la lectura tradicional de la Base Monetaria y condiciona la liquidez bancaria.",
         parrafos: [
-          "Durante el último tramo del año, el seguimiento conjunto de la Base Monetaria y el colchón de depósitos del Gobierno Nacional en el BCRA resulta indispensable para evaluar la posición neta de liquidez del sistema financiero. A diferencia de los esquemas basados en Leliq o Pases Pasivos, la esterilización mediante superávit financiero y colocaciones primarias del Tesoro opera directamente sobre los factores de explicación de la Base Monetaria.",
-          "En paralelo, la evolución de las tasas activas reales —medidas mediante la tasa efectiva mensual anualizada contra la inflación corriente— permite monitorear el costo del capital de trabajo para el entramado productivo y evaluar la relación entre préstamos y depósitos privados en pesos."
+          "El seguimiento conjunto de la Base Monetaria y el colchón de depósitos del Gobierno Nacional en el BCRA resulta indispensable para evaluar la posición neta de liquidez del sistema financiero. A diferencia de los esquemas basados en Leliq o Pases Pasivos, la esterilización mediante superávit financiero y colocaciones primarias del Tesoro opera directamente sobre los factores de explicación de la Base Monetaria.",
+          "En paralelo, la evolución de las tasas reales —medidas mediante la tasa efectiva mensual anualizada contra la inflación corriente, distinguiendo TNA equivalente y TEA— permite monitorear el costo del fondeo y del crédito en pesos."
         ],
         link_texto: null,
         link_presentacion: null
@@ -1225,15 +1414,15 @@
         id: "inf-02",
         fecha: "2026-11",
         fecha_label: "Noviembre 2026",
-        titulo: "Nota Metodológica: Tasa real mensual anualizada, empalme TAMAR–BADLAR y rezago estadístico",
+        titulo: "Nota Metodológica v3.0: Consistencia estadística, TAMAR pura y conciliación de BM",
         autor: "Área Cuantitativa · OPM UNLa",
-        etiquetas: ["Metodología", "Tasas de Interés", "Series de Tiempo"],
+        etiquetas: ["Metodología", "Auditoría Técnica", "Series de Tiempo"],
         grafico_anchor: "card-tasas",
         grafico_label: "Ver gráfico de Tasas Nominales y Tasa Real →",
-        bajada: "Criterios técnicos aplicados en el pipeline automatizado para evitar sesgos retrospectivos en contextos de desinflación y garantizar continuidad histórica entre 2018 y 2026.",
+        bajada: "Criterios aplicados tras la auditoría técnica del tablero para asegurar homogeneidad institucional entre numeradores y denominadores, transparencia en la conciliación monetaria y validación TLS.",
         parrafos: [
-          "Para sostener una serie homogénea del costo de fondeo mayorista del sistema bancario tras la discontinuación operativa de la tasa BADLAR como referencia principal, el Observatorio empalma la serie histórica BADLAR de bancos privados (2018–2024) con la tasa TAMAR de bancos privados publicada por el BCRA.",
-          "Asimismo, cada indicador coyuntural del tablero identifica de forma independiente su último mes publicado y distingue meses completos de meses en curso, evitando que el rezago natural de las publicaciones mensuales del INDEC distorsione la lectura de las variables diarias del BCRA."
+          "Para evitar mezclar universos institucionales distintos, el ratio Préstamos / Depósitos utiliza exclusivamente depósitos en pesos del sector privado no financiero en el denominador, medidos bajo la misma convención de promedio mensual que los préstamos.",
+          "Asimismo, la tasa TAMAR se reporta sin empalmes artificiales con series históricas discontinuas, el residual de Base Monetaria solo se calcula en meses con cobertura completa de los tres factores principales y cada serie informa su último corte publicado."
         ],
         link_texto: null,
         link_presentacion: null
@@ -1242,45 +1431,68 @@
 
     const GLOSARIO_OPM = [
       {
-        termino: "Tasa Real Mensual Anualizada (MA3) vs. Interanual (T1)",
-        definicion: "Convierte la TNA en tasa efectiva mensual (i_m = TNA/12), la deflacta por la inflación mensual corriente (π_m) y la anualiza. Se suaviza con media móvil de 3 meses (MA3). Se conserva la versión interanual retrospectiva solo como referencia histórica.",
-        formula: "r_m = (1 + i_m) / (1 + π_m) − 1  ;  r_anual = (1 + r_m)^12 − 1"
+        termino: "Tasa Real Ex-Post: TNA equivalente vs. TEA",
+        definicion: "Convierte la TNA en tasa efectiva mensual (i_m = TNA/12) y la deflacta por la inflación mensual corriente (π_m): r_m = (1 + i_m)/(1 + π_m) − 1. Se ofrecen dos convenciones anuales: TNA equivalente (r_m × 12) y TEA ((1 + r_m)^12 − 1), suavizadas con media móvil de 3 meses (MA3).",
+        formula: "TNA eq. = r_m × 12  |  TEA = (1 + r_m)^12 − 1"
       },
       {
-        termino: "Colchón del Tesoro (% BM) (T2)",
-        definicion: "Cociente entre los depósitos en pesos del Gobierno Nacional / Tesoro Nacional en el BCRA y la Base Monetaria total, medidos ambos a fin de mes para mantener consistencia de stock.",
-        formula: "(Depósitos Tesoro Nacional en BCRA_fin / Base Monetaria_fin) × 100"
+        termino: "Colchón del Tesoro (% BM)",
+        definicion: "Cociente entre los depósitos en pesos del Gobierno Nacional en el BCRA y la Base Monetaria total, medidos ambos como stocks de fin de mes.",
+        formula: "(Depósitos Gobierno Nacional en BCRA_fin / Base Monetaria_fin) × 100"
       },
       {
-        termino: "Factores de Explicación de la Base Monetaria (T8)",
-        definicion: "Descomposición de los flujos mensuales que crean o absorben Base Monetaria: Sector Externo, Sector Público (Tesoro), Títulos / Pasivos Remunerados del BCRA y Otros / Residual.",
-        formula: "ΔBM = Factor Externo + Factor Tesoro + Factor BCRA + Otros"
+        termino: "Factores de Explicación de la Base Monetaria",
+        definicion: "Descomposición de los flujos mensuales que crean (+) o absorben (−) Base Monetaria: Sector Externo, Adelantos Transitorios al Tesoro, Operaciones con el Sistema Financiero y Residual. El residual solo se calcula cuando los tres factores principales están observados.",
+        formula: "ΔBM = Factor Externo + Adelantos Tesoro + Factor BCRA + Otros"
       },
       {
-        termino: "Préstamos / Depósitos Privados vs. Préstamos / M2 (T6)",
-        definicion: "El ratio Préstamos / Depósitos privados en pesos mide la intermediación sobre el fondeo total (vista + plazo). El ratio sobre M2 puede superar el 100% porque M2 excluye depósitos a plazo fijo.",
-        formula: "(Préstamos Sector Privado $ / Depósitos Privados Totales $) × 100"
+        termino: "Préstamos / Depósitos del Sector Privado en Pesos",
+        definicion: "Cociente entre el total de préstamos al sector privado en pesos y el total de depósitos del sector privado no financiero en pesos (vista + plazo), ambos en promedios mensuales.",
+        formula: "(Préstamos Sector Privado $_prom / Depósitos Sector Privado $_prom) × 100"
       },
       {
-        termino: "Precios Relativos: Nivel IPC Bienes / IPC Servicios (T4)",
+        termino: "Precios Relativos: Nivel IPC Bienes / IPC Servicios",
         definicion: "Cociente entre los niveles índice del IPC Nacional de Bienes y de Servicios (INDEC, base dic-2016 = 100), normalizado a Base 100 en el mes de referencia elegido en el encabezado.",
         formula: "(IPC_Bienes_nivel / IPC_Servicios_nivel) normalizado Base 100"
       },
       {
-        termino: "ITCRM y Proxy Bilateral (T3)",
-        definicion: "Índice de Tipo de Cambio Real Multilateral publicado por el BCRA. En caso de contingencia técnica, se calcula un proxy bilateral con EE.UU. debidamente rotulado.",
-        formula: "Proxy = (TC_mayorista × IPC_EEUU / IPC_Arg) normalizado"
+        termino: "ITCRM, TCR Bilateral EE.UU. y TC Deflactado Local",
+        definicion: "Se prioriza el ITCRM multilateral del BCRA; en su ausencia se utiliza el TCR bilateral con EE.UU. (con IPC EE.UU. oficial) o, si no hay IPC externo en el corte, el TC mayorista deflactado por IPC argentino debidamente rotulado.",
+        formula: "TCR_US = (TC_mayorista × IPC_EEUU / IPC_Arg) normalizado"
       },
       {
-        termino: "Reservas Netas: Criterio Contable vs. Criterio FMI (T10)",
-        definicion: "La definición contable deduce encajes en USD, el pasivo total del swap PBOC, REPO y facilidad BIS. La definición operativa / FMI deduce encajes USD, el tramo efectivamente activado del swap PBOC y pasivos externos exigibles a menos de 12 meses.",
+        termino: "Reservas Netas: Criterio Contable vs. Criterio FMI",
+        definicion: "La definición contable deduce encajes en USD, el pasivo total del swap PBOC, REPO y facilidad BIS. La definición operativa / FMI deduce encajes USD, el tramo activado del swap PBOC y pasivos externos exigibles a menos de 12 meses.",
         formula: "Netas_FMI = Brutas − Encajes USD − Swap_activado − Pasivos_CP"
       },
       {
-        termino: "Brecha de Remonetización (p.p.) (T9)",
-        definicion: "Diferencia entre la tasa de crecimiento interanual del M2 Privado Real y la variación interanual del EMAE desestacionalizado. Supone elasticidad-ingreso unitaria de la demanda de dinero.",
-        formula: "Var. i.a. M2 Real (%) − Var. i.a. EMAE (%)"
+        termino: "Brecha Cambiaria (CCL y MEP)",
+        definicion: "Diferencial porcentual entre las cotizaciones implícitas financieras (Dólar Contado con Liquidación y Dólar MEP, promedio mensual vendedor) y el Tipo de Cambio Mayorista Com. A 3500.",
+        formula: "((TC_Financiero_prom / TC_Mayorista_prom) − 1) × 100"
       }
+    ];
+
+    const EXPLORER_VARS = [
+      { key: "m2_priv_real", label: "M2 Privado Real (Índice)", unit: "Índice", isRate: false },
+      { key: "bm_real", label: "Base Monetaria Real (Índice)", unit: "Índice", isRate: false },
+      { key: "colchon_tesoro_bm", label: "Colchón del Tesoro (% BM)", unit: "%", isRate: true },
+      { key: "multiplicador_m2", label: "Multiplicador Monetario (M2 / BM)", unit: "x", isRate: false },
+      { key: "credito_priv_real", label: "Crédito Privado en Pesos Real (Índice)", unit: "Índice", isRate: false },
+      { key: "prestamos_sobre_depositos_privados", label: "Préstamos / Depósitos Privados ($)", unit: "%", isRate: true },
+      { key: "tasa_plazo_fijo_prom", label: "Tasa Pasiva TAMAR (TNA %)", unit: "%", isRate: true },
+      { key: "tamar_real_ma3_tna", label: "Tasa Real TAMAR MA3 (TNA eq. %)", unit: "%", isRate: true },
+      { key: "tasa_adelantos_prom", label: "Tasa Adelantos Cta. Cte. (TNA %)", unit: "%", isRate: true },
+      { key: "adelantos_real_ma3_tna", label: "Tasa Real Adelantos MA3 (TNA eq. %)", unit: "%", isRate: true },
+      { key: "reservas_brutas_fin", label: "Reservas Internacionales Brutas (USD M)", unit: "USD M", isRate: false },
+      { key: "tc_mayorista_prom", label: "Tipo de Cambio Mayorista ($/USD)", unit: "$/USD", isRate: false },
+      { key: "brecha_ccl", label: "Brecha Cambiaria CCL (%)", unit: "%", isRate: true },
+      { key: "brecha_mep", label: "Brecha Cambiaria MEP (%)", unit: "%", isRate: true },
+      { key: "itcrm_prom", label: "ITCRM / TCR Proxy (Índice)", unit: "Índice", isRate: false },
+      { key: "ipc_general", label: "IPC Nacional Nivel General (Índice)", unit: "Índice", isRate: false },
+      { key: "ratio_bienes_servicios", label: "Precios Relativos Bienes / Servicios", unit: "Índice", isRate: false },
+      { key: "salario_real_registrado", label: "Salario Real Privado Registrado", unit: "Índice", isRate: false },
+      { key: "emae_se", label: "Actividad Económica EMAE Desest.", unit: "Índice", isRate: false },
+      { key: "morosidad_sistema_prom", label: "Irregularidad Cartera Privada (%)", unit: "%", isRate: true }
     ];
 
     // =========================================================================
@@ -1299,26 +1511,31 @@
     let fechaDesde = "";
     let baseFechaSeleccionada = "2018-01";
     let informeActivoId = INFORMES_OPM[0].id;
+    let lastExplorerPairs = [];
     const charts = {};
     const chartExportCache = {};
 
     Chart.defaults.font.family = "'Montserrat', sans-serif";
     Chart.defaults.color = "#52605c";
 
-    // Plugin de líneas verticales de hitos/regímenes (T11.3)
+    function fechaYM(fechaStr) {
+      return fechaStr ? String(fechaStr).slice(0, 7) : "";
+    }
+
+    // Plugin de líneas verticales de hitos/regímenes
     const opmRegimeEventsPlugin = {
       id: "opmRegimeEvents",
       afterDatasetsDraw(chart) {
         if (!mostrarEventos || !eventosData.length) return;
         const meta = chartExportCache[chart.canvas.id];
-        if (!meta || !meta.fechas) return;
+        if (!meta || !meta.fechasYM) return;
 
         const { ctx, chartArea } = chart;
         if (!chartArea) return;
 
         ctx.save();
         eventosData.forEach(ev => {
-          const idx = meta.fechas.indexOf(ev.fecha);
+          const idx = meta.fechasYM.indexOf(fechaYM(ev.fecha));
           if (idx === -1) return;
           const x = chart.scales.x.getPixelForValue(idx);
           if (x < chartArea.left || x > chartArea.right) return;
@@ -1333,7 +1550,7 @@
 
           ctx.setLineDash([]);
           ctx.fillStyle = "rgba(109, 59, 104, 0.88)";
-          const label = ev.tipo || ev.fecha;
+          const label = ev.tipo || fechaYM(ev.fecha);
           ctx.font = "700 9px Montserrat, sans-serif";
           const w = ctx.measureText(label).width + 8;
           const boxX = Math.min(Math.max(x - w / 2, chartArea.left), chartArea.right - w);
@@ -1353,7 +1570,7 @@
 
     function fmtFecha(fechaStr) {
       if (!fechaStr) return "s/d";
-      const [y, m] = fechaStr.split("-");
+      const [y, m] = fechaYM(fechaStr).split("-");
       const idx = parseInt(m, 10) - 1;
       return idx >= 0 && idx <= 11 ? `${MESES[idx]} ${y}` : fechaStr;
     }
@@ -1369,9 +1586,8 @@
     function esMesParcial(row) {
       if (!row) return false;
       if (typeof row.mes_parcial === "boolean") return row.mes_parcial;
-      // Fallback si el JSON todavía no tiene mes_parcial: detecta colas incompletas
-      const realesNulos = !esValido(row.m2_priv_real) && !esValido(row.salario_real);
-      const monNulos = !esValido(row.base_monetaria) && !esValido(row.m2_privado);
+      const realesNulos = !esValido(row.m2_priv_real) && !esValido(row.salario_real_registrado);
+      const monNulos = !esValido(row.base_monetaria_fin) && !esValido(row.m2_privado_fin);
       return realesNulos || monNulos;
     }
 
@@ -1380,32 +1596,31 @@
       for (let i = data.length - 1; i >= 0; i--) {
         if (esValido(data[i][key])) { idx = i; break; }
       }
-      if (idx === -1) return { val: null, fecha: null, fechaLabel: "s/d", parcial: false, varM: null, diffPP: null, varIA: null };
+      if (idx === -1) return { val: null, fecha: null, fechaLabel: "s/d", parcial: false, varM: null, diffPP: null, varIA: null, consecutivoM: false };
 
       const val = Number(data[idx][key]);
       const fecha = data[idx].fecha;
       const fechaLabel = fmtFecha(fecha);
       const parcial = esMesParcial(data[idx]);
-      let varM = null, diffPP = null, varIA = null;
+      let varM = null, diffPP = null, varIA = null, consecutivoM = false;
 
-      for (let j = idx - 1; j >= 0; j--) {
-        if (esValido(data[j][key])) {
-          const prev = Number(data[j][key]);
-          diffPP = val - prev;
-          if (prev !== 0) varM = ((val - prev) / Math.abs(prev)) * 100;
-          break;
-        }
+      // Validar continuidad mensual inmediata (Auditoría 4.5)
+      if (idx - 1 >= 0 && esValido(data[idx - 1][key])) {
+        const prev = Number(data[idx - 1][key]);
+        diffPP = val - prev;
+        if (prev !== 0) varM = ((val - prev) / Math.abs(prev)) * 100;
+        consecutivoM = true;
       }
       if (idx - 12 >= 0 && esValido(data[idx - 12][key])) {
         const prev12 = Number(data[idx - 12][key]);
         if (prev12 !== 0) varIA = ((val - prev12) / Math.abs(prev12)) * 100;
       }
-      return { val, fecha, fechaLabel, parcial, varM, diffPP, varIA };
+      return { val, fecha, fechaLabel, parcial, varM, diffPP, varIA, consecutivoM };
     }
 
-    // Recalcula índice Base 100 en el cliente según el mes elegido (T9.1)
     function getSerieRebased(serieCompleta, serieVentana, key, baseFecha) {
-      let baseRow = serieCompleta.find(r => r.fecha === baseFecha && esValido(r[key]));
+      const targetYM = fechaYM(baseFecha);
+      let baseRow = serieCompleta.find(r => fechaYM(r.fecha) === targetYM && esValido(r[key]));
       if (!baseRow) {
         baseRow = serieCompleta.find(r => esValido(r[key]));
       }
@@ -1416,104 +1631,75 @@
       });
     }
 
-    // Calcula variación interanual (%) de cualquier serie de nivel
     function getSerieYoY(serieCompleta, serieVentana, key) {
-      const mapByFecha = new Map(serieCompleta.map(r => [r.fecha, esValido(r[key]) ? Number(r[key]) : null]));
+      const mapByYM = new Map(serieCompleta.map(r => [fechaYM(r.fecha), esValido(r[key]) ? Number(r[key]) : null]));
       return serieVentana.map(r => {
-        const cur = mapByFecha.get(r.fecha);
+        const cur = mapByYM.get(fechaYM(r.fecha));
         if (cur === null || cur === undefined) return null;
-        const [y, m] = r.fecha.split("-");
-        const prevFecha = `${parseInt(y, 10) - 1}-${m}`;
-        const prev = mapByFecha.get(prevFecha);
+        const [y, m] = fechaYM(r.fecha).split("-");
+        const prevYM = `${parseInt(y, 10) - 1}-${m}`;
+        const prev = mapByYM.get(prevYM);
         if (prev === null || prev === undefined || prev === 0) return null;
         return ((cur - prev) / Math.abs(prev)) * 100;
       });
     }
 
-    // Calcula tasa real según tasa nominal elegida y deflactor (T1 + T5.4)
-    function getSerieTasaReal(serieCompleta, serieVentana, rateChoice, deflatorChoice) {
-      // Si el usuario elige la tasa de crédito principal y el JSON ya trae las series auditadas del ETL, las prioriza
-      if (rateChoice === "auto") {
-        const colMap = {
-          ma3: "tasa_real_ma3",
-          mensual: "tasa_real_mensual_anualizada",
-          exante: "tasa_real_exante",
-          interanual: "tasa_real_interanual"
-        };
-        const targetCol = colMap[deflatorChoice];
-        if (serieCompleta.some(r => esValido(r[targetCol]))) {
-          return serieVentana.map(r => (esValido(r[targetCol]) ? Number(r[targetCol]) : null));
-        }
+    // Sincroniza tasa real entre KPI y gráfico usando las columnas precalculadas v3.0.1 (Auditoría 3.6)
+    function getTasaRealConfig() {
+      const rateChoice = document.getElementById("select-tasa-ref")?.value || "tamar";
+      const deflatorChoice = document.getElementById("select-tasa-deflactor")?.value || "ma3";
+      const convChoice = document.getElementById("select-tasa-convencion")?.value || "tna";
+
+      const instNames = {
+        tamar: "TAMAR",
+        adelantos: "Adelantos",
+        politica: "Pol. Monetaria"
+      };
+      const convNames = { tna: "TNA eq.", tea: "TEA" };
+
+      let col = "";
+      let label = "";
+      if (deflatorChoice === "ma3") {
+        col = `${rateChoice}_real_ma3_${convChoice}`;
+        label = `Tasa Real ${instNames[rateChoice]} MA3 (${convNames[convChoice]})`;
+      } else if (deflatorChoice === "mensual") {
+        col = `${rateChoice}_real_mensual_${convChoice}`;
+        label = `Tasa Real ${instNames[rateChoice]} Mensual (${convNames[convChoice]})`;
+      } else if (deflatorChoice === "interanual") {
+        col = `${rateChoice}_real_interanual`;
+        label = `Tasa Real ${instNames[rateChoice]} Interanual (EA)`;
+      } else {
+        col = `${rateChoice}_real_exante`;
+        label = `Tasa Real ${instNames[rateChoice]} Ex-Ante (REM 12m)`;
       }
 
-      // Cálculo en el cliente para cualquier combinación de tasa + deflactor
-      const rateKeyMap = {
-        auto: serieCompleta.some(r => esValido(r.tasa_prestamos_ref)) ? "tasa_prestamos_ref" : "tasa_adelantos_prom",
-        adelantos: "tasa_adelantos_prom",
-        pasiva: "tasa_plazo_fijo_prom",
-        politica: "tasa_politica_monetaria"
-      };
-      const rKey = rateKeyMap[rateChoice] || "tasa_adelantos_prom";
-
-      // Obtener inflación mensual y 12m
-      const ipcMap = new Map();
-      serieCompleta.forEach((r, idx) => {
-        let piM = null;
-        if (esValido(r.ipc_var_m)) {
-          piM = Number(r.ipc_var_m) / 100;
-        } else if (esValido(r.ipc_nivel) && idx > 0 && esValido(serieCompleta[idx - 1].ipc_nivel)) {
-          piM = Number(r.ipc_nivel) / Number(serieCompleta[idx - 1].ipc_nivel) - 1;
-        }
-        let pi12 = null;
-        if (esValido(r.ipc_var_ia)) {
-          pi12 = Number(r.ipc_var_ia) / 100;
-        } else if (esValido(r.ipc_nivel) && idx >= 12 && esValido(serieCompleta[idx - 12].ipc_nivel)) {
-          pi12 = Number(r.ipc_nivel) / Number(serieCompleta[idx - 12].ipc_nivel) - 1;
-        }
-        ipcMap.set(r.fecha, { piM, pi12, rem12: esValido(r.rem_inflacion_12m) ? Number(r.rem_inflacion_12m) / 100 : null });
-      });
-
-      const rawCalc = serieCompleta.map(r => {
-        if (!esValido(r[rKey])) return { fecha: r.fecha, val: null };
-        const tna = Number(r[rKey]) / 100;
-        const iM = tna / 12;
-        const iEA = Math.pow(1 + iM, 12) - 1;
-        const inf = ipcMap.get(r.fecha) || {};
-
-        if (deflatorChoice === "interanual") {
-          // Fallback a tasa_activa_real_expost si no hay IPC en JSON
-          if (inf.pi12 === null) {
-            return { fecha: r.fecha, val: (rKey === "tasa_adelantos_prom" && esValido(r.tasa_activa_real_expost)) ? Number(r.tasa_activa_real_expost) : null };
-          }
-          return { fecha: r.fecha, val: ((1 + iEA) / (1 + inf.pi12) - 1) * 100 };
-        }
-        if (deflatorChoice === "exante") {
-          if (inf.rem12 === null) return { fecha: r.fecha, val: null };
-          return { fecha: r.fecha, val: ((1 + iEA) / (1 + inf.rem12) - 1) * 100 };
-        }
-        // Mensual anualizada (cruda o MA3)
-        if (inf.piM === null) return { fecha: r.fecha, val: null };
-        const rM = (1 + iM) / (1 + inf.piM) - 1;
-        return { fecha: r.fecha, val: (Math.pow(1 + rM, 12) - 1) * 100 };
-      });
-
-      const finalMap = new Map();
-      rawCalc.forEach((item, idx) => {
-        if (deflatorChoice !== "ma3") {
-          finalMap.set(item.fecha, item.val);
-        } else {
-          const w = [rawCalc[idx - 2]?.val, rawCalc[idx - 1]?.val, item.val].filter(v => v !== null && v !== undefined);
-          finalMap.set(item.fecha, w.length === 3 ? (w[0] + w[1] + w[2]) / 3 : item.val);
-        }
-      });
-
-      return serieVentana.map(r => finalMap.has(r.fecha) ? finalMap.get(r.fecha) : null);
+      return { rateChoice, deflatorChoice, convChoice, col, label, instLabel: instNames[rateChoice], convLabel: convNames[convChoice] };
     }
 
-    // Filtra ventana temporal respetando último mes completo + meses parciales (T7.4 & T11.7)
+    function actualizarDisponibilidadSelectoresTasas() {
+      const selRef = document.getElementById("select-tasa-ref");
+      const selDef = document.getElementById("select-tasa-deflactor");
+      if (!selRef || !selDef) return;
+
+      const hasPol = rawData.some(r => esValido(r.tasa_politica_monetaria_prom));
+      const optPol = selRef.querySelector('option[value="politica"]');
+      if (optPol) {
+        optPol.disabled = !hasPol;
+        optPol.textContent = hasPol ? "Tasa Política Monetaria" : "Tasa Política Monetaria (No disp.)";
+      }
+      if (!hasPol && selRef.value === "politica") selRef.value = "tamar";
+
+      const hasExAnte = rawData.some(r => esValido(r.tamar_real_exante) || esValido(r.tasa_real_exante));
+      const optEx = selDef.querySelector('option[value="exante"]');
+      if (optEx) {
+        optEx.disabled = !hasExAnte;
+        optEx.textContent = hasExAnte ? "Ex-ante (expectativa REM 12m)" : "Ex-ante (REM 12m · No disp.)";
+      }
+      if (!hasExAnte && selDef.value === "exante") selDef.value = "ma3";
+    }
+
     function getVentanaSeries() {
       if (!rawData.length) return [];
-      // Cortar filas completamente vacías al final
       let lastNonEmpty = rawData.length - 1;
       while (lastNonEmpty > 0) {
         const hasAny = Object.entries(rawData[lastNonEmpty]).some(([k, v]) => k !== "fecha" && k !== "mes_parcial" && esValido(v));
@@ -1523,14 +1709,14 @@
       const validRows = rawData.slice(0, lastNonEmpty + 1);
 
       if (fechaDesde) {
-        return validRows.filter(r => r.fecha >= fechaDesde);
+        return validRows.filter(r => fechaYM(r.fecha) >= fechaYM(fechaDesde));
       }
       if (ventanaMeses === 0) return validRows;
 
-      // Identificar último mes completo
       let lastCompleteIdx = validRows.length - 1;
       if (metaJson.ultimo_mes_completo) {
-        const found = validRows.findIndex(r => r.fecha === metaJson.ultimo_mes_completo);
+        const targetYM = fechaYM(metaJson.ultimo_mes_completo);
+        const found = validRows.findIndex(r => fechaYM(r.fecha) === targetYM);
         if (found !== -1) lastCompleteIdx = found;
       } else {
         while (lastCompleteIdx > 0 && esMesParcial(validRows[lastCompleteIdx])) {
@@ -1547,9 +1733,9 @@
       if (!el) return;
       if (charts[canvasId]) charts[canvasId].destroy();
 
-      // Marcar visualmente puntos de meses parciales con círculo hueco (T7.3)
-      const parcialFlags = fechasRaw.map(f => {
-        const row = rawData.find(r => r.fecha === f);
+      const fechasYM = fechasRaw.map(f => fechaYM(f));
+      const parcialFlags = fechasYM.map(ym => {
+        const row = rawData.find(r => fechaYM(r.fecha) === ym);
         return esMesParcial(row);
       });
 
@@ -1565,7 +1751,6 @@
 
       charts[canvasId] = new Chart(el.getContext("2d"), config);
 
-      // Calcular fecha de corte exacta de cada serie graficada
       const cortes = config.data.datasets.map(ds => {
         let lastIdx = -1;
         for (let i = ds.data.length - 1; i >= 0; i--) {
@@ -1579,6 +1764,7 @@
       chartExportCache[canvasId] = {
         title,
         fechas: fechasRaw,
+        fechasYM,
         labels: config.data.labels,
         datasets: config.data.datasets,
         cortesText: cortes.map(c => c.replace(/<[^>]+>/g, "")).join(" | ")
@@ -1596,7 +1782,6 @@
       }
     }
 
-    // Descarga CSV por gráfico con fuente y fecha de corte (T11.4)
     window.exportChartCSV = function(canvasId) {
       const item = chartExportCache[canvasId];
       if (!item) return;
@@ -1621,7 +1806,6 @@
       URL.revokeObjectURL(url);
     };
 
-    // Descarga PNG con fondo blanco, título y pie institucional (T11.4)
     window.exportChartPNG = function(canvasId) {
       const chart = charts[canvasId];
       const item = chartExportCache[canvasId];
@@ -1655,46 +1839,96 @@
       a.click();
     };
 
-    // Renderiza franja ejecutiva de 8 KPIs (T11.1)
+    function getItcrmMetodoActual() {
+      for (let i = rawData.length - 1; i >= 0; i--) {
+        if (rawData[i].itcrm_metodo) return String(rawData[i].itcrm_metodo);
+      }
+      return metaJson.fuentes_detalle?.itcrm?.nombre_completo || "ITCRM / Proxy TC Real";
+    }
+
     function renderKPIs() {
       const brutasEECC = RESERVAS_EECC_2025.componentes_activos.reduce((a, b) => a + b.monto_usd, 0);
       const deducEECC = RESERVAS_EECC_2025.deducciones_netas.reduce((a, b) => a + b.monto_usd, 0);
       const netasEECC = brutasEECC - deducEECC;
 
-      // Preparar serie de tasa real mensual anualizada MA3 para KPI 1
-      const tasaRealSerie = getSerieTasaReal(rawData, rawData, "auto", "ma3");
-      const dataConTasaReal = rawData.map((r, i) => ({ ...r, _kpi_tasa_real: tasaRealSerie[i] }));
+      const tasaCfg = getTasaRealConfig();
+      const tcrMetodo = getItcrmMetodoActual();
+      const esItcrmOficial = tcrMetodo.toLowerCase().includes("oficial");
+      const esTcrBilateral = tcrMetodo.toLowerCase().includes("bilateral");
+
+      const prestDepKey = rawData.some(r => esValido(r.prestamos_sobre_depositos_privados))
+        ? "prestamos_sobre_depositos_privados"
+        : "prestamos_sobre_depositos";
 
       const specs = [
-        { title: "Tasa Real (Mensual Anual. MA3)", data: dataConTasaReal, key: "_kpi_tasa_real", dec: 1, suf: "%", pp: true },
-        { title: "Reservas Brutas (USD M)", data: rawData, key: "reservas_brutas_fin", dec: 0, suf: "", pp: false },
+        {
+          title: `Tasa Real (${tasaCfg.instLabel} · ${tasaCfg.convLabel})`,
+          sub: `${tasaCfg.deflatorChoice === "ma3" ? "MA3 IPC mes" : tasaCfg.deflatorChoice}`,
+          data: rawData,
+          key: tasaCfg.col,
+          dec: 1,
+          suf: "%",
+          pp: true
+        },
+        {
+          title: "Reservas Brutas (USD M)",
+          sub: "Stock fin de mes BCRA",
+          data: rawData,
+          key: "reservas_brutas_fin",
+          dec: 0,
+          suf: "",
+          pp: false
+        },
         {
           title: "Reservas Netas (Criterio FMI / EE.CC.)",
           customVal: `USD ${fmtNum(RESERVAS_EECC_2025.netas_fmi_criterio.monto_usd, 0)} M`,
           customDelta: `EE.CC. estricto: +USD ${fmtNum(netasEECC, 0)} M`,
           customDate: RESERVAS_EECC_2025.fecha_corte
         },
-        { title: "Colchón del Tesoro (% BM)", data: rawData, key: "colchon_tesoro_bm", dec: 1, suf: "%", pp: true },
-        { title: "M2 Privado Real (Índice)", data: rawData, key: "m2_priv_real", dec: 1, suf: "", pp: false },
         {
-          title: rawData.some(r => esValido(r.itcrm_prom)) ? "ITCRM Multilateral (BCRA)" : "ITCRM / Proxy TC Real",
+          title: "Colchón del Tesoro (% BM)",
+          sub: "Dep. Gob. Nac. / BM (fin)",
           data: rawData,
-          key: rawData.some(r => esValido(r.itcrm_prom)) ? "itcrm_prom" : "itcrm",
-          dec: 1, suf: "", pp: false
+          key: "colchon_tesoro_bm",
+          dec: 1,
+          suf: "%",
+          pp: true
         },
         {
-          title: rawData.some(r => esValido(r.prestamos_sobre_depositos)) ? "Préstamos / Depósitos ($)" : "Préstamos / M2 Privado",
+          title: "M2 Privado Real (Índice)",
+          sub: "Deflactado por IPC Nac.",
           data: rawData,
-          key: rawData.some(r => esValido(r.prestamos_sobre_depositos)) ? "prestamos_sobre_depositos" : "ratio_credito_liquidez",
-          dec: 1, suf: "%", pp: true
+          key: "m2_priv_real",
+          dec: 1,
+          suf: "",
+          pp: false
         },
         {
-          title: rawData.some(r => esValido(r.brecha_cambiaria)) ? "Brecha Cambiaria (%)" : "Tipo de Cambio Mayorista ($)",
+          title: esItcrmOficial ? "ITCRM Multilateral (BCRA)" : (esTcrBilateral ? "Proxy TCR Bilateral EE.UU." : "TC Mayorista Deflactado (IPC AR)"),
+          sub: esItcrmOficial ? "Canasta multilateral" : (esTcrBilateral ? "Con IPC EE.UU. oficial" : "Sin IPC externo en corte"),
           data: rawData,
-          key: rawData.some(r => esValido(r.brecha_cambiaria)) ? "brecha_cambiaria" : "tc_mayorista_prom",
-          dec: rawData.some(r => esValido(r.brecha_cambiaria)) ? 1 : 0,
-          suf: rawData.some(r => esValido(r.brecha_cambiaria)) ? "%" : "",
-          pp: rawData.some(r => esValido(r.brecha_cambiaria))
+          key: "itcrm_prom",
+          dec: 1,
+          suf: "",
+          pp: false
+        },
+        {
+          title: "Préstamos / Depósitos Privados ($)",
+          sub: "Sector priv. no fin. en $",
+          data: rawData,
+          key: prestDepKey,
+          dec: 1,
+          suf: "%",
+          pp: true
+        },
+        {
+          title: rawData.some(r => esValido(r.brecha_ccl)) ? "Brecha Cambiaria CCL (%)" : "Tipo de Cambio Mayorista ($)",
+          sub: rawData.some(r => esValido(r.brecha_ccl)) ? "CCL vs. Com. A 3500" : "Promedio mensual",
+          data: rawData,
+          key: rawData.some(r => esValido(r.brecha_ccl)) ? "brecha_ccl" : "tc_mayorista_prom",
+          dec: rawData.some(r => esValido(r.brecha_ccl)) ? 1 : 0,
+          suf: rawData.some(r => esValido(r.brecha_ccl)) ? "%" : "",
+          pp: rawData.some(r => esValido(r.brecha_ccl))
         }
       ];
 
@@ -1745,7 +1979,7 @@
               <span class="delta-neu">· ${iaTxt}</span>
             </div>
             <div class="kpi-footer">
-              <span>Serie mensual</span>
+              <span>${s.sub || "Serie mensual"}</span>
               <span class="badge-date">Corte: ${d.fechaLabel}</span>
             </div>
           </div>
@@ -1785,7 +2019,7 @@
           <div class="res-mini-sub">${RESERVAS_EECC_2025.netas_fmi_criterio.nota}</div>
         </div>
         <div class="res-mini api-ref">
-          <div class="res-mini-label">Ref. Brutas Diarias (API BCRA)</div>
+          <div class="res-mini-label">Ref. Brutas Mensuales (API BCRA)</div>
           <div class="res-mini-val">${resJson.val !== null ? "USD " + fmtNum(resJson.val, 0) + " M" : "s/d"}</div>
           <div class="res-mini-sub">Último dato ETL: ${resJson.fechaLabel}</div>
         </div>
@@ -1864,16 +2098,29 @@
             scales: { x: { stacked: true }, y: { stacked: true, ticks: { font: { size: 11 } } } }
           }
         },
-        ["2025-12", "2025-12", "2025-12", "2025-12"],
+        ["2025-12-01", "2025-12-01", "2025-12-01", "2025-12-01"],
         "footer-chart-reservas-comp"
       );
+    }
+
+    function renderRegimenes() {
+      const tbody = document.getElementById("regimenes-table-body");
+      if (!tbody) return;
+      tbody.innerHTML = CRONOLOGIA_REGIMENES.map(r => `
+        <tr>
+          <td style="white-space:nowrap;"><strong>${r.periodo}</strong></td>
+          <td><strong>${r.hito}</strong></td>
+          <td><span class="tag-pill">${r.instrumento}</span></td>
+          <td>${r.variables}</td>
+          <td>${r.nota}</td>
+        </tr>
+      `).join("");
     }
 
     function renderInformes() {
       const listaEl = document.getElementById("informes-lista");
       const visorEl = document.getElementById("informe-visor");
 
-      // Ordenar cronológicamente del más reciente al más antiguo (T11.6)
       const ordenados = [...INFORMES_OPM].sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
 
       listaEl.innerHTML = ordenados.map(inf => `
@@ -1928,8 +2175,10 @@
     }
 
     function renderTabla() {
-      const tasaRealSerie = getSerieTasaReal(rawData, rawData, "auto", "ma3");
-      const dataExt = rawData.map((r, i) => ({ ...r, _tasa_real_ma3_calc: tasaRealSerie[i] }));
+      const tasaCfg = getTasaRealConfig();
+      const tcrMetodo = getItcrmMetodoActual();
+      const esItcrmOficial = tcrMetodo.toLowerCase().includes("oficial");
+      const esTcrBilateral = tcrMetodo.toLowerCase().includes("bilateral");
 
       const filas = [
         { key: "colchon_tesoro_bm", label: "Colchón del Tesoro (% BM)", dec: 1, suf: "%", pp: true },
@@ -1937,20 +2186,28 @@
         { key: "bm_real", label: "Base Monetaria Real (Índice)", dec: 1, suf: "", pp: false },
         { key: "multiplicador_m2", label: "Multiplicador Monetario (M2 / BM)", dec: 2, suf: "x", pp: false },
         { key: "credito_priv_real", label: "Crédito Privado en Pesos Real (Índice)", dec: 1, suf: "", pp: false },
-        { key: "prestamos_sobre_depositos", fallback: "ratio_credito_liquidez", label: "Ratio Préstamos / Depósitos Privados ($)", dec: 1, suf: "%", pp: true },
-        { key: "tasa_plazo_fijo_prom", label: "Tasa Pasiva TAMAR / BADLAR (TNA)", dec: 1, suf: "%", pp: true },
-        { key: "tasa_prestamos_ref", fallback: "tasa_adelantos_prom", label: "Tasa Activa de Referencia (TNA)", dec: 1, suf: "%", pp: true },
-        { key: "_tasa_real_ma3_calc", label: "Tasa Real Mensual Anualizada (MA3)", dec: 1, suf: "%", pp: true },
+        { key: "prestamos_sobre_depositos_privados", fallback: "prestamos_sobre_depositos", label: "Préstamos / Depósitos Privados ($)", dec: 1, suf: "%", pp: true },
+        { key: "tasa_plazo_fijo_prom", label: "Tasa Pasiva TAMAR pura (TNA)", dec: 1, suf: "%", pp: true },
+        { key: "tasa_adelantos_prom", label: "Tasa Adelantos en Cta. Cte. (TNA)", dec: 1, suf: "%", pp: true },
+        { key: tasaCfg.col, label: tasaCfg.label, dec: 1, suf: "%", pp: true },
         { key: "reservas_brutas_fin", label: "Reservas Internacionales Brutas (USD M)", dec: 0, suf: "", pp: false },
-        { key: "itcrm_prom", fallback: "itcrm", label: "ITCRM Multilateral (BCRA)", dec: 1, suf: "", pp: false },
-        { key: "brecha_cambiaria", label: "Brecha Cambiaria (CCL vs. Mayorista)", dec: 1, suf: "%", pp: true },
-        { key: "salario_real", label: "Salario Real Registrado (Índice)", dec: 1, suf: "", pp: false },
-        { key: "ratio_bienes_servicios", label: "Precios Relativos (IPC Bienes / Servicios)", dec: 2, suf: "", pp: false }
+        {
+          key: "itcrm_prom",
+          label: esItcrmOficial ? "ITCRM Multilateral (BCRA)" : (esTcrBilateral ? "Proxy TCR Bilateral EE.UU." : "TC Mayorista Deflactado (IPC AR)"),
+          dec: 1,
+          suf: "",
+          pp: false
+        },
+        { key: "brecha_ccl", label: "Brecha Cambiaria CCL vs. Mayorista", dec: 1, suf: "%", pp: true },
+        { key: "brecha_mep", label: "Brecha Cambiaria MEP vs. Mayorista", dec: 1, suf: "%", pp: true },
+        { key: "salario_real_registrado", label: "Salario Real Privado Registrado (Índice)", dec: 1, suf: "", pp: false },
+        { key: "ratio_bienes_servicios", label: "Precios Relativos (IPC Bienes / Servicios)", dec: 2, suf: "", pp: false },
+        { key: "morosidad_sistema_prom", label: "Irregularidad Cartera Privada (%)", dec: 2, suf: "%", pp: true }
       ];
 
       document.getElementById("tabla-body").innerHTML = filas.map(f => {
-        const useKey = dataExt.some(r => esValido(r[f.key])) ? f.key : (f.fallback || f.key);
-        const d = getUltimoValido(dataExt, useKey);
+        const useKey = rawData.some(r => esValido(r[f.key])) ? f.key : (f.fallback || f.key);
+        const d = getUltimoValido(rawData, useKey);
         const isPendiente = d.val === null;
 
         const estadoBadge = isPendiente
@@ -1977,8 +2234,16 @@
       }).join("");
     }
 
-    // Soporta tanto fuentes_detalle estructurado (objeto T12.2) como string legacy
-    function renderAuditoria(fuentes) {
+    function renderAuditoria(fuentes, alertasEtl) {
+      const alertBox = document.getElementById("alertas-etl-box");
+      if (alertBox) {
+        if (Array.isArray(alertasEtl) && alertasEtl.length > 0) {
+          alertBox.innerHTML = `<div class="nota-contable-box" style="margin-top:10px;"><strong>Controles automáticos del ETL:</strong><br/>${alertasEtl.map(a => `• ${a}`).join("<br/>")}</div>`;
+        } else {
+          alertBox.innerHTML = `<div class="status-strip" style="margin-top:10px;"><span>✔ Validaciones automáticas de continuidad temporal, identidades contables y rangos superadas sin alertas.</span></div>`;
+        }
+      }
+
       const container = document.getElementById("audit-container");
       const entries = Object.entries(fuentes || {});
       if (!entries.length) {
@@ -1994,7 +2259,7 @@
             <div class="audit-item ${cls}">
               <strong>${icon} ${k}</strong> (${st.toUpperCase()})<br/>
               <span>${v.nombre_completo || ""} ${v.id ? `[ID: ${v.id}]` : ""}</span><br/>
-              <span>Obs: ${v.n_obs ?? "s/d"} · Última: ${v.ultima_obs || "s/d"} ${v.nota ? `· ${v.nota}` : ""}</span>
+              <span>${v.universo ? `Universo: ${v.universo}<br/>` : ""}Obs: ${v.n_obs ?? "s/d"} · Última: ${v.ultima_obs || "s/d"} ${v.nota ? `· ${v.nota}` : ""}</span>
             </div>
           `;
         }
@@ -2031,16 +2296,31 @@
             }
       });
 
-      // 1A. Factores de Explicación de Base Monetaria (Pinza completa T8)
+      // 1A. Factores de Explicación de Base Monetaria (Auditoría 3.3, 3.4, 3.5)
+      const tesKey = serie.some(r => esValido(r.factor_bm_adelantos_tesoro_mes))
+        ? "factor_bm_adelantos_tesoro_mes"
+        : "factor_bm_tesoro_mes";
+
+      const completas = serie.filter(r => r.conciliacion_bm_completa === true);
+      const ultConciliada = completas.length ? fmtFecha(completas[completas.length - 1].fecha) : "s/d";
+      const incompletasCount = serie.filter(r => esValido(r.variacion_bm_mes) && r.conciliacion_bm_completa === false).length;
+      const statusBmEl = document.getElementById("bm-conciliacion-status");
+      if (statusBmEl) {
+        statusBmEl.innerHTML = `
+          <span><strong>Conciliación BM:</strong> último cierre completo en <strong>${ultConciliada}</strong>.</span>
+          <span>${incompletasCount > 0 ? `⚠ ${incompletasCount} mes(es) con cobertura parcial (<3 factores): residual omitido.` : "✔ Cobertura completa en la ventana."}</span>
+        `;
+      }
+
       const dsPinza = [
         { label: "Factor Sector Externo ($M)", data: serie.map(r => r.factor_bm_externo_mes), backgroundColor: "#125875", stack: "bm", yAxisID: "y" },
-        { label: "Factor Tesoro / Sec. Público ($M)", data: serie.map(r => r.factor_bm_tesoro_mes), backgroundColor: "#a33b32", stack: "bm", yAxisID: "y" }
+        { label: "Adelantos Transitorios Tesoro ($M)", data: serie.map(r => r[tesKey]), backgroundColor: "#a33b32", stack: "bm", yAxisID: "y" }
       ];
       if (serie.some(r => esValido(r.factor_bm_bcra_mes))) {
-        dsPinza.push({ label: "Absorción BCRA / Pasivos Rem. ($M)", data: serie.map(r => r.factor_bm_bcra_mes), backgroundColor: "#c96e28", stack: "bm", yAxisID: "y" });
+        dsPinza.push({ label: "Operaciones Sist. Financiero / BCRA ($M)", data: serie.map(r => r.factor_bm_bcra_mes), backgroundColor: "#c96e28", stack: "bm", yAxisID: "y" });
       }
       if (serie.some(r => esValido(r.factor_bm_otros_mes))) {
-        dsPinza.push({ label: "Otros / Residual ($M)", data: serie.map(r => r.factor_bm_otros_mes), backgroundColor: "#8c9693", stack: "bm", yAxisID: "y" });
+        dsPinza.push({ label: "Otros / Residual (solo conciliación completa)", data: serie.map(r => r.factor_bm_otros_mes), backgroundColor: "#8c9693", stack: "bm", yAxisID: "y" });
       }
       if (serie.some(r => esValido(r.variacion_bm_mes))) {
         dsPinza.push({ type: "line", label: "Variación Total BM ($M)", data: serie.map(r => r.variacion_bm_mes), borderColor: "#6d3b68", borderDash: [4, 4], borderWidth: 2, spanGaps: false, yAxisID: "y" });
@@ -2055,7 +2335,7 @@
         "footer-chart-pinza"
       );
 
-      // 1B. Agregados Monetarios Reales (Base 100 seleccionable o YoY - T9)
+      // 1B. Agregados Monetarios Reales
       const modoAgregados = document.getElementById("select-agregados-modo")?.value || "nivel";
       const m2Serie = modoAgregados === "yoy"
         ? (serie.some(r => esValido(r.m2_real_yoy)) ? serie.map(r => r.m2_real_yoy) : getSerieYoY(rawData, serie, "m2_priv_real"))
@@ -2082,24 +2362,14 @@
         "footer-chart-agregados"
       );
 
-      // 2A. Tasas Nominales y Tasa Real Seleccionable (T1 + T5.4)
-      const rateChoice = document.getElementById("select-tasa-ref")?.value || "auto";
-      const deflatorChoice = document.getElementById("select-tasa-deflactor")?.value || "ma3";
-      const defLabels = {
-        ma3: "Tasa Real Mensual Anualizada MA3 (IPC del mes)",
-        mensual: "Tasa Real Mensual Anualizada Cruda (IPC del mes)",
-        exante: "Tasa Real Ex-Ante (Expectativa REM 12m)",
-        interanual: "Tasa Real Interanual (contra inflación pasada 12m)"
-      };
-      const tasaRealValues = getSerieTasaReal(rawData, serie, rateChoice, deflatorChoice);
+      // 2A. Tasas Nominales y Tasa Real Sincronizada (Auditoría 3.6)
+      const tasaCfg = getTasaRealConfig();
+      const tasaRealValues = serie.map(r => (esValido(r[tasaCfg.col]) ? Number(r[tasaCfg.col]) : null));
       const dsTasas = [
         { label: "Tasa Adelantos Cta. Cte. (TNA %)", data: serie.map(r => r.tasa_adelantos_prom), borderColor: "#a33b32", borderWidth: 1.8, spanGaps: false },
-        { label: "Tasa Pasiva TAMAR / BADLAR (TNA %)", data: serie.map(r => r.tasa_plazo_fijo_prom), borderColor: "#125875", borderWidth: 2, spanGaps: false },
-        { label: defLabels[deflatorChoice], data: tasaRealValues, borderColor: "#6d3b68", borderWidth: 2.6, spanGaps: false }
+        { label: "Tasa Pasiva TAMAR pura (TNA %)", data: serie.map(r => r.tasa_plazo_fijo_prom), borderColor: "#125875", borderWidth: 2, spanGaps: false },
+        { label: tasaCfg.label, data: tasaRealValues, borderColor: "#6d3b68", borderWidth: 2.6, spanGaps: false }
       ];
-      if (serie.some(r => esValido(r.tasa_prestamos_ref))) {
-        dsTasas.unshift({ label: "Tasa Préstamos Referencia (TNA %)", data: serie.map(r => r.tasa_prestamos_ref), borderColor: "#0f4c3a", borderWidth: 2, spanGaps: false });
-      }
 
       dibujarChart(
         "chart-tasas",
@@ -2109,12 +2379,11 @@
         "footer-chart-tasas"
       );
 
-      // 2B. Canal del Crédito Privado y Liquidez (T6)
+      // 2B. Canal del Crédito Privado y Depósitos Privados en Pesos (Auditoría 3.1)
       const credReal = getSerieRebased(rawData, serie, "credito_priv_real", baseFechaSeleccionada);
-      const hasPrestDep = serie.some(r => esValido(r.prestamos_sobre_depositos));
-      const ratioCredSeries = hasPrestDep
-        ? serie.map(r => r.prestamos_sobre_depositos)
-        : serie.map(r => r.ratio_credito_liquidez);
+      const prestDepKey = serie.some(r => esValido(r.prestamos_sobre_depositos_privados))
+        ? "prestamos_sobre_depositos_privados"
+        : "prestamos_sobre_depositos";
 
       dibujarChart(
         "chart-credito",
@@ -2125,7 +2394,7 @@
             labels,
             datasets: [
               { label: `Crédito Privado Real (${fmtFecha(baseFechaSeleccionada)}=100)`, data: credReal, borderColor: "#0f4c3a", borderWidth: 2.5, spanGaps: false, yAxisID: "y" },
-              { label: hasPrestDep ? "Préstamos / Depósitos Privados ($ %)" : "Préstamos / M2 Privado (%)", data: ratioCredSeries, borderColor: "#c96e28", borderWidth: 2.2, spanGaps: false, yAxisID: "y1" }
+              { label: "Préstamos / Depósitos Privados ($ %)", data: serie.map(r => r[prestDepKey]), borderColor: "#c96e28", borderWidth: 2.2, spanGaps: false, yAxisID: "y1" }
             ]
           },
           options: baseOpts(true)
@@ -2134,13 +2403,17 @@
         "footer-chart-credito"
       );
 
-      // 3A. ITCRM y Precios Relativos (T3 + T4)
-      const itcrmKey = serie.some(r => esValido(r.itcrm_prom)) ? "itcrm_prom" : "itcrm";
-      const esProxy = Boolean(metaJson.itcrm_es_proxy || serie.some(r => r.itcrm_es_proxy === true));
-      if (esProxy) {
-        document.getElementById("title-itcrm").textContent = "Competitividad Cambiaria (Proxy TC Real Bilateral EE.UU.) y Precios Relativos";
-      }
-      // Filtrar posibles outliers heredados antes de la corrección T4 en el ETL
+      // 3A. ITCRM / TCR y Precios Relativos (Auditoría 3.7)
+      const tcrMetodo = getItcrmMetodoActual();
+      const esItcrmOficial = tcrMetodo.toLowerCase().includes("oficial");
+      const esTcrBilateral = tcrMetodo.toLowerCase().includes("bilateral");
+      const tcrLabel = esItcrmOficial
+        ? "ITCRM Multilateral (BCRA)"
+        : (esTcrBilateral ? "Proxy TCR Bilateral EE.UU. (con CPIAUCSL)" : "TC Mayorista Deflactado por IPC AR (sin IPC ext.)");
+
+      document.getElementById("title-itcrm").textContent = `Competitividad Cambiaria (${tcrLabel}) y Precios Relativos`;
+      document.getElementById("desc-itcrm").textContent = `${tcrMetodo} y cociente de niveles IPC Bienes / IPC Servicios (Base 100).`;
+
       const ratioClean = serie.map(r => {
         if (!esValido(r.ratio_bienes_servicios)) return null;
         const v = Number(r.ratio_bienes_servicios);
@@ -2156,13 +2429,13 @@
 
       dibujarChart(
         "chart-itcrm",
-        "Competitividad Cambiaria (ITCRM) y Precios Relativos",
+        "Competitividad Cambiaria (TCR) y Precios Relativos",
         {
           type: "line",
           data: {
             labels,
             datasets: [
-              { label: esProxy ? "Proxy TC Real Bilateral EE.UU." : "ITCRM Multilateral (BCRA)", data: serie.map(r => r[itcrmKey]), borderColor: "#125875", borderWidth: 2.5, spanGaps: false, yAxisID: "y" },
+              { label: tcrLabel, data: serie.map(r => r.itcrm_prom), borderColor: "#125875", borderWidth: 2.5, spanGaps: false, yAxisID: "y" },
               { label: `IPC Bienes / IPC Servicios (${fmtFecha(baseFechaSeleccionada)}=100)`, data: ratioRebased, borderColor: "#c96e28", borderWidth: 2, spanGaps: false, yAxisID: "y1" }
             ]
           },
@@ -2172,32 +2445,36 @@
         "footer-chart-itcrm"
       );
 
-      // 3B. Brecha Cambiaria y TC Mayorista (T10)
+      // 3B. Brechas Cambiarias (CCL y MEP) y TC Mayorista
       const dsBrecha = [
         { label: "TC Mayorista Promedio ($/USD)", data: serie.map(r => r.tc_mayorista_prom), borderColor: "#0f4c3a", borderWidth: 2.3, spanGaps: false, yAxisID: "y" }
       ];
-      if (serie.some(r => esValido(r.brecha_cambiaria))) {
-        dsBrecha.push({ label: "Brecha Cambiaria (%)", data: serie.map(r => r.brecha_cambiaria), borderColor: "#a33b32", borderWidth: 2.2, spanGaps: false, yAxisID: "y1" });
+      if (serie.some(r => esValido(r.brecha_ccl))) {
+        dsBrecha.push({ label: "Brecha CCL vs. Mayorista (%)", data: serie.map(r => r.brecha_ccl), borderColor: "#a33b32", borderWidth: 2.2, spanGaps: false, yAxisID: "y1" });
+      }
+      if (serie.some(r => esValido(r.brecha_mep))) {
+        dsBrecha.push({ label: "Brecha MEP vs. Mayorista (%)", data: serie.map(r => r.brecha_mep), borderColor: "#6d3b68", borderDash: [4, 4], borderWidth: 2, spanGaps: false, yAxisID: "y1" });
       }
       dibujarChart(
         "chart-brecha",
-        "Brecha Cambiaria y Tipo de Cambio Oficial",
+        "Brechas Cambiarias (CCL y MEP) y Tipo de Cambio Oficial",
         { type: "line", data: { labels, datasets: dsBrecha }, options: baseOpts(dsBrecha.length > 1) },
         fechasRaw,
         "footer-chart-brecha"
       );
 
-      // 3C. Salario Real Registrado (separado per T9.4)
-      const salRebased = getSerieRebased(rawData, serie, "salario_real", baseFechaSeleccionada);
+      // 3C. Salario Real Registrado (Auditoría 4.2)
+      const salKey = serie.some(r => esValido(r.salario_real_registrado)) ? "salario_real_registrado" : "salario_real";
+      const salRebased = getSerieRebased(rawData, serie, salKey, baseFechaSeleccionada);
       dibujarChart(
         "chart-salarios",
-        `Salario Real Registrado (Base ${fmtFecha(baseFechaSeleccionada)} = 100)`,
+        `Salario Real · Sector Privado Registrado (Base ${fmtFecha(baseFechaSeleccionada)} = 100)`,
         {
           type: "line",
           data: {
             labels,
             datasets: [
-              { label: `Salario Real Registrado (${fmtFecha(baseFechaSeleccionada)}=100)`, data: salRebased, borderColor: "#1b6e55", borderWidth: 2.5, spanGaps: false }
+              { label: `Salario Real Privado Registrado (${fmtFecha(baseFechaSeleccionada)}=100)`, data: salRebased, borderColor: "#1b6e55", borderWidth: 2.5, spanGaps: false }
             ]
           },
           options: baseOpts(false)
@@ -2206,7 +2483,7 @@
         "footer-chart-salarios"
       );
 
-      // 3D. Brecha de Remonetización (separada per T9.4)
+      // 3D. Brecha de Remonetización
       dibujarChart(
         "chart-remonetizacion",
         "Brecha de Remonetización (M2 Real vs. EMAE)",
@@ -2225,16 +2502,304 @@
       );
     }
 
-    // Enlaces permanentes a pestañas o gráficos (#hash - T11.5)
+    // =========================================================================
+    // EXPLORADOR BIVARIADO DE RELACIONES MONETARIAS (SECCIÓN 6.1)
+    // =========================================================================
+    function initExplorerSelectors() {
+      const selX = document.getElementById("exp-var-x");
+      const selY = document.getElementById("exp-var-y");
+      if (!selX || !selY) return;
+      const optsHtml = EXPLORER_VARS.map(v => `<option value="${v.key}">${v.label}</option>`).join("");
+      selX.innerHTML = optsHtml;
+      selY.innerHTML = optsHtml;
+      selX.value = "colchon_tesoro_bm";
+      selY.value = "m2_priv_real";
+    }
+
+    function transformFullSeries(serieCompleta, serieVentana, metaVar, mode) {
+      if (mode === "nivel") {
+        return serieVentana.map(r => (esValido(r[metaVar.key]) ? Number(r[metaVar.key]) : null));
+      }
+      if (mode === "base100") {
+        const firstValid = serieVentana.find(r => esValido(r[metaVar.key]));
+        const baseVal = firstValid ? Number(firstValid[metaVar.key]) : null;
+        return serieVentana.map(r => (esValido(r[metaVar.key]) && baseVal ? (Number(r[metaVar.key]) / baseVal) * 100 : null));
+      }
+      const mapByYM = new Map(serieCompleta.map(r => [fechaYM(r.fecha), esValido(r[metaVar.key]) ? Number(r[metaVar.key]) : null]));
+      if (mode === "mom" || mode === "yoy") {
+        const lag = mode === "mom" ? 1 : 12;
+        return serieVentana.map(r => {
+          const cur = mapByYM.get(fechaYM(r.fecha));
+          if (cur === null || cur === undefined) return null;
+          const [y, m] = fechaYM(r.fecha).split("-").map(Number);
+          const d = new Date(y, m - 1 - lag, 1);
+          const prevYM = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+          const prev = mapByYM.get(prevYM);
+          if (prev === null || prev === undefined) return null;
+          if (metaVar.isRate) return cur - prev;
+          return prev !== 0 ? ((cur - prev) / Math.abs(prev)) * 100 : null;
+        });
+      }
+      // zscore
+      const vals = serieVentana.map(r => (esValido(r[metaVar.key]) ? Number(r[metaVar.key]) : null)).filter(v => v !== null);
+      if (vals.length < 2) return serieVentana.map(() => null);
+      const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+      const sd = Math.sqrt(vals.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / (vals.length - 1));
+      return serieVentana.map(r => {
+        if (!esValido(r[metaVar.key]) || sd === 0) return null;
+        return (Number(r[metaVar.key]) - mean) / sd;
+      });
+    }
+
+    function computePearson(xs, ys) {
+      const n = xs.length;
+      if (n < 3) return null;
+      const mx = xs.reduce((a, b) => a + b, 0) / n;
+      const my = ys.reduce((a, b) => a + b, 0) / n;
+      let num = 0, dx2 = 0, dy2 = 0;
+      for (let i = 0; i < n; i++) {
+        const dx = xs[i] - mx;
+        const dy = ys[i] - my;
+        num += dx * dy;
+        dx2 += dx * dx;
+        dy2 += dy * dy;
+      }
+      const den = Math.sqrt(dx2 * dy2);
+      return den === 0 ? null : num / den;
+    }
+
+    function computeRanks(arr) {
+      const indexed = arr.map((v, i) => ({ v, i })).sort((a, b) => a.v - b.v);
+      const ranks = new Array(arr.length);
+      let i = 0;
+      while (i < indexed.length) {
+        let j = i;
+        while (j + 1 < indexed.length && indexed[j + 1].v === indexed[i].v) j++;
+        const avgRank = (i + j) / 2 + 1;
+        for (let k = i; k <= j; k++) ranks[indexed[k].i] = avgRank;
+        i = j + 1;
+      }
+      return ranks;
+    }
+
+    function computeSpearman(xs, ys) {
+      if (xs.length < 3) return null;
+      return computePearson(computeRanks(xs), computeRanks(ys));
+    }
+
+    function renderExplorador() {
+      if (!rawData.length) return;
+      const keyX = document.getElementById("exp-var-x")?.value || "colchon_tesoro_bm";
+      const keyY = document.getElementById("exp-var-y")?.value || "m2_priv_real";
+      const mode = document.getElementById("exp-transform")?.value || "yoy";
+      const showOls = document.getElementById("exp-show-ols")?.checked ?? true;
+
+      const metaX = EXPLORER_VARS.find(v => v.key === keyX) || EXPLORER_VARS[0];
+      const metaY = EXPLORER_VARS.find(v => v.key === keyY) || EXPLORER_VARS[1];
+
+      const serie = getVentanaSeries();
+      const vecX = transformFullSeries(rawData, serie, metaX, mode);
+      const vecY = transformFullSeries(rawData, serie, metaY, mode);
+
+      const pairs = [];
+      for (let i = 0; i < serie.length; i++) {
+        if (esValido(vecX[i]) && esValido(vecY[i])) {
+          pairs.push({
+            fecha: serie[i].fecha,
+            fechaLabel: fmtFecha(serie[i].fecha),
+            x: Number(vecX[i]),
+            y: Number(vecY[i])
+          });
+        }
+      }
+      lastExplorerPairs = pairs;
+
+      const xs = pairs.map(p => p.x);
+      const ys = pairs.map(p => p.y);
+      const rPearson = computePearson(xs, ys);
+      const rSpearman = computeSpearman(xs, ys);
+      const r2 = rPearson !== null ? rPearson * rPearson : null;
+      const periodoEff = pairs.length ? `${pairs[0].fechaLabel} – ${pairs[pairs.length - 1].fechaLabel}` : "Sin datos";
+
+      document.getElementById("explorer-stats-grid").innerHTML = `
+        <div class="stat-pill-box">
+          <div class="stat-pill-label">Correlación Pearson (r)</div>
+          <div class="stat-pill-val">${rPearson !== null ? fmtNum(rPearson, 3) : "s/d"}</div>
+          <div class="stat-pill-sub">Asociación lineal</div>
+        </div>
+        <div class="stat-pill-box">
+          <div class="stat-pill-label">Correlación Spearman (ρ)</div>
+          <div class="stat-pill-val">${rSpearman !== null ? fmtNum(rSpearman, 3) : "s/d"}</div>
+          <div class="stat-pill-sub">Asociación monótona (rangos)</div>
+        </div>
+        <div class="stat-pill-box">
+          <div class="stat-pill-label">Coef. Determinación (R²)</div>
+          <div class="stat-pill-val">${r2 !== null ? fmtNum(r2 * 100, 1, "%") : "s/d"}</div>
+          <div class="stat-pill-sub">Varianza lineal compartida</div>
+        </div>
+        <div class="stat-pill-box">
+          <div class="stat-pill-label">Muestra Efectiva (N)</div>
+          <div class="stat-pill-val">${pairs.length} obs.</div>
+          <div class="stat-pill-sub">${periodoEff}</div>
+        </div>
+      `;
+
+      // Alertas metodológicas automáticas (Auditoría 6.1)
+      const warnings = [
+        "<strong>Advertencia de causalidad:</strong> La correlación estadística describe asociación muestral y <strong>no implica causalidad económica</strong> ni identifica dirección de transmisión."
+      ];
+      if (mode === "nivel" || mode === "base100") {
+        warnings.push("<strong>Riesgo de correlación espuria:</strong> Estás comparando series en nivel/índice; en macroeconomía monetaria las tendencias comunes inflan r y R². Contrastá en variaciones interanuales o mensuales.");
+      }
+      if (pairs.length < 18) {
+        warnings.push(`<strong>Muestra reducida (N=${pairs.length}):</strong> Pocas observaciones aumentan la sensibilidad a valores extremos.`);
+      }
+      if (pairs.length >= 2 && pairs[0].fecha < "2023-12-01" && pairs[pairs.length - 1].fecha >= "2024-01-01") {
+        warnings.push("<strong>Cruce de regímenes monetarios:</strong> La muestra abarca cambios de instrumento y régimen cambiario (2018–2026); los parámetros pueden no ser estables entre subperíodos.");
+      }
+      document.getElementById("explorer-alerts").innerHTML = warnings.join("<br/>");
+
+      // Gráfico de dispersión + recta OLS
+      const datasetsScatter = [
+        {
+          label: `${metaY.label} vs. ${metaX.label}`,
+          data: pairs.map(p => ({ x: p.x, y: p.y, fechaLabel: p.fechaLabel })),
+          backgroundColor: "rgba(15, 76, 58, 0.72)",
+          borderColor: "#0f4c3a",
+          pointRadius: 5,
+          pointHoverRadius: 7
+        }
+      ];
+
+      if (showOls && pairs.length >= 3 && rPearson !== null) {
+        const mx = xs.reduce((a, b) => a + b, 0) / xs.length;
+        const my = ys.reduce((a, b) => a + b, 0) / ys.length;
+        const num = xs.reduce((acc, x, idx) => acc + (x - mx) * (ys[idx] - my), 0);
+        const den = xs.reduce((acc, x) => acc + Math.pow(x - mx, 2), 0);
+        if (den > 0) {
+          const slope = num / den;
+          const intercept = my - slope * mx;
+          const minX = Math.min(...xs);
+          const maxX = Math.max(...xs);
+          datasetsScatter.push({
+            type: "line",
+            label: `Ajuste lineal OLS (R² = ${fmtNum(r2 * 100, 1, "%")})`,
+            data: [
+              { x: minX, y: intercept + slope * minX },
+              { x: maxX, y: intercept + slope * maxX }
+            ],
+            borderColor: "#c96e28",
+            borderDash: [5, 5],
+            borderWidth: 2,
+            pointRadius: 0
+          });
+        }
+      }
+
+      if (charts["chart-explorer-scatter"]) charts["chart-explorer-scatter"].destroy();
+      const ctxSc = document.getElementById("chart-explorer-scatter")?.getContext("2d");
+      if (ctxSc) {
+        charts["chart-explorer-scatter"] = new Chart(ctxSc, {
+          type: "scatter",
+          data: { datasets: datasetsScatter },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { position: "bottom", labels: { boxWidth: 11, font: { size: 10.5 } } },
+              tooltip: {
+                callbacks: {
+                  label: ctx => {
+                    const pt = ctx.raw;
+                    const prefix = pt.fechaLabel ? `[${pt.fechaLabel}] ` : "";
+                    return `${prefix}X: ${fmtNum(pt.x, 2)} | Y: ${fmtNum(pt.y, 2)}`;
+                  }
+                }
+              }
+            },
+            scales: {
+              x: { title: { display: true, text: metaX.label, font: { size: 11, weight: "bold" } } },
+              y: { title: { display: true, text: metaY.label, font: { size: 11, weight: "bold" } } }
+            }
+          }
+        });
+      }
+
+      // Correlaciones cruzadas con rezagos k en [-12, -6, -3, -1, 0, +1, +3, +6, +12]
+      const lags = [-12, -6, -3, -1, 0, 1, 3, 6, 12];
+      const lagCorrs = lags.map(k => {
+        const lx = [], ly = [];
+        for (let t = 0; t < serie.length; t++) {
+          const idxX = t + k;
+          if (idxX >= 0 && idxX < serie.length && esValido(vecX[idxX]) && esValido(vecY[t])) {
+            lx.push(Number(vecX[idxX]));
+            ly.push(Number(vecY[t]));
+          }
+        }
+        return computePearson(lx, ly);
+      });
+
+      if (charts["chart-explorer-lags"]) charts["chart-explorer-lags"].destroy();
+      const ctxLg = document.getElementById("chart-explorer-lags")?.getContext("2d");
+      if (ctxLg) {
+        charts["chart-explorer-lags"] = new Chart(ctxLg, {
+          type: "bar",
+          data: {
+            labels: lags.map(k => (k === 0 ? "t (Contemp.)" : (k < 0 ? `X(t${k})` : `X(t+${k})`))),
+            datasets: [
+              {
+                label: "Pearson r(X_{t+k}, Y_t)",
+                data: lagCorrs,
+                backgroundColor: lags.map(k => (k === 0 ? "#c96e28" : "#125875"))
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: "bottom", labels: { boxWidth: 11, font: { size: 10.5 } } } },
+            scales: { y: { min: -1, max: 1 } }
+          }
+        });
+      }
+    }
+
+    window.exportExplorerCSV = function() {
+      if (!lastExplorerPairs.length) return;
+      const keyX = document.getElementById("exp-var-x")?.value || "X";
+      const keyY = document.getElementById("exp-var-y")?.value || "Y";
+      const mode = document.getElementById("exp-transform")?.value || "yoy";
+      const lines = [
+        `# Observatorio de Política Monetaria (OPM) · Explorador Bivariado`,
+        `# Transformación: ${mode}`,
+        `Fecha;${keyX};${keyY}`,
+        ...lastExplorerPairs.map(p => `${p.fecha};${String(p.x).replace(".", ",")};${String(p.y).replace(".", ",")}`)
+      ];
+      const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `OPM_explorador_${keyX}_vs_${keyY}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    // Enlaces permanentes a pestañas o gráficos (#hash)
     window.navegarAElemento = function(targetId) {
       const el = document.getElementById(targetId);
       if (!el) return;
       const panel = el.closest(".tab-panel") || (el.classList.contains("tab-panel") ? el : null);
       if (panel) {
-        document.querySelectorAll("#tabs-nav .tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll("#tabs-nav .tab-btn").forEach(b => {
+          b.classList.remove("active");
+          b.setAttribute("aria-selected", "false");
+        });
         document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
         const tabBtn = document.querySelector(`#tabs-nav .tab-btn[data-tab="${panel.id}"]`);
-        if (tabBtn) tabBtn.classList.add("active");
+        if (tabBtn) {
+          tabBtn.classList.add("active");
+          tabBtn.setAttribute("aria-selected", "true");
+        }
         panel.classList.add("active");
       }
       history.replaceState(null, "", `#${targetId}`);
@@ -2248,6 +2813,7 @@
         tesoro: "tab-tesoro",
         credito: "tab-credito",
         reservas: "tab-reservas",
+        explorador: "tab-explorador",
         informes: "tab-informes",
         matriz: "tab-glosario"
       };
@@ -2262,7 +2828,7 @@
           if (Array.isArray(ev) && ev.length) eventosData = ev;
         }
       } catch (_) {
-        // Conserva EVENTOS_DEFAULT si eventos.json aún no fue subido al repo
+        // Conserva EVENTOS_DEFAULT
       }
     }
 
@@ -2272,6 +2838,7 @@
       errBox.style.display = "none";
       renderInformes();
       renderGlosario();
+      renderRegimenes();
       await cargarEventos();
 
       try {
@@ -2285,11 +2852,13 @@
         const compTxt = metaJson.ultimo_mes_completo ? ` · Último mes completo: ${fmtFecha(metaJson.ultimo_mes_completo)}` : "";
         updatedEl.textContent = `Última actualización ETL: ${metaJson.updated_at || "sin fecha"}${compTxt}${verTxt}`;
 
+        actualizarDisponibilidadSelectoresTasas();
         renderKPIs();
         renderReservas();
         renderCharts();
+        renderExplorador();
         renderTabla();
-        renderAuditoria(metaJson.fuentes_detalle);
+        renderAuditoria(metaJson.fuentes_detalle, metaJson.alertas_validacion);
         aplicarHashInicial();
       } catch (e) {
         const lastRow = rawData.length ? rawData[rawData.length - 1].fecha : null;
@@ -2298,6 +2867,13 @@
         updatedEl.textContent = "Última actualización ETL: error de conexión";
         renderReservas();
       }
+    }
+
+    function refrescarVistasDependientes() {
+      renderKPIs();
+      renderCharts();
+      renderExplorador();
+      renderTabla();
     }
 
     // Listeners de controles globales
@@ -2310,6 +2886,7 @@
         const inputDesde = document.getElementById("input-desde");
         if (inputDesde) inputDesde.value = "";
         renderCharts();
+        renderExplorador();
       });
     });
 
@@ -2319,6 +2896,7 @@
         document.querySelectorAll("#ventana-group button").forEach(b => b.classList.remove("active"));
       }
       renderCharts();
+      renderExplorador();
     });
 
     document.getElementById("select-base").addEventListener("change", e => {
@@ -2333,20 +2911,33 @@
     });
 
     document.getElementById("select-agregados-modo").addEventListener("change", renderCharts);
-    document.getElementById("select-tasa-ref").addEventListener("change", renderCharts);
-    document.getElementById("select-tasa-deflactor").addEventListener("change", renderCharts);
+    document.getElementById("select-tasa-ref").addEventListener("change", refrescarVistasDependientes);
+    document.getElementById("select-tasa-deflactor").addEventListener("change", refrescarVistasDependientes);
+    document.getElementById("select-tasa-convencion").addEventListener("change", refrescarVistasDependientes);
+
+    document.getElementById("exp-var-x").addEventListener("change", renderExplorador);
+    document.getElementById("exp-var-y").addEventListener("change", renderExplorador);
+    document.getElementById("exp-transform").addEventListener("change", renderExplorador);
+    document.getElementById("exp-show-ols").addEventListener("change", renderExplorador);
+    document.getElementById("btn-export-explorer").addEventListener("click", window.exportExplorerCSV);
 
     document.querySelectorAll("#tabs-nav .tab-btn").forEach(btn => {
       btn.addEventListener("click", () => {
-        document.querySelectorAll("#tabs-nav .tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll("#tabs-nav .tab-btn").forEach(b => {
+          b.classList.remove("active");
+          b.setAttribute("aria-selected", "false");
+        });
         document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
         btn.classList.add("active");
+        btn.setAttribute("aria-selected", "true");
         document.getElementById(btn.dataset.tab).classList.add("active");
         history.replaceState(null, "", `#${btn.dataset.anchor || btn.dataset.tab}`);
       });
     });
 
     document.getElementById("btn-reload").addEventListener("click", cargarTodo);
+
+    initExplorerSelectors();
     cargarTodo();
   </script>
 </body>
