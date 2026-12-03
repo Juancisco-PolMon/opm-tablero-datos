@@ -742,26 +742,33 @@ def obtener_tasa_tamar_pura(catalogo_bcra: dict, start_date: str, hoy: str) -> t
         }
     return tamar_prom, tamar_fin, meta
 
-
 def obtener_ipc_eeuu_fred(start_date: str = "2018-01-01") -> tuple[pd.Series, dict]:
-    """Descarga IPC de EE.UU. (CPIAUCSL, FRED) con reintento y fallback a Datos Argentina."""
-    url = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCSL"
-    for intento in range(2):
-        try:
-            resp = session_std.get(url, timeout=35)
-            resp.raise_for_status()
-            df_us = pd.read_csv(io.StringIO(resp.text))
-            col_fecha, col_val = df_us.columns[0], df_us.columns[1]
-            df_us[col_fecha] = pd.to_datetime(df_us[col_fecha], errors="coerce")
-            df_us[col_val] = pd.to_numeric(df_us[col_val], errors="coerce")
-            df_us = df_us.dropna().set_index(col_fecha).sort_index()
-            s_us = df_us[col_val].resample("MS").last()
-            s_us = s_us[s_us.index >= pd.to_datetime(start_date)]
-            if not s_us.empty:
+    """Descarga IPC de EE.UU. (CUSR0000SA0) desde la API oficial del BLS con respaldo en FRED."""
+    anio_inicio = str(pd.to_datetime(start_date).year)
+    anio_fin = str(pd.Timestamp.today().year)
+    try:
+        resp = session_std.post(
+            "https://api.bls.gov/publicAPI/v1/timeseries/data/",
+            json={"seriesid": ["CUSR0000SA0"], "startyear": anio_inicio, "endyear": anio_fin},
+            timeout=25,
+        )
+        resp.raise_for_status()
+        payload = resp.json()
+        series_list = payload.get("Results", {}).get("series", [])
+        if series_list and series_list[0].get("data"):
+            registros = []
+            for row in series_list[0]["data"]:
+                periodo = row.get("period", "")
+                if periodo.startswith("M") and periodo != "M13":
+                    fecha_str = f"{row['year']}-{periodo[1:]}-01"
+                    registros.append((pd.to_datetime(fecha_str), float(row["value"])))
+            if registros:
+                s_us = pd.Series(dict(registros)).sort_index()
+                s_us = s_us[s_us.index >= pd.to_datetime(start_date)]
                 return s_us, {
-                    "id": "CPIAUCSL",
-                    "nombre_completo": "Consumer Price Index for All Urban Consumers: All Items in U.S. City Average",
-                    "fuente": "FRED / U.S. Bureau of Labor Statistics",
+                    "id": "CUSR0000SA0 (BLS)",
+                    "nombre_completo": "Consumer Price Index for All Urban Consumers: All Items (U.S. City Average, SA)",
+                    "fuente": "U.S. Bureau of Labor Statistics (API oficial)",
                     "universo": "Precios al consumidor EE.UU. (desestacionalizado)",
                     "unidad": "Índice (1982-1984=100)",
                     "estado": "ok",
@@ -769,41 +776,42 @@ def obtener_ipc_eeuu_fred(start_date: str = "2018-01-01") -> tuple[pd.Series, di
                     "primera_obs": s_us.index.min().strftime("%Y-%m-%d"),
                     "ultima_obs": s_us.index.max().strftime("%Y-%m-%d"),
                     "ultimo_valor": round(float(s_us.iloc[-1]), 3),
-                    "nota": "Utilizado exclusivamente para TCR bilateral Argentina–EE.UU.",
+                    "nota": "Fuente primaria oficial de CPIAUCSL; utilizado para TCR bilateral Argentina–EE.UU.",
                 }
-        except Exception as e:
-            print(f"[AVISO] Intento {intento + 1} FRED CPIAUCSL: {e}")
-            time.sleep(2)
+    except Exception as e:
+        print(f"[AVISO] API BLS CUSR0000SA0: {e}")
 
-    s_gob, sid, titulo, orig = resolver_datos_gob(
-        nombre="ipc_eeuu",
-        ids_candidatos=[],
-        query_busqueda="indice precios consumidor estados unidos",
-        requerir=["estados unidos"],
-        evitar=["variacion"],
-        preferir=["ipc", "consumidor"],
-        start_date=start_date,
-    )
-    if not s_gob.empty:
-        s_us = s_gob.resample("MS").last()
-        return s_us, {
-            "id": sid,
-            "nombre_completo": titulo,
-            "fuente": "Datos Argentina (fallback IPC EE.UU.)",
-            "universo": "Precios al consumidor EE.UU.",
-            "unidad": "Índice",
-            "estado": "ok",
-            "n_obs": int(s_us.notna().sum()),
-            "primera_obs": s_us.index.min().strftime("%Y-%m-%d"),
-            "ultima_obs": s_us.index.max().strftime("%Y-%m-%d"),
-            "ultimo_valor": round(float(s_us.iloc[-1]), 3),
-            "nota": f"{orig} — Utilizado para TCR bilateral Argentina–EE.UU.",
-        }
+    try:
+        resp = session_std.get("https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCSL", timeout=20)
+        resp.raise_for_status()
+        df_us = pd.read_csv(io.StringIO(resp.text))
+        col_fecha, col_val = df_us.columns[0], df_us.columns[1]
+        df_us[col_fecha] = pd.to_datetime(df_us[col_fecha], errors="coerce")
+        df_us[col_val] = pd.to_numeric(df_us[col_val], errors="coerce")
+        df_us = df_us.dropna().set_index(col_fecha).sort_index()
+        s_us = df_us[col_val].resample("MS").last()
+        s_us = s_us[s_us.index >= pd.to_datetime(start_date)]
+        if not s_us.empty:
+            return s_us, {
+                "id": "CPIAUCSL",
+                "nombre_completo": "Consumer Price Index for All Urban Consumers (FRED)",
+                "fuente": "FRED / BLS",
+                "universo": "Precios al consumidor EE.UU. (desestacionalizado)",
+                "unidad": "Índice (1982-1984=100)",
+                "estado": "ok",
+                "n_obs": int(s_us.notna().sum()),
+                "primera_obs": s_us.index.min().strftime("%Y-%m-%d"),
+                "ultima_obs": s_us.index.max().strftime("%Y-%m-%d"),
+                "ultimo_valor": round(float(s_us.iloc[-1]), 3),
+                "nota": "Utilizado exclusivamente para TCR bilateral Argentina–EE.UU.",
+            }
+    except Exception as e:
+        print(f"[AVISO] Fallback FRED CPIAUCSL: {e}")
 
     return pd.Series(dtype=float), {
-        "id": "CPIAUCSL",
-        "nombre_completo": "IPC Estados Unidos (FRED CPIAUCSL)",
-        "fuente": "FRED / BLS",
+        "id": "CUSR0000SA0",
+        "nombre_completo": "IPC Estados Unidos (BLS / FRED)",
+        "fuente": "U.S. Bureau of Labor Statistics",
         "universo": "Precios al consumidor EE.UU.",
         "unidad": "Índice",
         "estado": "pendiente",
@@ -811,8 +819,9 @@ def obtener_ipc_eeuu_fred(start_date: str = "2018-01-01") -> tuple[pd.Series, di
         "primera_obs": None,
         "ultima_obs": None,
         "ultimo_valor": None,
-        "nota": "Sin conexión con FRED; TCR bilateral EE.UU. no calculado",
+        "nota": "Sin conexión con BLS/FRED; se publica TC mayorista deflactado por IPC local.",
     }
+
 
 
 def obtener_dolares_financieros(start_date: str = "2018-01-01") -> tuple[dict, dict]:
