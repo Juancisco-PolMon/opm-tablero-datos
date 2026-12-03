@@ -9,13 +9,17 @@ bm_real_yoy,Variación interanual de la Base Monetaria Real,% i.a.,BCRA / INDEC
 credito_priv_real,Préstamos al sector privado en $ deflactados por IPC Nacional,Índice,BCRA / INDEC
 prestamos_sobre_depositos,Préstamos al sector privado en $ / Depósitos privados totales en $,%,BCRA
 prestamos_sobre_m2,Préstamos al sector privado en $ / M2 privado,%,BCRA
+tasa_plazo_fijo_prom,TAMAR pura sin empalme histórico (promedio mensual),% TNA,BCRA / DatosGob
 tasa_real_interanual,Tasa efectiva anual contra inflación interanual retrospectiva (12m),% TNA/EA,BCRA / INDEC
-tasa_real_mensual_anualizada,Tasa mensual anualizada deflactada por inflación mensual corriente,% EA,BCRA / INDEC
-tasa_real_ma3,Media móvil de 3 meses de tasa_real_mensual_anualizada,% EA,BCRA / INDEC
+tasa_real_mensual_anualizada,Tasa real mensual sobre TAMAR pura en TNA equivalente (r_m * 12),% TNA eq.,BCRA / INDEC
+tasa_real_ma3,Media móvil de 3 meses de tasa_real_mensual_anualizada (TAMAR pura),% TNA eq.,BCRA / INDEC
 tasa_real_exante,Tasa efectiva anual contra expectativa de inflación REM 12m,% EA,BCRA REM
 itcrm_prom,ITCRM BCRA (o proxy bilateral si itcrm_es_proxy=True),Índice,BCRA / INDEC
 itcrm_es_proxy,Indica si ITCRM usa proxy bilateral en vez de serie oficial,Booleano,ETL OPM
 ratio_bienes_servicios,Cociente entre niveles de IPC Bienes e IPC Servicios (INDEC),Índice,INDEC
-tasa_plazo_fijo_prom,TAMAR pura sin empalme histórico (promedio mensual),% TNA,BCRA / DatosGob
-tasa_real_mensual_anualizada,Tasa real mensual sobre TAMAR pura en TNA equivalente (r_m * 12),% TNA eq.,BCRA / INDEC
-tasa_real_ma3,Media móvil de 3 meses de tasa_real_mensual_anualizada (TAMAR pura),% TNA eq.,BCRA / INDEC
+tc_ccl_prom,Tipo de cambio Contado con Liquidación (promedio mensual venta),$/USD,Mercado
+tc_mep_prom,Tipo de cambio MEP / Bolsa (promedio mensual venta),$/USD,Mercado
+brecha_ccl,Brecha cambiaria entre Dólar CCL y TC Mayorista,%,Mercado / BCRA
+brecha_mep,Brecha cambiaria entre Dólar MEP y TC Mayorista,%,Mercado / BCRA
+rem_inflacion_12m_prom,Expectativa de inflación a 12 meses (REM BCRA),% i.a.,BCRA REM
+morosidad_sistema_prom,Irregularidad de cartera del sector privado,%,BCRA
