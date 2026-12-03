@@ -1,6 +1,6 @@
 {
   "version_metodologia": "3.0.1",
-  "updated_at": "2026-12-03 14:28 ART",
+  "updated_at": "2026-12-03 14:37 ART",
   "ultimo_mes_completo": "2026-10-01",
   "alertas_validacion": [],
   "fuentes_detalle": {
@@ -278,9 +278,9 @@
       "nota": "BCRA [id=136: Tasa de interés TAMAR de bancos privados] (sin empalme histórico BADLAR)"
     },
     "ipc_eeuu": {
-      "id": "CPIAUCSL",
-      "nombre_completo": "IPC Estados Unidos (FRED CPIAUCSL)",
-      "fuente": "FRED / BLS",
+      "id": "CUSR0000SA0",
+      "nombre_completo": "IPC Estados Unidos (BLS / FRED)",
+      "fuente": "U.S. Bureau of Labor Statistics",
       "universo": "Precios al consumidor EE.UU.",
       "unidad": "Índice",
       "estado": "pendiente",
@@ -288,7 +288,7 @@
       "primera_obs": null,
       "ultima_obs": null,
       "ultimo_valor": null,
-      "nota": "Sin conexión con FRED; TCR bilateral EE.UU. no calculado"
+      "nota": "Sin conexión con BLS/FRED; se publica TC mayorista deflactado por IPC local."
     },
     "brecha_cambiaria": {
       "id": "CCL_MEP_ARGENTINADATOS",
