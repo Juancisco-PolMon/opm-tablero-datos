@@ -655,7 +655,7 @@ SERIES_BCRA_CONFIG = {
         "universo": "BCRA — Índice de Tipo de Cambio Real Multilateral",
         "unidad": "Índice (17-dic-2015=100)",
     },
-    "depositos_tesoro_bcra": {
+   "depositos_gob_nac_bcra": {
         "tipo": "stock",
         "clasificacion": "Stock",
         "moneda": "ARS",
@@ -665,23 +665,26 @@ SERIES_BCRA_CONFIG = {
         "min_valor_abs": 1000,
         "rango_min": 0,
         "bcra_kw": [
-            ["depositos", "tesoro nacional"],
+            ["depositos", "gobierno nacional", "pesos"],
+            ["depositos del gobierno nacional y otros", "pesos"],
             ["depositos", "gobierno nacional"],
-            ["gobierno nacional", "depositos"],
         ],
         "bcra_evitar": [
+            "otras monedas", "moneda extranjera", "dolares", "usd",
+            "sector publico", "entidades", "bancos",
             "municipal", "municipales", "provincial", "provinciales",
-            "variacion", "dolares", "privado", "entidades", "bancos", "pib", "%",
+            "variacion", "privado", "pib", "%",
         ],
-        "gob_ids": ["174.1_DEP_GOB_NA_0_0_24", "331.2_DEPOSITOS_GOB_0_M_26"],
-        "query": "depositos gobierno nacional tesoro bcra pesos",
+        "gob_ids": ["174.1_DEP_GOB_NA_0_0_24", "331.2_DEPOSITOS_GOB_0_M_26", "300.1_AP_PAS_DEPROS_0_M_30"],
+        "query": "depositos gobierno nacional pesos bcra",
         "requerir": ["deposito", "gobierno"],
         "evitar": [
+            "otras monedas", "moneda extranjera", "dolares", "usd",
             "municipal", "municipales", "provincial", "provinciales",
-            "variacion", "dolares", "privado", "pib", "entidades",
+            "variacion", "privado", "pib", "entidades",
         ],
-        "preferir": ["tesoro nacional", "gobierno nacional", "nacional", "bcra", "pesos"],
-        "universo": "BCRA — Depósitos del Gobierno Nacional en pesos (puede incluir otros organismos públicos nacionales según serie oficial)",
+        "preferir": ["gobierno nacional", "pesos", "bcra", "millones"],
+        "universo": "BCRA — Depósitos del Gobierno Nacional y otros en pesos (incluye Tesoro Nacional y otros entes públicos nacionales; sin apertura aislada del Tesoro)",
         "unidad": "Millones de $",
     },
     "prestamos_privado_pesos": {
