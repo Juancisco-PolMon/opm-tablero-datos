@@ -1374,9 +1374,13 @@ def conciliar_base_monetaria(df: pd.DataFrame, alertas: list[str]) -> pd.DataFra
     return df
 
 
-def calcular_canal_fiscal_ampliado(df: pd.DataFrame) -> pd.DataFrame:
-    # Ingestión opcional de partes de licitaciones de Finanzas (sin pisar datos oficiales ya presentes)
-    ruta_csv_fin = "licitaciones_finanzas_detalle.csv"
+# 1. Resultado fiscal acumulado 12 meses (siempre sobre pd.Series)
+    for col_f, col_12m in [
+        ("resultado_primario_spn_mes", "resultado_primario_spn_12m"),
+        ("resultado_financiero_spn_mes", "resultado_financiero_spn_12m"),
+    ]:
+        s_f = _get_serie_num(df, col_f)
+        df[col_12m] = s_f.rolling(12, min_periods=12).sum()
     if os.path.exists(ruta_csv_fin):
         try:
             df_man = pd.read_csv(ruta_csv_fin)
@@ -2016,8 +2020,13 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
         comunes_pd, (df["prestamos_privado_pesos_prom"] / df["depositos_privados_pesos_prom"]) * 100.0, np.nan
     )
 
-    # Canal fiscal ampliado (12m, % PIB, Rollover, Instrumentos y Absorción por sector)
-    df = calcular_canal_fiscal_ampliado(df)
+    # 1. Resultado fiscal acumulado 12 meses (siempre sobre pd.Series)
+    for col_f, col_12m in [
+        ("resultado_primario_spn_mes", "resultado_primario_spn_12m"),
+        ("resultado_financiero_spn_mes", "resultado_financiero_spn_12m"),
+    ]:
+        s_f = _get_serie_num(df, col_f)
+        df[col_12m] = s_f.rolling(12, min_periods=12).sum()
 
     # Tasas reales compuestas (% TEA)
     rem12_s = df["rem_inflacion_12m_prom"] if "rem_inflacion_12m_prom" in df.columns else None
