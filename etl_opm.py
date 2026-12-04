@@ -1,1295 +1,1280 @@
-import os
-import sys
+import io
 import json
-import time
+import os
+import re
 import ssl
-import unicodedata
-import warnings
+import sys
+import time
+import urllib3
+from datetime import datetime
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import requests
-import urllib3
-from urllib3.util.retry import Retry
 from requests.adapters import HTTPAdapter
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-warnings.filterwarnings("ignore", category=FutureWarning)
 
-VERSION_METODOLOGIA = "OPM-2.2-AUDITABLE"
-SERIES_CRITICAS = ["ipc_general", "base_monetaria", "m2_privado", "tc_mayorista"]
-
-REGIMENES_MONETARIOS = [
-    {
-        "inicio": "2018-01",
-        "fin": "2018-09",
-        "titulo": "Metas de Inflación Reformuladas y Crisis Cambiaria",
-        "instrumento_principal": "LEBAC y Pases Pasivos",
-        "tasa_referencia": "Tasa de Política Monetaria (corredor de pases / LELIQ a 7 días)",
-        "encajes": "Subas escalonadas de encajes remunerados en LELIQ/BONTE 2020 (Com. A 6526 / A 6550)",
-        "regimen_cambiario": "Flotación con intervenciones discrecionales del BCRA en el MULC",
-        "mecanismo_esterilizacion": "Colocación de LEBAC (incluso a no bancos) y migración progresiva hacia LELIQ exclusivas para entidades financieras",
-        "fuente_oficial": "BCRA — Informe Monetario Mensual y Comunicaciones A 6526 / A 6550",
-    },
-    {
-        "inicio": "2018-10",
-        "fin": "2019-08",
-        "titulo": "Agregados Monetarios (Crecimiento Cero de Base Monetaria) y Zonas de No Intervención",
-        "instrumento_principal": "LELIQ a 7 días mediante subastas diarias de liquidez",
-        "tasa_referencia": "Tasa promedio ponderada de adjudicación de LELIQ (endógena)",
-        "encajes": "Integración de encajes con LELIQ y aumento de exigencias sobre depósitos a la vista y plazo",
-        "regimen_cambiario": "Bandas cambiarias móviles (ZNI) con compras/ventas acotadas y subastas diarias de USD 60M del Tesoro desde abril 2019",
-        "mecanismo_esterilizacion": "Absorción vía LELIQ y desarme completo del stock de LEBAC en manos de no bancos (diciembre 2018)",
-        "fuente_oficial": "BCRA — Programa Monetario Octubre 2018 / Comunicaciones A 6576 y A 6666",
-    },
-    {
-        "inicio": "2019-09",
-        "fin": "2023-12",
-        "titulo": "Control de Cambios (CEPO), Piso de Tasas Pasivas y Financiamiento Monetario al Tesoro",
-        "instrumento_principal": "LELIQ a 28 días, NOTALIQ y Pases Pasivos a 1 día",
-        "tasa_referencia": "Tasa de Política Monetaria fija por Directorio + tasa mínima regulada para plazos fijos (Com. A 7018)",
-        "encajes": "Franquicias y deducciones de efectivo mínimo vinculadas a líneas de crédito productivas y MiPyME",
-        "regimen_cambiario": "Control cambiario estricto (DNU 609/2019 y Com. A 6770) con crawling peg administrado y brecha cambiaria elevada",
-        "mecanismo_esterilizacion": "Esterilización parcial mediante LELIQ y Pases Pasivos frente a emisión por Adelantos Transitorios, Utilidades y compra de títulos del Tesoro",
-        "fuente_oficial": "BCRA — Com. A 6770, Com. A 7018 e Informes Monetarios Mensuales 2019–2023",
-    },
-    {
-        "inicio": "2023-12",
-        "fin": "2024-07",
-        "titulo": "Saneamiento de Hoja de Balance, Desarme de LELIQ y Transición hacia Pases Pasivos",
-        "instrumento_principal": "Pases Pasivos a 1 día (fin de licitaciones de LELIQ) y BOPREAL para deuda comercial",
-        "tasa_referencia": "Tasa de Pases Pasivos a 1 día (recortes sucesivos desde 133% hasta 40% TNA)",
-        "encajes": "Eliminación de tasas mínimas de plazo fijo (Com. A 7978) y adecuación de integración de encajes",
-        "regimen_cambiario": "Devaluación inicial a $800/USD seguida de crawling peg fijo al 2% mensual",
-        "mecanismo_esterilizacion": "Cese de adelantos transitorios, absorción vía superávit fiscal, licitaciones del Tesoro y BOPREAL",
-        "fuente_oficial": "BCRA — Objetivos y Planes 2024, Com. A 7922 y Com. A 7978",
-    },
-    {
-        "inicio": "2024-07",
-        "fin": "2025-04",
-        "titulo": "Emisión Cero (Base Monetaria Amplia Fija), Migración a LEFI y Esterilización Cambiaria",
-        "instrumento_principal": "Letras Fiscales de Liquidez (LEFI) emitidas por el Tesoro y administradas por el BCRA",
-        "tasa_referencia": "Tasa de política monetaria fijada sobre LEFI + referencia de mercado TAMAR",
-        "encajes": "Reordenamiento de integración en efectivo y títulos públicos del Tesoro",
-        "regimen_cambiario": "Crawling peg al 2% mensual (luego 1% mensual desde febrero 2025) con esquema blend exportador 80/20",
-        "mecanismo_esterilizacion": "Reemplazo de pasivos remunerados del BCRA por deuda del Tesoro (LEFI/LECAP) y esterilización de compras de divisas vía ventas en CCL",
-        "fuente_oficial": "BCRA — Comunicación A 8060 / Informe Monetario Mensual Julio 2024",
-    },
-    {
-        "inicio": "2025-04",
-        "fin": "Vigente",
-        "titulo": "Bandas Cambiarias Flotantes, Agregados Monetarios Endógenos y Desarme de LEFI",
-        "instrumento_principal": "Operaciones de mercado abierto, pases activos/pasivos y licitaciones directas del Tesoro",
-        "tasa_referencia": "Tasas endógenas de mercado (TAMAR / cauciones / curva LECAP)",
-        "encajes": "Adecuación de encajes sobre depósitos en pesos y moneda extranjera",
-        "regimen_cambiario": "Flotación entre bandas cambiarias divergentes ($1.000–$1.400 ajustables al 1% mensual) y levantamiento de restricciones cambiarias a personas humanas",
-        "mecanismo_esterilizacion": "Ancla fiscal sin emisión neta del BCRA y remonetización endógena vía demanda de dinero",
-        "fuente_oficial": "BCRA — Comunicado de Política Monetaria Abril 2025 (Fase 3 del Programa Económico)",
-    },
-]
+VERSION_METODOLOGIA = "OPM-2.4.0"
+VINTAGES_DIR = Path("vintages")
 
 
 # ==============================================================================
-# 1. UTILIDADES DE RED, NORMALIZACIÓN Y BÚSQUEDA RESILIENTE EN APIS OFICIALES
+# 0. SESIÓN HTTP CON FALLBACK TLS PARA BCRA / ORGANISMOS PÚBLICOS
 # ==============================================================================
 
-def normalizar_texto(texto: str) -> str:
-    if not texto:
-        return ""
-    s = unicodedata.normalize("NFKD", str(texto)).encode("ascii", "ignore").decode("ascii").lower()
-    for ch in ["-", "_", "/", ".", ",", "(", ")", ":", ";", "%"]:
-        s = s.replace(ch, " ")
-    return " ".join(s.split())
 
-
-class BCRATLSAdapter(HTTPAdapter):
+class LegacyTLSAdapter(HTTPAdapter):
     def init_poolmanager(self, *args, **kwargs):
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
-        if hasattr(ctx, "set_ciphers"):
+        try:
             ctx.set_ciphers("DEFAULT@SECLEVEL=1")
+        except Exception:
+            pass
         kwargs["ssl_context"] = ctx
         return super().init_poolmanager(*args, **kwargs)
 
 
-def get_session() -> requests.Session:
+def crear_sesion_http() -> requests.Session:
     s = requests.Session()
-    retry = Retry(
-        total=3,
-        backoff_factor=0.6,
-        status_forcelist=[429, 500, 502, 503, 504],
-        allowed_methods=["GET"],
+    s.headers.update(
+        {
+            "User-Agent": "Mozilla/5.0 (OPM-ObservatorioPoliticaMonetaria/2.4)",
+            "Accept": "application/json, text/csv, */*",
+        }
     )
-    adapter = BCRATLSAdapter(max_retries=retry)
+    adapter = LegacyTLSAdapter(max_retries=2)
     s.mount("https://", adapter)
     s.mount("http://", adapter)
-    s.headers.update({"User-Agent": "OPM-ObservatorioPoliticaMonetaria/2.2"})
     return s
 
 
-SESSION = get_session()
+SESSION = crear_sesion_http()
 
 
-def coincide_grupos_tokens(texto_norm: str, grupos: list[list[str]]) -> bool:
-    """Verifica que al menos un sinónimo de cada grupo aparezca en el texto normalizado."""
-    if not grupos:
-        return True
-    for grupo in grupos:
-        if not any(normalizar_texto(tok) in texto_norm for tok in grupo):
+# ==============================================================================
+# 1. NORMALIZACIÓN DE ABREVIATURAS Y DESCUBRIMIENTO EN CATÁLOGOS OFICIALES
+# ==============================================================================
+
+ABREVIATURAS_MAP = {
+    "gob": "gobierno",
+    "nac": "nacional",
+    "dep": "depositos",
+    "depros": "depositos",
+    "priv": "privado",
+    "pub": "publico",
+    "ext": "externo",
+    "fin": "financiero",
+    "mon": "monetaria",
+    "ind": "indice",
+    "sal": "salarios",
+    "reg": "registrado",
+    "nuc": "nucleo",
+    "est": "estacional",
+    "serv": "servicios",
+    "pas": "pasivos",
+    "act": "activos",
+    "res": "reservas",
+    "int": "internacionales",
+    "tit": "titulos",
+    "bcra": "banco central",
+    "spn": "sector publico nacional",
+    "prest": "prestamos",
+    "tot": "total",
+    "prom": "promedio",
+    "var": "variacion",
+    "ia": "interanual",
+    "mens": "mensual",
+    "trim": "trimestral",
+}
+
+
+def normalizar_texto(texto: str) -> str:
+    if not texto:
+        return ""
+    txt = str(texto).lower()
+    reemplazos = {
+        "á": "a",
+        "é": "e",
+        "í": "i",
+        "ó": "o",
+        "ú": "u",
+        "ü": "u",
+        "ñ": "n",
+    }
+    for k, v in reemplazos.items():
+        txt = txt.replace(k, v)
+    tokens = re.findall(r"[a-z0-9]+", txt)
+    expandidos = []
+    for tok in tokens:
+        expandidos.append(tok)
+        if tok in ABREVIURAS_MAP:
+            expandidos.extend(ABREVIURAS_MAP[tok].split())
+    return " ".join(dict.fromkeys(expandidos))
+
+
+def es_frecuencia_mensual_valida(sid: str, freq_meta: str, titulo: str) -> bool:
+    """Valida que la serie sea genuinamente mensual y bloquea IDs trimestrales (_T_) o anuales (_A_)."""
+    sid_up = (sid or "").upper()
+    if "_T_" in sid_up or "_A_" in sid_up or "_S_" in sid_up:
+        return False
+    f_norm = normalizar_texto(freq_meta)
+    if f_norm:
+        if any(x in f_norm for x in ["trimestral", "anual", "semestral", "quarterly", "annual"]):
             return False
-    return True
-
-
-def es_serie_stock_en_lugar_de_flujo(s: pd.Series, descripcion: str = "") -> bool:
-    """Detecta si una serie de saldo acumulado pretende usarse como flujo mensual."""
-    desc_n = normalizar_texto(descripcion)
-    if any(k in desc_n for k in ["saldo", "stock", "tenencia", "circulacion"]):
-        if not any(k in desc_n for k in ["variacion", "flujo", "compra", "venta", "colocacion", "vencimiento", "resultado"]):
+        if any(x in f_norm for x in ["mensual", "monthly", "p1m"]):
             return True
-    s_clean = s.dropna()
-    if len(s_clean) >= 12:
-        # Un flujo puro suele alternar signos o tener cambios bruscos; un stock creciente monotonicamente >90% es sospechoso
-        diffs = s_clean.diff().dropna()
-        if (s_clean > 0).all() and (diffs > 0).mean() > 0.92:
-            return True
-    return False
+    t_norm = normalizar_texto(titulo)
+    if "trimestral" in t_norm or "anual" in t_norm:
+        return False
+    return "_M_" in sid_up or "_0_M_" in sid_up or "_0_0_" in sid_up
 
 
-def buscar_series_datos_gob(query: str, limit: int = 50) -> list[dict]:
-    url = "https://apis.datos.gob.ar/series/api/search/"
-    try:
-        r = SESSION.get(url, params={"q": query, "limit": limit}, timeout=20)
-        if r.status_code != 200:
-            return []
-        payload = r.json()
-        return payload.get("data", []) or []
-    except Exception:
-        return []
-
-
-def descargar_serie_datos_gob(series_id: str, start_date: str = "2018-01-01") -> pd.Series:
-    if not series_id:
-        return pd.Series(dtype=float)
+def descargar_serie_datos_gob(sid: str, start_date: str = "2018-01-01") -> tuple[pd.Series, dict, str]:
+    """Descarga una serie puntual de apis.datos.gob.ar y extrae metadata completa."""
     url = "https://apis.datos.gob.ar/series/api/series/"
     params = {
-        "ids": series_id,
+        "ids": sid,
         "start_date": start_date,
         "limit": 5000,
         "format": "json",
     }
     try:
-        r = SESSION.get(url, params=params, timeout=22)
+        r = SESSION.get(url, params=params, timeout=20, verify=False)
         if r.status_code != 200:
-            return pd.Series(dtype=float)
+            return pd.Series(dtype=float), {}, f"HTTP {r.status_code} en ID {sid}"
         js = r.json()
+        if "errors" in js and js["errors"]:
+            return pd.Series(dtype=float), {}, f"Error API DatosGob ({sid}): {js['errors'][0]}"
         rows = js.get("data", [])
+        meta_list = js.get("meta", [])
+        meta_field = {}
+        if len(meta_list) >= 2 and isinstance(meta_list[1], dict):
+            meta_field = meta_list[1].get("field", {}) or meta_list[1]
         if not rows:
-            return pd.Series(dtype=float)
-        fechas = [row[0] for row in rows if len(row) >= 2 and row[1] is not None]
-        vals = [row[1] for row in rows if len(row) >= 2 and row[1] is not None]
+            return pd.Series(dtype=float), meta_field, f"Sin observaciones en {sid}"
+
+        fechas = []
+        valores = []
+        for row in rows:
+            if len(row) >= 2 and row[1] is not None:
+                fechas.append(row[0])
+                valores.append(float(row[1]))
         if not fechas:
-            return pd.Series(dtype=float)
-        s = pd.Series(vals, index=pd.to_datetime(fechas), dtype=float).sort_index()
+            return pd.Series(dtype=float), meta_field, f"Todos valores nulos en {sid}"
+
+        s = pd.Series(valores, index=pd.to_datetime(fechas), name=sid).sort_index()
         s = s[~s.index.duplicated(keep="last")]
-        return s
-    except Exception:
-        return pd.Series(dtype=float)
+        return s, meta_field, "ok"
+    except Exception as exc:
+        return pd.Series(dtype=float), {}, f"Excepción DatosGob ({sid}): {exc}"
 
 
-def resolver_datos_gob(
+def buscar_y_resolver_datos_gob(
     nombre: str,
-    ids_candidatos: list[str] | None = None,
-    queries: list[str] | None = None,
-    query_busqueda: str = "",
-    requerir_grupos: list[list[str]] | None = None,
-    requerir: list[str] | None = None,
-    evitar: list[str] | None = None,
-    preferir: list[str] | None = None,
-    requerir_en_id: list[str] | None = None,
-    dataset_source_req: str | None = None,
+    cfg: dict,
     start_date: str = "2018-01-01",
     min_obs: int = 6,
-    validar_flujo: bool = False,
-) -> tuple[pd.Series, str, str, str]:
+) -> tuple[pd.Series, str, str, str, str]:
     """
-    Resuelve una serie oficial en Datos Argentina probando:
-    1) IDs explícitos candidatos.
-    2) Búsqueda semántica multi-consulta (limit=50) puntuando coincidencias por grupos de sinónimos.
+    Descubre candidatos mediante /series/api/search/?q=... y valida por:
+    1) Frecuencia exacta (Mensual vs Trimestral),
+    2) Unidad declarada en metadata,
+    3) Tokens normalizados (expandiendo abreviaturas como gob/nac/dep/priv).
+    Retorna: (serie_mensual, id_oficial, titulo_oficial, unidad_oficial, nota_estado)
     """
-    ids_candidatos = ids_candidatos or []
-    lista_queries = list(queries or [])
-    if query_busqueda and query_busqueda not in lista_queries:
-        lista_queries.insert(0, query_busqueda)
+    frecuencia_req = cfg.get("frecuencia", "Mensual")
+    requerir = [normalizar_texto(w) for w in cfg.get("requerir", [])]
+    evitar = [normalizar_texto(w) for w in cfg.get("evitar", [])]
+    preferir = [normalizar_texto(w) for w in cfg.get("preferir", [])]
+    unidad_req = [normalizar_texto(u) for u in cfg.get("unidad_requerida", [])]
 
-    grupos = list(requerir_grupos or [])
-    if requerir:
-        for r_tok in requerir:
-            grupos.append([r_tok])
-    evitar_norm = [normalizar_texto(e) for e in (evitar or [])]
-    preferir_norm = [normalizar_texto(p) for p in (preferir or [])]
+    candidatos_ids = list(cfg.get("ids_conocidos", []))
 
-    # 1. Probar IDs directos
-    for sid in ids_candidatos:
-        s = descargar_serie_datos_gob(sid, start_date=start_date)
-        if len(s.dropna()) >= min_obs:
-            if validar_flujo and es_serie_stock_en_lugar_de_flujo(s, sid):
-                continue
-            return s, sid, f"Serie oficial Datos Argentina ({sid})", f"ID directo verificado: {sid}"
-
-    # 2. Búsqueda progresiva con ranking
-    candidatos_vistos = {}
-    for q in lista_queries:
-        resultados = buscar_series_datos_gob(q, limit=50)
-        for item in resultados:
-            field = item.get("field", {})
-            dataset = item.get("dataset", {})
-            sid = field.get("id", "")
-            if not sid or sid in candidatos_vistos:
-                continue
-
-            desc = field.get("description", "") or ""
-            titulo_ds = dataset.get("title", "") or ""
-            fuente_ds = dataset.get("source", "") or ""
-            freq = field.get("frequency", "") or ""
-            time_end = field.get("time_index_end", "") or ""
-
-            if requerir_en_id and not any(tok in sid for tok in requerir_en_id):
-                continue
-            if dataset_source_req and normalizar_texto(dataset_source_req) not in normalizar_texto(fuente_ds):
-                continue
-
-            texto_completo = normalizar_texto(f"{desc} {titulo_ds}")
-            if any(ev in texto_completo for ev in evitar_norm):
-                continue
-            if not coincide_grupos_tokens(texto_completo, grupos):
-                continue
-
-            score = 0
-            for pref in preferir_norm:
-                if pref in texto_completo:
-                    score += 10
-            if "mensual" in normalizar_texto(freq) or "diaria" in normalizar_texto(freq):
-                score += 6
-            if time_end >= "2024":
-                score += 12
-            elif time_end >= "2022":
-                score += 5
-
-            candidatos_vistos[sid] = (score, desc, titulo_ds, time_end)
-
-    ordenados = sorted(candidatos_vistos.items(), key=lambda kv: (kv[1][0], kv[1][3]), reverse=True)
-
-    for sid, (score, desc, titulo_ds, time_end) in ordenados[:6]:
-        s = descargar_serie_datos_gob(sid, start_date=start_date)
-        if len(s.dropna()) >= min_obs:
-            if validar_flujo and es_serie_stock_en_lugar_de_flujo(s, desc):
-                continue
-            return (
-                s,
-                sid,
-                f"{desc} ({titulo_ds})" if titulo_ds else desc,
-                f"Resuelto vía búsqueda Datos Argentina (score={score}, hasta={time_end[:10]})",
+    # Descubrimiento dinámico en catálogo oficial
+    query = cfg.get("query", "")
+    if query:
+        try:
+            r = SESSION.get(
+                "https://apis.datos.gob.ar/series/api/search/",
+                params={"q": query, "limit": 30},
+                timeout=20,
+                verify=False,
             )
+            if r.status_code == 200:
+                hits = r.json().get("data", [])
+                scored_hits = []
+                for h in hits:
+                    field = h.get("field", {}) or {}
+                    dataset = h.get("dataset", {}) or {}
+                    sid = field.get("id") or h.get("id")
+                    if not sid:
+                        continue
+                    titulo = field.get("title", "")
+                    desc = field.get("description", "")
+                    unidad = field.get("units", "")
+                    freq = field.get("frequency", "") or dataset.get("accrualPeriodicity", "")
 
-    return pd.Series(dtype=float), "", "", f"Sin coincidencia válida en Datos Argentina para: {lista_queries[:2]}"
+                    if frecuencia_req == "Mensual" and not es_frecuencia_mensual_valida(sid, freq, titulo):
+                        continue
+                    if frecuencia_req == "Trimestral" and "_T_" not in sid.upper() and "trimestral" not in normalizar_texto(freq):
+                        continue
 
+                    blob = normalizar_texto(f"{sid} {titulo} {desc} {unidad}")
+                    if any(bad in blob for bad in evitar if bad):
+                        continue
+                    if requerir and not all(req in blob for req in requerir if req):
+                        continue
+                    if unidad_req and not any(u in normalizar_texto(unidad) for u in unidad_req):
+                        continue
 
-# ==============================================================================
-# 2. CONFIGURACIÓN DE FUENTES OFICIALES (INDEC, MECON, BCRA)
-# ==============================================================================
+                    score = sum(2 for p in preferir if p and p in blob)
+                    scored_hits.append((score, sid))
 
-SERIES_INDEC_CONFIG = {
-    "ipc_general": {
-        "ids": ["148.3_INIVELNAL_DICI_M_26"],
-        "queries": ["ipc nivel general nacional", "indice precios consumidor nivel general nacional"],
-        "requerir_grupos": [["nivel general"], ["nacional"]],
-        "evitar": ["variacion", "interanual", "gba", "pampeana"],
-        "preferir": ["indice", "diciembre 2016"],
-        "organismo": "INDEC",
-        "universo": "Total Nacional — Nivel General",
-        "unidad": "Índice (Dic 2016=100)",
-        "moneda": "ARS",
-        "frecuencia": "Mensual",
-        "clasificacion": "Índice",
-    },
-    "ipc_nucleo": {
-        "ids": ["148.3_INUCLEONAL_DICI_M_19"],
-        "queries": ["ipc nucleo nacional", "indice precios consumidor nucleo nacional"],
-        "requerir_grupos": [["nucleo"], ["nacional"]],
-        "evitar": ["variacion", "interanual", "gba"],
-        "preferir": ["indice", "nucleo"],
-        "organismo": "INDEC",
-        "universo": "Total Nacional — Categoría Núcleo",
-        "unidad": "Índice (Dic 2016=100)",
-        "moneda": "ARS",
-        "frecuencia": "Mensual",
-        "clasificacion": "Índice",
-    },
-    "ipc_regulados": {
-        "ids": ["148.3_IREGULANAL_DICI_M_22"],
-        "queries": ["ipc regulados nacional", "indice precios consumidor regulados nacional"],
-        "requerir_grupos": [["regulados"], ["nacional"]],
-        "evitar": ["variacion", "interanual", "gba"],
-        "preferir": ["indice", "regulados"],
-        "organismo": "INDEC",
-        "universo": "Total Nacional — Categoría Regulados",
-        "unidad": "Índice (Dic 2016=100)",
-        "moneda": "ARS",
-        "frecuencia": "Mensual",
-        "clasificacion": "Índice",
-    },
-    "ipc_bienes": {
-        "ids": ["148.3_IBIENESNAL_DICI_M_19"],
-        "queries": ["ipc bienes nacional", "indice precios consumidor bienes nacional"],
-        "requerir_grupos": [["bienes"], ["nacional"]],
-        "evitar": ["variacion", "interanual", "gba"],
-        "preferir": ["indice", "bienes"],
-        "organismo": "INDEC",
-        "universo": "Total Nacional — Bienes",
-        "unidad": "Índice (Dic 2016=100)",
-        "moneda": "ARS",
-        "frecuencia": "Mensual",
-        "clasificacion": "Índice",
-    },
-    "ipc_servicios": {
-        "ids": ["148.3_ISERVICNAL_DICI_M_22"],
-        "queries": ["ipc servicios nacional", "indice precios consumidor servicios nacional"],
-        "requerir_grupos": [["servicios"], ["nacional"]],
-        "evitar": ["variacion", "interanual", "gba"],
-        "preferir": ["indice", "servicios"],
-        "organismo": "INDEC",
-        "universo": "Total Nacional — Servicios",
-        "unidad": "Índice (Dic 2016=100)",
-        "moneda": "ARS",
-        "frecuencia": "Mensual",
-        "clasificacion": "Índice",
-    },
-    "emae_se": {
-        "ids": ["143.3_NO_PR_2004_A_31"],
-        "queries": ["emae desestacionalizado", "estimador mensual actividad economica desestacionalizado"],
-        "requerir_grupos": [["desestacionalizado"], ["emae", "actividad economica"]],
-        "evitar": ["variacion", "tendencia"],
-        "preferir": ["indice", "2004"],
-        "organismo": "INDEC",
-        "universo": "Actividad Económica Agregada (Desestacionalizado)",
-        "unidad": "Índice (2004=100)",
-        "moneda": "ARS constantes",
-        "frecuencia": "Mensual",
-        "clasificacion": "Índice",
-    },
-    "emae_original": {
-        "ids": ["143.3_NO_PR_2004_A_21"],
-        "queries": ["emae indice serie original", "estimador mensual actividad economica original"],
-        "requerir_grupos": [["original"], ["emae", "actividad economica"]],
-        "evitar": ["variacion", "desestacionalizado"],
-        "preferir": ["indice", "2004"],
-        "organismo": "INDEC",
-        "universo": "Actividad Económica Agregada (Serie Original)",
-        "unidad": "Índice (2004=100)",
-        "moneda": "ARS constantes",
-        "frecuencia": "Mensual",
-        "clasificacion": "Índice",
-    },
-    "pib_nominal_trimestral": {
-        "ids": ["9.2_PPC_2004_T_21", "9.1_PPC_2004_T_20"],
-        "queries": ["producto interno bruto precios corrientes millones", "pib precios corrientes millones"],
-        "requerir_grupos": [["precios corrientes"], ["producto interno bruto", "pib"]],
-        "evitar": ["variacion", "dolares", "per capita", "constantes"],
-        "preferir": ["millones", "producto interno bruto"],
-        "organismo": "INDEC",
-        "universo": "Cuentas Nacionales — PIB a precios corrientes (trimestral)",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "frecuencia": "Trimestral",
-        "clasificacion": "Flujo trimestral",
-    },
-}
+                scored_hits.sort(key=lambda x: x[0], reverse=True)
+                for _, sid in scored_hits:
+                    if sid not in candidatos_ids:
+                        candidatos_ids.append(sid)
+        except Exception:
+            pass
 
-SERIES_FISCAL_MECON_CONFIG = {
-    "resultado_primario_spn": {
-        "ids": ["378.9_RESULTADO_0_0_18", "378.2_RESULTADO_0_0_18"],
-        "queries": [
-            "resultado primario sector publico nacional",
-            "resultado primario base caja millones",
-            "resultado primario ingresos gastos",
-        ],
-        "requerir_grupos": [["resultado", "superavit", "deficit"], ["primario"]],
-        "evitar": ["acumulado", "pib", "pbi", "porcentaje", "dolares"],
-        "preferir": ["sector publico nacional", "millones", "mensual"],
-        "organismo": "MECON · Secretaría de Hacienda",
-        "universo": "Sector Público Nacional no Financiero (base caja)",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "frecuencia": "Mensual",
-        "clasificacion": "Flujo",
-        "tipo": "flujo",
-    },
-    "resultado_financiero_spn": {
-        "ids": ["378.9_RESULTADO_0_0_20", "378.2_RESULTADO_0_0_20"],
-        "queries": [
-            "resultado financiero sector publico nacional",
-            "resultado financiero base caja millones",
-            "resultado financiero ingresos gastos",
-        ],
-        "requerir_grupos": [["resultado", "superavit", "deficit"], ["financiero"]],
-        "evitar": ["acumulado", "pib", "pbi", "porcentaje", "dolares", "primario"],
-        "preferir": ["sector publico nacional", "millones", "mensual"],
-        "organismo": "MECON · Secretaría de Hacienda",
-        "universo": "Sector Público Nacional no Financiero (base caja)",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "frecuencia": "Mensual",
-        "clasificacion": "Flujo",
-        "tipo": "flujo",
-    },
-    "colocaciones_deuda_pesos": {
-        "ids": [],
-        "queries": [
-            "colocaciones deuda tesoro pesos",
-            "colocaciones licitaciones deuda publica pesos",
-            "financiamiento deuda publica pesos millones",
-        ],
-        "requerir_grupos": [["colocacion", "colocaciones", "licitacion"], ["deuda", "tesoro", "letras", "bonos"]],
-        "evitar": ["dolares", "extranjera", "pib"],
-        "preferir": ["pesos", "millones", "efectivo"],
-        "organismo": "MECON · Secretaría de Finanzas",
-        "universo": "Licitaciones del Tesoro Nacional en moneda local",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "frecuencia": "Mensual",
-        "clasificacion": "Flujo",
-        "tipo": "flujo",
-    },
-    "vencimientos_deuda_pesos": {
-        "ids": [],
-        "queries": [
-            "vencimientos deuda publica pesos",
-            "amortizaciones deuda tesoro pesos",
-            "servicios deuda publica moneda nacional",
-        ],
-        "requerir_grupos": [["vencimiento", "vencimientos", "amortizacion", "amortizaciones"], ["deuda", "tesoro"]],
-        "evitar": ["dolares", "extranjera", "pib"],
-        "preferir": ["pesos", "millones"],
-        "organismo": "MECON · Secretaría de Finanzas",
-        "universo": "Servicios de deuda del Tesoro Nacional en pesos",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "frecuencia": "Mensual",
-        "clasificacion": "Flujo",
-        "tipo": "flujo",
-    },
-    "deuda_pesos_tasa_fija": {
-        "ids": [],
-        "queries": ["deuda publica tasa fija pesos", "deuda bruta tasa fija"],
-        "requerir_grupos": [["tasa fija"], ["deuda"]],
-        "evitar": ["dolares", "extranjera"],
-        "preferir": ["pesos", "millones"],
-        "organismo": "MECON · Secretaría de Finanzas",
-        "universo": "Deuda Pública Nacional en pesos a tasa fija",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "frecuencia": "Mensual",
-        "clasificacion": "Stock",
-        "tipo": "stock",
-    },
-    "deuda_pesos_cer": {
-        "ids": [],
-        "queries": ["deuda publica cer pesos", "deuda bruta ajustable cer"],
-        "requerir_grupos": [["cer"], ["deuda"]],
-        "evitar": ["dolares", "extranjera", "coeficiente"],
-        "preferir": ["pesos", "millones"],
-        "organismo": "MECON · Secretaría de Finanzas",
-        "universo": "Deuda Pública Nacional en pesos ajustable por CER",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "frecuencia": "Mensual",
-        "clasificacion": "Stock",
-        "tipo": "stock",
-    },
-    "deuda_pesos_dollar_linked": {
-        "ids": [],
-        "queries": ["deuda publica dollar linked", "deuda moneda extranjera pagadera en pesos"],
-        "requerir_grupos": [["linked", "pagadera en pesos", "dual"], ["deuda"]],
-        "evitar": ["externa", "organismos"],
-        "preferir": ["pesos", "millones"],
-        "organismo": "MECON · Secretaría de Finanzas",
-        "universo": "Deuda Pública Nacional vinculada al dólar (Dollar Linked / Dual)",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "frecuencia": "Mensual",
-        "clasificacion": "Stock",
-        "tipo": "stock",
-    },
-    "deuda_tenedores_privados": {
-        "ids": [],
-        "queries": ["deuda publica tenedores sector privado", "tenencia deuda publica privado"],
-        "requerir_grupos": [["privado"], ["deuda", "tenencia", "tenedores"]],
-        "evitar": ["externa", "per capita"],
-        "preferir": ["privado", "deuda"],
-        "organismo": "MECON · Secretaría de Finanzas",
-        "universo": "Tenencias de deuda pública del Sector Privado",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "frecuencia": "Mensual",
-        "clasificacion": "Stock",
-        "tipo": "stock",
-    },
-    "vencimientos_deuda_dolares": {
-        "ids": [],
-        "queries": [
-            "vencimientos deuda moneda extranjera",
-            "amortizaciones deuda dolares",
-            "servicios deuda moneda extranjera",
-        ],
-        "requerir_grupos": [["vencimiento", "vencimientos", "amortizacion", "servicios"], ["extranjera", "dolares", "usd"]],
-        "evitar": ["pesos", "pib"],
-        "preferir": ["dolares", "millones"],
-        "organismo": "MECON · Secretaría de Finanzas",
-        "universo": "Servicios de deuda pública en moneda extranjera",
-        "unidad": "Millones de USD",
-        "moneda": "USD",
-        "frecuencia": "Mensual",
-        "clasificacion": "Flujo",
-        "tipo": "flujo",
-    },
-}
+    if not candidatos_ids:
+        return (
+            pd.Series(dtype=float),
+            "",
+            cfg.get("query", nombre),
+            cfg.get("unidad", ""),
+            f"Sin candidatos compatibles en catálogo Datos Argentina para '{query}'",
+        )
 
-SERIES_BCRA_CONFIG = {
-    "base_monetaria": {
-        "bcra_kw": [["base", "monetaria"]],
-        "bcra_evitar": ["variacion", "factor", "amplia"],
-        "gob_ids": ["172.3_B_MONETARI_0_0_15", "89.2_TS_INTEL_0_0_19"],
-        "gob_queries": ["base monetaria saldo", "base monetaria millones pesos"],
-        "gob_requerir_grupos": [["base monetaria"]],
-        "gob_evitar": ["variacion", "factor", "externo", "sector publico"],
-        "universo": "BCRA — Pasivos Monetarios",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "clasificacion": "Stock",
-        "tipo": "stock",
-    },
-    "circulante_publico": {
-        "bcra_kw": [["circulante", "publico"], ["billetes", "monedas", "publico"]],
-        "bcra_evitar": ["variacion", "entidades"],
-        "gob_ids": ["172.3_C_PUBLICO_0_0_18"],
-        "gob_queries": ["billetes monedas poder publico", "circulante poder publico"],
-        "gob_requerir_grupos": [["publico"], ["circulante", "billetes"]],
-        "gob_evitar": ["entidades", "variacion"],
-        "universo": "BCRA — Circulante en poder del público",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "clasificacion": "Stock",
-        "tipo": "stock",
-    },
-    "m2_privado": {
-        "bcra_kw": [["m2", "privado"]],
-        "bcra_evitar": ["variacion", "interanual"],
-        "gob_ids": ["172.3_M2_PRIVADO_0_0_11"],
-        "gob_queries": ["m2 privado millones pesos", "medios pago sector privado m2"],
-        "gob_requerir_grupos": [["m2"], ["privado"]],
-        "gob_evitar": ["variacion", "interanual"],
-        "universo": "Sector Privado no Financiero — M2 en pesos",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "clasificacion": "Stock",
-        "tipo": "stock",
-    },
-    "depositos_privados_pesos_total": {
-        "bcra_kw": [["depositos", "privado", "pesos"], ["depositos", "efectivo", "privado"]],
-        "bcra_evitar": ["dolar", "extranjera", "plazo", "vista", "variacion"],
-        "gob_ids": ["172.3_D_S_PRIVAD_0_0_24", "89.2_TS_INTEL_0_0_25"],
-        "gob_queries": [
-            "depositos sector privado pesos",
-            "depositos efectivos sector privado pesos",
-            "total depositos sector privado pesos",
-        ],
-        "gob_requerir_grupos": [["depositos"], ["privado"], ["pesos", "efectivo"]],
-        "gob_evitar": ["extranjera", "dolares", "plazo", "vista", "caja ahorro", "cuenta corriente", "variacion"],
-        "universo": "Sector Privado no Financiero — Total depósitos en pesos",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "clasificacion": "Stock",
-        "tipo": "stock",
-    },
-    "depositos_vista_privados_pesos": {
-        "bcra_kw": [["depositos", "vista", "privado"]],
-        "bcra_evitar": ["dolar", "extranjera", "variacion"],
-        "gob_ids": [],
-        "gob_queries": [
-            "depositos vista sector privado pesos",
-            "depositos cuenta corriente caja ahorro sector privado",
-        ],
-        "gob_requerir_grupos": [["depositos"], ["vista"], ["privado"]],
-        "gob_evitar": ["extranjera", "dolares", "variacion"],
-        "universo": "Sector Privado no Financiero — Depósitos a la vista en pesos",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "clasificacion": "Stock",
-        "tipo": "stock",
-    },
-    "depositos_plazo_privados_pesos": {
-        "bcra_kw": [["plazo", "fijo", "privado"], ["depositos", "plazo", "privado"]],
-        "bcra_evitar": ["dolar", "extranjera", "tasa", "variacion"],
-        "gob_ids": ["172.3_D_P_FIJO_S_0_0_28"],
-        "gob_queries": [
-            "depositos plazo fijo sector privado pesos",
-            "plazo fijo sector privado millones pesos",
-        ],
-        "gob_requerir_grupos": [["plazo", "plazo fijo"], ["privado"], ["depositos", "pesos"]],
-        "gob_evitar": ["extranjera", "dolares", "tasa", "badlar", "tamar", "variacion"],
-        "universo": "Sector Privado no Financiero — Depósitos a plazo fijo en pesos",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "clasificacion": "Stock",
-        "tipo": "stock",
-    },
-    "depositos_sector_publico_pesos": {
-        "bcra_kw": [["depositos", "publico", "pesos"]],
-        "bcra_evitar": ["dolar", "extranjera", "bcra", "variacion"],
-        "gob_ids": [],
-        "gob_queries": ["depositos sector publico pesos", "depositos efectivos sector publico"],
-        "gob_requerir_grupos": [["depositos"], ["publico"], ["pesos", "efectivo"]],
-        "gob_evitar": ["extranjera", "dolares", "variacion"],
-        "universo": "Sector Público — Depósitos en pesos en entidades financieras",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "clasificacion": "Stock",
-        "tipo": "stock",
-    },
-    "prestamos_privado_pesos": {
-        "bcra_kw": [["prestamos", "privado", "pesos"], ["prestamos", "efectivo", "privado"]],
-        "bcra_evitar": ["dolar", "extranjera", "variacion", "tasa"],
-        "gob_ids": ["172.3_P_S_PRIVAD_0_0_24", "89.2_TS_INTEL_0_0_27"],
-        "gob_queries": [
-            "prestamos sector privado pesos",
-            "prestamos efectivos sector privado pesos",
-            "total prestamos sector privado pesos",
-        ],
-        "gob_requerir_grupos": [["prestamos"], ["privado"], ["pesos", "efectivo"]],
-        "gob_evitar": ["extranjera", "dolares", "variacion", "tasa"],
-        "universo": "Sector Privado no Financiero — Préstamos en pesos",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "clasificacion": "Stock",
-        "tipo": "stock",
-    },
-    "depositos_gob_nac_bcra": {
-        "bcra_kw": [["depositos", "gobierno", "nacional"]],
-        "bcra_evitar": ["dolar", "extranjera", "variacion"],
-        "gob_ids": [],
-        "gob_queries": ["depositos gobierno nacional bcra", "depositos gobierno nacional otros"],
-        "gob_requerir_grupos": [["depositos"], ["gobierno nacional"]],
-        "gob_evitar": ["extranjera", "dolares", "variacion"],
-        "universo": "BCRA — Depósitos del Gobierno Nacional y otros en pesos",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "clasificacion": "Stock",
-        "tipo": "stock",
-    },
-    "stock_reg_monetaria": {
-        "bcra_kw": [["pases", "pasivos"], ["lefi"], ["leliq"]],
-        "bcra_evitar": ["tasa", "variacion"],
-        "gob_ids": [],
-        "gob_queries": ["pases pasivos bcra saldo", "leliq saldos millones", "regulacion monetaria saldo"],
-        "gob_requerir_grupos": [["pases", "leliq", "lefi", "regulacion monetaria"]],
-        "gob_evitar": ["tasa", "variacion", "factor"],
-        "universo": "BCRA — Stock de instrumentos de regulación monetaria (LEFI / Pases / LELIQ)",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "clasificacion": "Stock",
-        "tipo": "stock",
-    },
-    "factor_bm_externo": {
-        "bcra_kw": [["base", "monetaria", "externo"], ["compra", "divisas", "base"]],
-        "bcra_evitar": ["reservas", "stock"],
-        "gob_ids": [],
-        "gob_queries": [
-            "variacion base monetaria sector externo",
-            "factores explicacion base monetaria sector externo",
-            "compra divisas sector privado base monetaria",
-        ],
-        "gob_requerir_grupos": [["base monetaria"], ["externo", "divisas"]],
-        "gob_evitar": ["reservas internacionales"],
-        "universo": "BCRA — Factor de explicación BM: Sector Externo",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "clasificacion": "Flujo",
-        "tipo": "flujo",
-        "validar_flujo": True,
-    },
-    "factor_bm_adelantos_tesoro": {
-        "bcra_kw": [["adelantos", "transitorios"], ["base", "monetaria", "publico"]],
-        "bcra_evitar": ["tasa", "cuenta corriente"],
-        "gob_ids": [],
-        "gob_queries": [
-            "variacion base monetaria sector publico",
-            "factores explicacion base monetaria adelantos transitorios",
-            "adelantos transitorios tesoro nacional",
-        ],
-        "gob_requerir_grupos": [["adelantos transitorios", "sector publico"], ["base monetaria", "tesoro"]],
-        "gob_evitar": ["tasa", "cuenta corriente"],
-        "universo": "BCRA — Factor de explicación BM: Sector Público / Adelantos Transitorios",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "clasificacion": "Flujo",
-        "tipo": "flujo",
-        "validar_flujo": True,
-    },
-    "factor_bm_utilidades_tesoro": {
-        "bcra_kw": [["transferencia", "utilidades"]],
-        "bcra_evitar": [],
-        "gob_ids": [],
-        "gob_queries": ["transferencia utilidades tesoro bcra", "utilidades bcra sector publico"],
-        "gob_requerir_grupos": [["utilidades"], ["tesoro", "bcra", "base monetaria"]],
-        "gob_evitar": [],
-        "universo": "BCRA — Factor de explicación BM: Transferencias de Utilidades",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "clasificacion": "Flujo",
-        "tipo": "flujo",
-        "validar_flujo": True,
-    },
-    "factor_bm_bcra": {
-        "bcra_kw": [["base", "monetaria", "pases"], ["operaciones", "sistema", "financiero"]],
-        "bcra_evitar": ["saldo", "stock"],
-        "gob_ids": [],
-        "gob_queries": [
-            "variacion base monetaria pases",
-            "variacion base monetaria leliq",
-            "factores explicacion base monetaria operaciones",
-            "otras operaciones sistema financiero base monetaria",
-        ],
-        "gob_requerir_grupos": [["base monetaria"], ["pases", "leliq", "sistema financiero", "otras"]],
-        "gob_evitar": ["saldo", "stock"],
-        "universo": "BCRA — Factor de explicación BM: Operaciones con el Sistema Financiero",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "clasificacion": "Flujo",
-        "tipo": "flujo",
-        "validar_flujo": True,
-    },
-    "reservas_brutas": {
-        "bcra_kw": [["reservas", "internacionales"]],
-        "bcra_evitar": ["variacion", "netas"],
-        "gob_ids": ["172.3_R_INTERNAC_0_0_21", "89.2_TS_INTEL_0_0_18"],
-        "gob_queries": ["reservas internacionales bcra", "reservas internacionales saldo millones dolares"],
-        "gob_requerir_grupos": [["reservas internacionales"]],
-        "gob_evitar": ["variacion", "netas"],
-        "universo": "BCRA — Reservas Internacionales Brutas",
-        "unidad": "Millones de USD",
-        "moneda": "USD",
-        "clasificacion": "Stock",
-        "tipo": "stock",
-    },
-    "encajes_usd_bcra": {
-        "bcra_kw": [["encajes", "extranjera"], ["cuentas", "corrientes", "extranjera"]],
-        "bcra_evitar": ["pesos", "variacion"],
-        "gob_ids": [],
-        "gob_queries": [
-            "cuentas corrientes moneda extranjera bcra",
-            "efectivo minimo moneda extranjera bcra",
-            "depositos entidades financieras moneda extranjera bcra",
-        ],
-        "gob_requerir_grupos": [["extranjera", "dolares"], ["cuenta corriente", "cuentas corrientes", "efectivo minimo", "encaje"]],
-        "gob_evitar": ["pesos", "variacion"],
-        "universo": "BCRA — Encajes / Cuentas corrientes en moneda extranjera en BCRA",
-        "unidad": "Millones de USD",
-        "moneda": "USD",
-        "clasificacion": "Stock",
-        "tipo": "stock",
-    },
-    "swaps_pasivos_externos_usd": {
-        "bcra_kw": [["swaps"], ["pasivos", "externos"]],
-        "bcra_evitar": ["variacion"],
-        "gob_ids": [],
-        "gob_queries": ["otros pasivos externos bcra", "swaps monedas bcra", "obligaciones organismos internacionales bcra"],
-        "gob_requerir_grupos": [["pasivos externos", "swap", "swaps", "organismos internacionales"]],
-        "gob_evitar": ["variacion"],
-        "universo": "BCRA — Swaps de monedas y pasivos externos de corto plazo",
-        "unidad": "Millones de USD",
-        "moneda": "USD",
-        "clasificacion": "Stock",
-        "tipo": "stock",
-    },
-    "compras_divisas_bcra": {
-        "bcra_kw": [["compra", "divisas"], ["intervencion", "cambiaria"]],
-        "bcra_evitar": ["pesos"],
-        "gob_ids": [],
-        "gob_queries": [
-            "compra neta divisas bcra",
-            "compras divisas sector privado mulc",
-            "resultado mercado cambios bcra",
-        ],
-        "gob_requerir_grupos": [["divisas", "mercado cambios"], ["compra", "compras", "intervencion", "resultado"]],
-        "gob_evitar": ["pesos"],
-        "universo": "BCRA — Compras netas de divisas en el MULC",
-        "unidad": "Millones de USD",
-        "moneda": "USD",
-        "clasificacion": "Flujo",
-        "tipo": "flujo",
-        "validar_flujo": True,
-    },
-    "depositos_privados_usd": {
-        "bcra_kw": [["depositos", "privado", "dolares"], ["depositos", "privado", "extranjera"]],
-        "bcra_evitar": ["pesos", "variacion"],
-        "gob_ids": ["172.3_D_S_PRIVAD_0_0_32"],
-        "gob_queries": [
-            "depositos sector privado moneda extranjera",
-            "depositos sector privado dolares millones",
-        ],
-        "gob_requerir_grupos": [["depositos"], ["privado"], ["extranjera", "dolares"]],
-        "gob_evitar": ["pesos", "variacion"],
-        "universo": "Sector Privado no Financiero — Depósitos en moneda extranjera",
-        "unidad": "Millones de USD",
-        "moneda": "USD",
-        "clasificacion": "Stock",
-        "tipo": "stock",
-    },
-    "tc_mayorista": {
-        "bcra_kw": [["tipo", "cambio", "mayorista"], ["3500"]],
-        "bcra_evitar": ["real", "multilateral"],
-        "gob_ids": ["168.1_T_CAMBIOR_D_0_0_26"],
-        "gob_queries": ["tipo cambio mayorista 3500", "tipo cambio referencia comunicacion 3500"],
-        "gob_requerir_grupos": [["tipo cambio"], ["3500", "mayorista", "referencia"]],
-        "gob_evitar": ["real", "multilateral"],
-        "universo": "BCRA — Tipo de Cambio Mayorista de Referencia (Com. A 3500)",
-        "unidad": "$ por USD",
-        "moneda": "ARS/USD",
-        "clasificacion": "Precio",
-        "tipo": "stock",
-    },
-    "itcrm": {
-        "bcra_kw": [["itcrm"], ["tipo", "cambio", "real", "multilateral"]],
-        "bcra_evitar": ["bilateral"],
-        "gob_ids": ["116.3_ITCRM_0_0_7"],
-        "gob_queries": ["indice tipo cambio real multilateral", "itcrm bcra"],
-        "gob_requerir_grupos": [["multilateral", "itcrm"]],
-        "gob_evitar": ["bilateral"],
-        "universo": "BCRA — Índice de Tipo de Cambio Real Multilateral",
-        "unidad": "Índice (17-dic-2015=100)",
-        "moneda": "Índice real",
-        "clasificacion": "Índice",
-        "tipo": "stock",
-    },
-    "tasa_adelantos": {
-        "bcra_kw": [["adelantos", "cuenta", "corriente"]],
-        "bcra_evitar": ["transitorios"],
-        "gob_ids": ["89.2_TS_INTEL_0_0_32"],
-        "gob_queries": ["tasa interes adelantos cuenta corriente", "adelantos cuenta corriente empresas tasa"],
-        "gob_requerir_grupos": [["adelantos"], ["cuenta corriente"]],
-        "gob_evitar": ["transitorios"],
-        "universo": "Sistema Financiero — Tasa activa adelantos en cuenta corriente",
-        "unidad": "% TNA",
-        "moneda": "Adimensional (%)",
-        "clasificacion": "Tasa",
-        "tipo": "stock",
-    },
-    "rem_inflacion_12m": {
-        "bcra_kw": [["rem", "12"], ["expectativas", "inflacion", "12"]],
-        "bcra_evitar": [],
-        "gob_ids": ["430.1_MEDIANA_IP_12_M_0_0_27", "168.1_REM_IPC_12M_0_0_24"],
-        "gob_queries": [
-            "rem inflacion proximos 12 meses mediana",
-            "relevamiento expectativas mercado inflacion 12 meses",
-        ],
-        "gob_requerir_grupos": [["rem", "expectativas"], ["12 meses", "interanual"], ["inflacion", "ipc"]],
-        "gob_evitar": [],
-        "universo": "BCRA — REM Mediana Expectativa Inflación 12 meses",
-        "unidad": "% i.a.",
-        "moneda": "Adimensional (%)",
-        "clasificacion": "Expectativa",
-        "tipo": "stock",
-    },
-    "rem_inflacion_1m": {
-        "bcra_kw": [["rem", "mensual"], ["expectativas", "inflacion", "proximo"]],
-        "bcra_evitar": ["12"],
-        "gob_ids": ["430.1_MEDIANA_IP_1_M_0_0_26"],
-        "gob_queries": [
-            "rem inflacion proximo mes mediana",
-            "relevamiento expectativas mercado inflacion mensual",
-        ],
-        "gob_requerir_grupos": [["rem", "expectativas"], ["mensual", "proximo mes", "1 mes"], ["inflacion", "ipc"]],
-        "gob_evitar": ["12 meses", "interanual"],
-        "universo": "BCRA — REM Mediana Expectativa Inflación Próximo Mes",
-        "unidad": "% mensual",
-        "moneda": "Adimensional (%)",
-        "clasificacion": "Expectativa",
-        "tipo": "stock",
-    },
-    "titulos_publicos_bancos": {
-        "bcra_kw": [["titulos", "publicos", "entidades"]],
-        "bcra_evitar": ["extranjera", "dolares"],
-        "gob_ids": [],
-        "gob_queries": ["titulos publicos entidades financieras pesos", "tenencia titulos publicos bancos pesos"],
-        "gob_requerir_grupos": [["titulos publicos"], ["entidades", "bancos"]],
-        "gob_evitar": ["extranjera", "dolares"],
-        "universo": "Sistema Financiero — Cartera de títulos públicos en pesos",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "clasificacion": "Stock",
-        "tipo": "stock",
-    },
-    "titulos_publicos_bcra": {
-        "bcra_kw": [["titulos", "publicos", "bcra"]],
-        "bcra_evitar": ["extranjera", "dolares"],
-        "gob_ids": [],
-        "gob_queries": ["titulos publicos activo bcra pesos", "tenencia titulos publicos bcra"],
-        "gob_requerir_grupos": [["titulos publicos"], ["bcra"]],
-        "gob_evitar": ["extranjera", "dolares", "entidades"],
-        "universo": "BCRA — Títulos públicos en activo",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "clasificacion": "Stock",
-        "tipo": "stock",
-    },
-}
+    ultimo_motivo = "Sin datos"
+    for sid in candidatos_ids[:8]:
+        s, meta, status = descargar_serie_datos_gob(sid, start_date=start_date)
+        if s.empty:
+            ultimo_motivo = status
+            continue
+
+        titulo = meta.get("title") or sid
+        desc = meta.get("description") or ""
+        unidad = meta.get("units") or cfg.get("unidad", "")
+        freq = meta.get("frequency") or ""
+
+        if frecuencia_req == "Mensual" and not es_frecuencia_mensual_valida(sid, freq, titulo):
+            ultimo_motivo = f"Descartado {sid}: frecuencia no mensual ({freq or 'ID trimestral/anual'})"
+            continue
+
+        blob = normalizar_texto(f"{sid} {titulo} {desc} {unidad}")
+        if any(bad in blob for bad in evitar if bad):
+            ultimo_motivo = f"Descartado {sid} ({titulo}): contiene término excluido"
+            continue
+        if requerir and not all(req in blob for req in requerir if req):
+            ultimo_motivo = f"Descartado {sid} ({titulo}): no cumple palabras requeridas tras normalizar"
+            continue
+        if unidad_req and unidad and not any(u in normalizar_texto(unidad) for u in unidad_req):
+            ultimo_motivo = f"Descartado {sid}: unidad '{unidad}' incompatible"
+            continue
+
+        if frecuencia_req == "Trimestral":
+            s_m = s.resample("QS").last()
+        elif cfg.get("tipo") == "flujo":
+            s_m = s.resample("MS").sum(min_count=1)
+        else:
+            s_m = s.resample("MS").last()
+
+        if int(s_m.notna().sum()) < min_obs:
+            ultimo_motivo = f"Descartado {sid}: observaciones insuficientes ({int(s_m.notna().sum())} < {min_obs})"
+            continue
+
+        return s_m, sid, titulo, unidad, "Descubierto y validado en catálogo Datos Argentina"
+
+    return (
+        pd.Series(dtype=float),
+        "",
+        cfg.get("query", nombre),
+        cfg.get("unidad", ""),
+        ultimo_motivo,
+    )
 
 
 # ==============================================================================
-# 3. EXTRACTORES ESPECIALIZADOS (BCRA V2.0, TAMAR, SALARIOS INDEC, FRED, FX)
+# 2. CONECTOR DIRECTO BCRA (CON PAGINACIÓN Y VALIDACIÓN DE CATÁLOGO)
 # ==============================================================================
+
 
 def obtener_catalogo_bcra() -> list[dict]:
+    """Obtiene el catálogo vigente de variables monetarias del BCRA (v3.0 con fallback v2.0)."""
     urls = [
-        "https://api.bcra.gob.ar/estadisticas/v2.0/PrincipalesVariables",
-        "https://api.bcra.gob.ar/estadisticas/v2.0/datosvariable",
+        "https://api.bcra.gob.ar/estadisticas/v3.0/monetarias",
+        "https://api.bcra.gob.ar/estadisticas/v2.0/principalesvariables",
     ]
-    for url in urls:
+    for u in urls:
         try:
-            r = SESSION.get(url, timeout=18, verify=False)
+            r = SESSION.get(u, timeout=20, verify=False)
             if r.status_code == 200:
-                data = r.json().get("results", [])
-                if data:
-                    return data
+                js = r.json()
+                res = js.get("results", [])
+                if isinstance(res, list) and len(res) > 0:
+                    return res
         except Exception:
             continue
     return []
 
 
-def descargar_bcra_directo(
-    catalogo: list[dict],
-    grupos_palabras: list[list[str]],
-    evitar_palabras: list[str] | None = None,
-    ids_bloqueados: list[int] | None = None,
-    solo_positivos: bool = False,
-    min_valor_abs: float | None = None,
-    validar_como_flujo: bool = False,
+def descargar_variable_bcra_por_id(
+    id_var: int,
     desde: str = "2018-01-01",
-    hasta: str = "2026-12-31",
-) -> tuple[pd.Series, str, str, str]:
-    if not catalogo:
-        return pd.Series(dtype=float), "", "", "Catálogo BCRA v2.0 no accesible"
+    hasta: str | None = None,
+) -> tuple[pd.Series, str | None, str]:
+    """
+    Descarga la serie completa de una variable BCRA paginando offset/limit para no perder
+    historia 2018–2026. Retorna (serie_diaria, ultima_fecha_diaria_str, estado).
+    """
+    if hasta is None:
+        hasta = pd.Timestamp.today().strftime("%Y-%m-%d")
 
-    evitar_n = [normalizar_texto(e) for e in (evitar_palabras or [])]
-    bloqueados = set(ids_bloqueados or [])
+    fechas = []
+    valores = []
+    offset = 0
+    limit = 3000
 
-    for item in catalogo:
-        id_var = item.get("idVariable")
-        if id_var in bloqueados:
-            continue
-        desc = item.get("descripcion", "") or ""
-        desc_n = normalizar_texto(desc)
-        if any(ev in desc_n for ev in evitar_n):
-            continue
-
-        match = False
-        for grupo in grupos_palabras:
-            if all(normalizar_texto(w) in desc_n for w in grupo):
-                match = True
-                break
-        if not match:
-            continue
-
-        url = f"https://api.bcra.gob.ar/estadisticas/v2.0/datosvariable/{id_var}/{desde}/{hasta}"
+    # Intentar v3.0 paginado
+    exito_v3 = False
+    while True:
+        url = f"https://api.bcra.gob.ar/estadisticas/v3.0/monetarias/{id_var}"
+        params = {"desde": desde, "hasta": hasta, "limit": limit, "offset": offset}
         try:
-            r = SESSION.get(url, timeout=18, verify=False)
+            r = SESSION.get(url, params=params, timeout=25, verify=False)
             if r.status_code != 200:
-                continue
-            res = r.json().get("results", [])
+                break
+            js = r.json()
+            res = js.get("results", [])
             if not res:
-                continue
-            fechas = [x["fecha"] for x in res if x.get("valor") is not None]
-            vals = [float(x["valor"]) for x in res if x.get("valor") is not None]
-            if not fechas:
-                continue
-            s = pd.Series(vals, index=pd.to_datetime(fechas), dtype=float).sort_index()
-            s = s[~s.index.duplicated(keep="last")]
-            if solo_positivos:
-                s = s[s > 0]
-            if min_valor_abs is not None and s.abs().median() < min_valor_abs:
-                continue
-            if validar_como_flujo and es_serie_stock_en_lugar_de_flujo(s, desc):
-                continue
-            if len(s.dropna()) >= 3:
-                return s, str(id_var), desc, f"BCRA API v2.0 (idVariable={id_var})"
+                exito_v3 = len(fechas) > 0
+                break
+            exito_v3 = True
+            for item in res:
+                f = item.get("fecha")
+                v = item.get("valor")
+                if f is not None and v is not None:
+                    fechas.append(f)
+                    valores.append(float(v))
+            if len(res) < limit:
+                break
+            offset += limit
         except Exception:
+            break
+
+    # Fallback a v2.0 si v3.0 falló
+    if not exito_v3:
+        url_v2 = f"https://api.bcra.gob.ar/estadisticas/v2.0/DatosVariable/{id_var}/{desde}/{hasta}"
+        try:
+            r = SESSION.get(url_v2, timeout=25, verify=False)
+            if r.status_code == 200:
+                res = r.json().get("results", [])
+                for item in res:
+                    f = item.get("fecha")
+                    v = item.get("valor")
+                    if f is not None and v is not None:
+                        fechas.append(f)
+                        valores.append(float(v))
+        except Exception as exc:
+            return pd.Series(dtype=float), None, f"Error conexión BCRA id={id_var}: {exc}"
+
+    if not fechas:
+        return pd.Series(dtype=float), None, f"BCRA id={id_var} sin datos en {desde}..{hasta}"
+
+    s = pd.Series(valores, index=pd.to_datetime(fechas), name=f"bcra_{id_var}").sort_index()
+    s = s[~s.index.duplicated(keep="last")]
+    ult_diaria = s.index.max().strftime("%Y-%m-%d")
+    return s, ult_diaria, "ok"
+
+
+def resolver_variable_bcra(
+    catalogo: list[dict],
+    ids_preferidos: list[int],
+    grupos_kw: list[list[str]],
+    evitar_kw: list[str] | None = None,
+    desde: str = "2018-01-01",
+    hasta: str | None = None,
+) -> tuple[pd.Series, str, str, str | None, str]:
+    """
+    Resuelve una variable del BCRA verificando primero los IDs conocidos contra el catálogo
+    (para evitar colisiones de ID) y buscando luego por grupos de palabras clave normalizadas.
+    Retorna: (serie_diaria, id_str, descripcion_oficial, ultima_fecha_diaria, nota)
+    """
+    evitar_norm = [normalizar_texto(w) for w in (evitar_kw or [])]
+    cat_by_id = {int(item["idVariable"]): item for item in catalogo if "idVariable" in item}
+
+    # 1. Verificar IDs preferidos contra catálogo
+    for vid in ids_preferidos:
+        item = cat_by_id.get(int(vid))
+        desc = item.get("descripcion", f"Variable BCRA {vid}") if item else f"Variable BCRA {vid}"
+        desc_norm = normalizar_texto(desc)
+        if item and evitar_norm and any(bad in desc_norm for bad in evitar_norm if bad):
             continue
+        # Si hay catálogo y el ID tiene descripción, validar que coincida con al menos un grupo de keywords
+        if item and grupos_kw:
+            coincide = any(
+                all(normalizar_texto(k) in desc_norm for k in grp)
+                for grp in grupos_kw
+            )
+            if not coincide:
+                continue
+        s, ult_d, st = descargar_variable_bcra_por_id(int(vid), desde=desde, hasta=hasta)
+        if not s.empty:
+            return s, str(vid), desc, ult_d, f"BCRA API directa (id={vid})"
 
-    return pd.Series(dtype=float), "", "", "Sin coincidencia en catálogo BCRA v2.0"
+    # 2. Búsqueda por palabras clave en el catálogo BCRA
+    for grp in grupos_kw:
+        grp_norm = [normalizar_texto(k) for k in grp]
+        for item in catalogo:
+            vid = item.get("idVariable")
+            desc = item.get("descripcion", "")
+            desc_norm = normalizar_texto(desc)
+            if evitar_norm and any(bad in desc_norm for bad in evitar_norm if bad):
+                continue
+            if all(k in desc_norm for k in grp_norm):
+                s, ult_d, st = descargar_variable_bcra_por_id(int(vid), desde=desde, hasta=hasta)
+                if not s.empty:
+                    return s, str(vid), desc, ult_d, f"BCRA API catálogo (id={vid})"
 
-
-def verificar_unidad_explicita(s: pd.Series, nombre: str, cfg: dict, alertas: list) -> pd.Series:
-    """Verifica escala implícita (miles vs. millones) sin transformaciones silenciosas."""
-    if s.empty:
-        return s
-    unidad = cfg.get("unidad", "")
-    med = s.dropna().abs().median()
-    if "Millones de $" in unidad and nombre in ("base_monetaria", "m2_privado", "depositos_privados_pesos_total", "prestamos_privado_pesos"):
-        # En Argentina 2018-2026 la BM está en millones de $ (> 900.000). Si viene en miles (> 900.000.000), convertir y alertar.
-        if med > 5e8:
-            alertas.append(f"ADVERTENCIA escala [{nombre}]: mediana {med:,.0f} detectada en miles de $; reescalada a millones de $ (/1000).")
-            return s / 1000.0
-    return s
-
-
-def obtener_tasa_tamar_pura(catalogo_bcra: list[dict], start_date: str, hoy: str) -> tuple[pd.Series, pd.Series, dict]:
-    """Obtiene tasa pasiva TAMAR (o TM20/BADLAR privada oficial sin mezclar escalas)."""
-    s_raw, sid, desc, origen = descargar_bcra_directo(
-        catalogo_bcra,
-        grupos_palabras=[["tamar", "privados"], ["tamar"], ["tm20", "privados"], ["badlar", "privados"]],
-        evitar_palabras=["dolar", "extranjera", "tea"],
-        solo_positivos=True,
-        desde=start_date,
-        hasta=hoy,
+    return (
+        pd.Series(dtype=float),
+        "",
+        " / ".join(" ".join(g) for g in grupos_kw),
+        None,
+        "No encontrado en catálogo BCRA vigente",
     )
-    fuente_txt = "BCRA API v2.0"
-    if s_raw.empty:
-        s_raw, sid, desc, origen = resolver_datos_gob(
-            nombre="tasa_plazo_fijo",
-            ids_candidatos=["89.2_TS_INTEL_0_0_29", "89.2_TS_INTEL_0_0_30"],
-            queries=["tasa interes tamar bancos privados", "tasa badlar bancos privados tna"],
-            requerir_grupos=[["tamar", "badlar", "tm20"], ["privados"]],
-            evitar=["dolares", "extranjera", "tea"],
-            start_date=start_date,
-        )
-        fuente_txt = "Datos Argentina (BCRA)"
-
-    if not s_raw.empty:
-        s_prom = s_raw.resample("MS").mean()
-        s_fin = s_raw.resample("MS").last()
-        meta = {
-            "id": sid,
-            "nombre_completo": desc,
-            "organismo": "BCRA",
-            "fuente": fuente_txt,
-            "universo": "Bancos privados — Depósitos a plazo fijo mayoristas (TAMAR / BADLAR)",
-            "unidad": "% TNA",
-            "moneda": "Adimensional (%)",
-            "frecuencia": "Mensual (prom. y fin de mes)",
-            "clasificacion": "Tasa",
-            "estado": "ok",
-            "n_obs": int(s_prom.notna().sum()),
-            "primera_obs": s_prom.dropna().index.min().strftime("%Y-%m-%d"),
-            "ultima_obs": s_prom.dropna().index.max().strftime("%Y-%m-%d"),
-            "ultimo_valor": round(float(s_prom.dropna().iloc[-1]), 2),
-            "nota": origen,
-        }
-        return s_prom, s_fin, meta
-
-    return pd.Series(dtype=float), pd.Series(dtype=float), {
-        "id": "",
-        "nombre_completo": "Tasa pasiva TAMAR / BADLAR bancos privados",
-        "organismo": "BCRA",
-        "fuente": fuente_txt,
-        "universo": "Bancos privados",
-        "unidad": "% TNA",
-        "moneda": "Adimensional (%)",
-        "frecuencia": "Mensual",
-        "clasificacion": "Tasa",
-        "estado": "error",
-        "n_obs": 0,
-        "primera_obs": None,
-        "ultima_obs": None,
-        "ultimo_valor": None,
-        "nota": origen,
-    }
 
 
-def obtener_salarios_privado_registrado_indec(start_date: str) -> tuple[pd.Series, dict]:
-    s, sid, desc, origen = resolver_datos_gob(
-        nombre="indice_salarios_priv_reg",
-        ids_candidatos=["149.1_SOR_PRIV_0_0_21", "149.1_S_PRIV_REG_0_0_24"],
-        queries=[
-            "indice salarios sector privado registrado indec",
-            "indice salarios privado registrado",
-        ],
-        requerir_grupos=[["salarios"], ["privado"], ["registrado"]],
-        evitar=["variacion", "publico", "no registrado"],
-        preferir=["indice", "registrado"],
-        start_date=start_date,
-    )
-    if not s.empty:
-        s_m = s.resample("MS").last()
-        return s_m, {
-            "id": sid,
-            "nombre_completo": desc,
-            "organismo": "INDEC",
-            "fuente": "Datos Argentina (INDEC)",
-            "universo": "Trabajadores registrados del sector privado",
-            "unidad": "Índice (Oct 2016=100)",
-            "moneda": "ARS",
-            "frecuencia": "Mensual",
-            "clasificacion": "Índice",
-            "estado": "ok",
-            "n_obs": int(s_m.notna().sum()),
-            "primera_obs": s_m.dropna().index.min().strftime("%Y-%m-%d"),
-            "ultima_obs": s_m.dropna().index.max().strftime("%Y-%m-%d"),
-            "ultimo_valor": round(float(s_m.dropna().iloc[-1]), 2),
-            "nota": origen,
-        }
-    return pd.Series(dtype=float), {
-        "id": "",
-        "nombre_completo": "Índice de salarios sector privado registrado (INDEC)",
+# ==============================================================================
+# 3. CONFIGURACIÓN EXPLÍCITA DE SERIES (SIN IDs FABRICADOS)
+# ==============================================================================
+
+SERIES_CRITICAS = {"base_monetaria", "m2_privado", "ipc_general", "tc_mayorista"}
+
+SERIES_INDEC_CONFIG = {
+    "ipc_general": {
+        "ids_conocidos": ["148.3_INIVELNAL_DICI_M_26"],
+        "query": "ipc nivel general nacional diciembre 2016",
+        "requerir": ["nivel general"],
+        "evitar": ["variacion", "interanual", "gba", "pampeana", "cuyo", "nea", "noa", "patagonia"],
+        "preferir": ["nacional", "diciembre 2016"],
         "organismo": "INDEC",
-        "fuente": "Datos Argentina (INDEC)",
-        "universo": "Trabajadores privados registrados",
-        "unidad": "Índice",
-        "moneda": "ARS",
+        "universo": "Total Nacional — Nivel General",
+        "unidad": "Índice (Dic 2016=100)",
         "frecuencia": "Mensual",
         "clasificacion": "Índice",
-        "estado": "pendiente",
-        "n_obs": 0,
-        "primera_obs": None,
-        "ultima_obs": None,
-        "ultimo_valor": None,
-        "nota": origen,
-    }
+    },
+    "ipc_nucleo": {
+        "ids_conocidos": ["148.3_INUCLEONAL_DICI_M_19"],
+        "query": "ipc nucleo nacional diciembre 2016",
+        "requerir": ["nucleo"],
+        "evitar": ["variacion", "interanual", "gba", "pampeana", "cuyo", "nea", "noa", "patagonia"],
+        "preferir": ["nacional", "diciembre 2016"],
+        "organismo": "INDEC",
+        "universo": "Total Nacional — Categoría Núcleo",
+        "unidad": "Índice (Dic 2016=100)",
+        "frecuencia": "Mensual",
+        "clasificacion": "Índice",
+    },
+    "ipc_regulados": {
+        "ids_conocidos": ["148.3_IREGULANAL_DICI_M_22"],
+        "query": "ipc regulados nacional diciembre 2016",
+        "requerir": ["regulados"],
+        "evitar": ["variacion", "interanual", "gba", "pampeana", "cuyo", "nea", "noa", "patagonia"],
+        "preferir": ["nacional", "diciembre 2016"],
+        "organismo": "INDEC",
+        "universo": "Total Nacional — Categoría Regulados",
+        "unidad": "Índice (Dic 2016=100)",
+        "frecuencia": "Mensual",
+        "clasificacion": "Índice",
+    },
+    "ipc_bienes": {
+        "ids_conocidos": ["148.3_IBIENESNAL_DICI_M_19"],
+        "query": "ipc bienes nacional mensual diciembre 2016",
+        "requerir": ["bienes"],
+        "evitar": ["variacion", "interanual", "gba", "trimestral"],
+        "preferir": ["nacional", "diciembre 2016", "bienes"],
+        "organismo": "INDEC",
+        "universo": "Total Nacional — Bienes",
+        "unidad": "Índice (Dic 2016=100)",
+        "frecuencia": "Mensual",
+        "clasificacion": "Índice",
+    },
+    "ipc_servicios": {
+        "ids_conocidos": ["148.3_ISERVICNAL_DICI_M_22"],
+        "query": "ipc servicios nacional mensual diciembre 2016",
+        "requerir": ["servicios"],
+        "evitar": ["variacion", "interanual", "gba", "trimestral"],
+        "preferir": ["nacional", "diciembre 2016", "servicios"],
+        "organismo": "INDEC",
+        "universo": "Total Nacional — Servicios",
+        "unidad": "Índice (Dic 2016=100)",
+        "frecuencia": "Mensual",
+        "clasificacion": "Índice",
+    },
+    "emae_se": {
+        "ids_conocidos": ["143.3_NO_PR_2004_A_31"],
+        "query": "emae desestacionalizado indice 2004",
+        "requerir": ["desestacionalizado"],
+        "evitar": ["variacion", "tendencia"],
+        "preferir": ["emae", "desestacionalizado"],
+        "organismo": "INDEC",
+        "universo": "Estimador Mensual de Actividad Económica (Desestacionalizado)",
+        "unidad": "Índice (2004=100)",
+        "frecuencia": "Mensual",
+        "clasificacion": "Índice",
+    },
+    "indice_salarios_total": {
+        "ids_conocidos": ["149.1_TL_INDIIOS_OCTU_0_21"],
+        "query": "indice salarios total octubre 2016",
+        "requerir": ["salarios"],
+        "evitar": ["variacion", "publico"],
+        "preferir": ["total", "octubre 2016"],
+        "organismo": "INDEC",
+        "universo": "Índice de Salarios Total (INDEC · incluye sector no registrado)",
+        "unidad": "Índice (Oct 2016=100)",
+        "frecuencia": "Mensual",
+        "clasificacion": "Índice",
+    },
+    "pib_nominal_trimestral": {
+        "ids_conocidos": ["9.2_PPC_2004_T_21", "9.1_PPC_2004_T_20"],
+        "query": "producto interno bruto precios corrientes millones",
+        "requerir": ["precios corrientes"],
+        "evitar": ["variacion", "dolares", "per capita", "constantes"],
+        "preferir": ["producto interno bruto", "millones"],
+        "organismo": "INDEC",
+        "universo": "Cuentas Nacionales — PIB a precios corrientes",
+        "unidad": "Millones de $",
+        "frecuencia": "Trimestral",
+        "clasificacion": "Flujo trimestral",
+    },
+}
+
+SERIES_DATOS_GOB_MON_FISCAL = {
+    "depositos_gob_nac_bcra": {
+        "ids_conocidos": ["300.1_AP_PAS_DEPROS_0_M_30"],
+        "query": "depositos gobierno nacional bcra millones",
+        "requerir": ["depositos", "gobierno", "nacional"],
+        "evitar": ["dolares", "extranjera", "provincial"],
+        "preferir": ["gobierno nacional", "otros"],
+        "organismo": "BCRA / Datos Argentina",
+        "universo": "BCRA — Depósitos del Gobierno Nacional y otros en pesos",
+        "unidad": "Millones de $",
+        "frecuencia": "Mensual",
+        "clasificacion": "Stock",
+        "tipo": "stock",
+    },
+    "m2_privado_gob": {
+        "ids_conocidos": ["331.2_SALDO_M2_PR_0_M_22"],
+        "query": "m2 privado pesos millones bcra",
+        "requerir": ["m2", "privado"],
+        "evitar": ["variacion", "dolares", "interanual"],
+        "preferir": ["m2", "privado", "pesos"],
+        "organismo": "BCRA / Datos Argentina",
+        "universo": "Sector privado no financiero en pesos (M2)",
+        "unidad": "Millones de $",
+        "frecuencia": "Mensual",
+        "clasificacion": "Stock",
+        "tipo": "stock",
+    },
+    "m3_privado_gob": {
+        "ids_conocidos": ["331.2_SALDO_M3_PR_0_M_22"],
+        "query": "m3 privado pesos millones bcra",
+        "requerir": ["m3", "privado"],
+        "evitar": ["variacion", "dolares", "interanual"],
+        "preferir": ["m3", "privado", "pesos"],
+        "organismo": "BCRA / Datos Argentina",
+        "universo": "Sector privado no financiero en pesos (M3 = M2 + Plazo Fijo)",
+        "unidad": "Millones de $",
+        "frecuencia": "Mensual",
+        "clasificacion": "Stock",
+        "tipo": "stock",
+    },
+    "depositos_privados_pesos": {
+        "ids_conocidos": [],
+        "query": "depositos sector privado pesos millones bcra",
+        "requerir": ["depositos", "privado", "pesos"],
+        "evitar": ["variacion", "dolares", "extranjera", "tasa"],
+        "preferir": ["sector privado", "pesos", "total"],
+        "organismo": "BCRA / Datos Argentina",
+        "universo": "Depósitos del sector privado no financiero en pesos",
+        "unidad": "Millones de $",
+        "frecuencia": "Mensual",
+        "clasificacion": "Stock",
+        "tipo": "stock",
+    },
+    "depositos_vista_privados": {
+        "ids_conocidos": [],
+        "query": "depositos a la vista sector privado pesos millones",
+        "requerir": ["depositos", "vista", "privado"],
+        "evitar": ["variacion", "dolares", "extranjera"],
+        "preferir": ["vista", "privado", "pesos"],
+        "organismo": "BCRA / Datos Argentina",
+        "universo": "Depósitos a la vista del sector privado en pesos",
+        "unidad": "Millones de $",
+        "frecuencia": "Mensual",
+        "clasificacion": "Stock",
+        "tipo": "stock",
+    },
+    "depositos_plazo_privados": {
+        "ids_conocidos": [],
+        "query": "depositos plazo fijo sector privado pesos millones",
+        "requerir": ["plazo", "privado"],
+        "evitar": ["variacion", "dolares", "extranjera", "tasa", "uva"],
+        "preferir": ["plazo", "privado", "pesos"],
+        "organismo": "BCRA / Datos Argentina",
+        "universo": "Depósitos a plazo fijo del sector privado en pesos",
+        "unidad": "Millones de $",
+        "frecuencia": "Mensual",
+        "clasificacion": "Stock",
+        "tipo": "stock",
+    },
+    "prestamos_privado_pesos": {
+        "ids_conocidos": ["331.2_SALDO_PR_PR_0_M_26"],
+        "query": "prestamos sector privado pesos millones bcra",
+        "requerir": ["prestamos", "privado"],
+        "evitar": ["variacion", "dolares", "extranjera", "tasa"],
+        "preferir": ["prestamos", "sector privado", "pesos"],
+        "organismo": "BCRA / Datos Argentina",
+        "universo": "Préstamos al sector privado no financiero en pesos",
+        "unidad": "Millones de $",
+        "frecuencia": "Mensual",
+        "clasificacion": "Stock",
+        "tipo": "stock",
+    },
+    "resultado_primario_spn": {
+        "ids_conocidos": [],
+        "query": "resultado primario sector publico nacional base caja millones",
+        "requerir": ["resultado", "primario"],
+        "evitar": ["pib", "porcentaje", "provincial", "acumulado"],
+        "preferir": ["resultado primario", "sector publico nacional"],
+        "organismo": "MECON · Secretaría de Hacienda",
+        "universo": "Sector Público Nacional — Base Caja (Mensual)",
+        "unidad": "Millones de $",
+        "frecuencia": "Mensual",
+        "clasificacion": "Flujo",
+        "tipo": "flujo",
+    },
+    "resultado_financiero_spn": {
+        "ids_conocidos": [],
+        "query": "resultado financiero sector publico nacional base caja millones",
+        "requerir": ["resultado", "financiero"],
+        "evitar": ["pib", "porcentaje", "provincial", "acumulado"],
+        "preferir": ["resultado financiero", "sector publico nacional"],
+        "organismo": "MECON · Secretaría de Hacienda",
+        "universo": "Sector Público Nacional — Base Caja (Mensual)",
+        "unidad": "Millones de $",
+        "frecuencia": "Mensual",
+        "clasificacion": "Flujo",
+        "tipo": "flujo",
+    },
+    "colocaciones_deuda_pesos": {
+        "ids_conocidos": [],
+        "query": "colocaciones deuda tesoro pesos valor efectivo millones",
+        "requerir": ["colocaciones"],
+        "evitar": ["dolares", "externa", "provincial"],
+        "preferir": ["pesos", "efectivo"],
+        "organismo": "MECON · Secretaría de Finanzas",
+        "universo": "Licitaciones de deuda del Tesoro Nacional en pesos",
+        "unidad": "Millones de $",
+        "frecuencia": "Mensual",
+        "clasificacion": "Flujo",
+        "tipo": "flujo",
+    },
+    "vencimientos_deuda_pesos": {
+        "ids_conocidos": [],
+        "query": "vencimientos deuda tesoro pesos millones",
+        "requerir": ["vencimientos"],
+        "evitar": ["dolares", "externa", "provincial"],
+        "preferir": ["deuda", "pesos"],
+        "organismo": "MECON · Secretaría de Finanzas",
+        "universo": "Vencimientos de deuda del Tesoro Nacional en pesos",
+        "unidad": "Millones de $",
+        "frecuencia": "Mensual",
+        "clasificacion": "Flujo",
+        "tipo": "flujo",
+    },
+    "vencimientos_deuda_dolares": {
+        "ids_conocidos": [],
+        "query": "vencimientos deuda moneda extranjera dolares millones",
+        "requerir": ["vencimientos"],
+        "evitar": ["pesos", "provincial"],
+        "preferir": ["dolares", "moneda extranjera"],
+        "organismo": "MECON · Secretaría de Finanzas",
+        "universo": "Servicios de deuda del Tesoro en moneda extranjera",
+        "unidad": "Millones de USD",
+        "frecuencia": "Mensual",
+        "clasificacion": "Flujo",
+        "tipo": "flujo",
+    },
+    "rem_inflacion_12m_gob": {
+        "ids_conocidos": ["430.1_MEDIANA_IP_12_M_0_0_27"],
+        "query": "rem inflacion proximos 12 meses mediana",
+        "requerir": ["rem", "12"],
+        "evitar": ["nucleo", "promedio", "top 10"],
+        "preferir": ["mediana", "12 meses"],
+        "organismo": "BCRA / Datos Argentina",
+        "universo": "REM — Mediana expectativa inflación próximos 12 meses",
+        "unidad": "% i.a.",
+        "frecuencia": "Mensual",
+        "clasificacion": "Expectativa",
+        "tipo": "stock",
+    },
+    "rem_inflacion_1m_gob": {
+        "ids_conocidos": [],
+        "query": "rem inflacion proximo mes mediana",
+        "requerir": ["rem", "mediana"],
+        "evitar": ["12", "nucleo", "promedio", "interanual"],
+        "preferir": ["proximo mes", "mensual"],
+        "organismo": "BCRA / Datos Argentina",
+        "universo": "REM — Mediana expectativa inflación próximo mes",
+        "unidad": "% mensual",
+        "frecuencia": "Mensual",
+        "clasificacion": "Expectativa",
+        "tipo": "stock",
+    },
+}
 
 
-def obtener_ipc_eeuu_fred(start_date: str) -> tuple[pd.Series, dict]:
+# ==============================================================================
+# 4. CONECTORES ESPECÍFICOS: REM, ITCRM, FRED CPI, DÓLARES FINANCIEROS E INSTRUMENTOS
+# ==============================================================================
+
+
+def obtener_ipc_eeuu_fred(start_date: str = "2018-01-01") -> tuple[pd.Series, dict]:
+    """Descarga CPIAUCSL directamente en CSV desde FRED (St. Louis Fed)."""
     url = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCSL"
     try:
-        r = SESSION.get(url, timeout=18)
-        if r.status_code == 200 and len(r.text) > 100:
-            from io import StringIO
-            df_fred = pd.read_csv(StringIO(r.text))
-            col_fecha = df_fred.columns[0]
-            col_val = df_fred.columns[1]
-            df_fred[col_fecha] = pd.to_datetime(df_fred[col_fecha], errors="coerce")
-            df_fred[col_val] = pd.to_numeric(df_fred[col_val], errors="coerce")
-            df_fred = df_fred.dropna(subset=[col_fecha, col_val]).set_index(col_fecha)
-            s = df_fred[col_val].resample("MS").last()
+        r = SESSION.get(url, timeout=20, verify=False)
+        if r.status_code == 200 and "CPIAUCSL" in r.text:
+            df_fred = pd.read_csv(io.StringIO(r.text))
+            date_col = df_fred.columns[0]
+            val_col = df_fred.columns[1]
+            df_fred[date_col] = pd.to_datetime(df_fred[date_col], errors="coerce")
+            df_fred[val_col] = pd.to_numeric(df_fred[val_col], errors="coerce")
+            df_fred = df_fred.dropna(subset=[date_col, val_col]).set_index(date_col)
+            s = df_fred[val_col].resample("MS").last()
             s = s[s.index >= pd.to_datetime(start_date)]
             if not s.empty:
                 return s, {
                     "id": "CPIAUCSL",
-                    "nombre_completo": "Consumer Price Index for All Urban Consumers (U.S. BLS / FRED)",
-                    "organismo": "U.S. BLS / FRED",
-                    "fuente": "FRED St. Louis",
-                    "universo": "EE.UU. — Total Urbano",
+                    "nombre_completo": "Consumer Price Index for All Urban Consumers (U.S. City Average)",
+                    "organismo": "BLS / FRED St. Louis",
+                    "fuente": "FRED CSV directo",
                     "unidad": "Índice (1982-84=100)",
-                    "moneda": "USD",
-                    "frecuencia": "Mensual",
                     "clasificacion": "Índice",
                     "estado": "ok",
                     "n_obs": int(s.notna().sum()),
                     "primera_obs": s.index.min().strftime("%Y-%m-%d"),
                     "ultima_obs": s.index.max().strftime("%Y-%m-%d"),
+                    "ultima_fecha_diaria": s.index.max().strftime("%Y-%m-%d"),
                     "ultimo_valor": round(float(s.iloc[-1]), 3),
-                    "nota": "Descarga CSV directa FRED (CPIAUCSL)",
+                    "nota": "Descarga CSV directa desde FRED",
                 }
     except Exception as exc:
-        err_msg = str(exc)
+        err = str(exc)
     else:
-        err_msg = "Respuesta vacía FRED"
+        err = "Respuesta vacía o inválida de FRED"
 
     return pd.Series(dtype=float), {
         "id": "CPIAUCSL",
-        "nombre_completo": "CPI U.S. All Urban Consumers (FRED)",
-        "organismo": "U.S. BLS / FRED",
-        "fuente": "FRED St. Louis",
-        "universo": "EE.UU.",
+        "nombre_completo": "IPC EE.UU. (CPIAUCSL)",
+        "organismo": "BLS / FRED",
+        "fuente": "FRED CSV",
         "unidad": "Índice",
-        "moneda": "USD",
-        "frecuencia": "Mensual",
         "clasificacion": "Índice",
         "estado": "pendiente",
         "n_obs": 0,
         "primera_obs": None,
         "ultima_obs": None,
+        "ultima_fecha_diaria": None,
         "ultimo_valor": None,
-        "nota": f"No disponible ({err_msg})",
+        "nota": f"Pendiente de fuente: {err}",
     }
 
 
-def obtener_dolares_financieros(start_date: str) -> tuple[dict, dict]:
-    endpoints = {
-        "tc_ccl": "https://api.argentinadatos.com/v1/cotizaciones/dolares/contadoconliqui",
-        "tc_mep": "https://api.argentinadatos.com/v1/cotizaciones/dolares/bolsa",
-    }
-    res_series = {}
-    for pref, url in endpoints.items():
+def obtener_itcrm_oficial(catalogo_bcra: list[dict], start_date: str = "2018-01-01", hoy: str = "") -> tuple[pd.Series, pd.Series, dict]:
+    """
+    Intenta descargar el ITCRM oficial actualizado desde:
+    1) API BCRA catálogo,
+    2) Planilla oficial BCRA ITCRMSerie.xls / .xlsx,
+    3) Catálogo Datos Argentina.
+    """
+    # 1. API BCRA
+    s_bcra, vid, desc, ult_d, nota = resolver_variable_bcra(
+        catalogo_bcra,
+        ids_preferidos=[],
+        grupos_kw=[["itcrm"], ["tipo", "cambio", "real", "multilateral"]],
+        evitar_kw=["bilateral"],
+        desde=start_date,
+        hasta=hoy,
+    )
+    if not s_bcra.empty:
+        s_prom = s_bcra.resample("MS").mean()
+        s_fin = s_bcra.resample("MS").last()
+        return s_prom, s_fin, {
+            "id": vid,
+            "nombre_completo": desc,
+            "organismo": "BCRA",
+            "fuente": "BCRA API",
+            "unidad": "Índice (17-dic-2015=100)",
+            "clasificacion": "Índice",
+            "estado": "ok",
+            "n_obs": int(s_prom.notna().sum()),
+            "primera_obs": s_prom.dropna().index.min().strftime("%Y-%m-%d"),
+            "ultima_obs": s_prom.dropna().index.max().strftime("%Y-%m-%d"),
+            "ultima_fecha_diaria": ult_d,
+            "ultimo_valor": round(float(s_prom.dropna().iloc[-1]), 2),
+            "nota": nota,
+        }
+
+    # 2. Planilla oficial BCRA ITCRMSerie.xls
+    for url_xls in [
+        "https://www.bcra.gob.ar/Pdfs/PublicacionesEstadisticas/ITCRMSerie.xls",
+        "https://www.bcra.gob.ar/Pdfs/PublicacionesEstadisticas/ITCRMSerie.xlsx",
+    ]:
         try:
-            r = SESSION.get(url, timeout=18)
-            if r.status_code == 200:
-                data = r.json()
-                fechas = []
-                vals = []
-                for row in data:
-                    f = row.get("fecha")
-                    v = row.get("venta") if row.get("venta") is not None else row.get("compra")
-                    if f and v is not None and float(v) > 0:
-                        fechas.append(f)
-                        vals.append(float(v))
-                if fechas:
-                    s_d = pd.Series(vals, index=pd.to_datetime(fechas), dtype=float).sort_index()
-                    s_d = s_d[~s_d.index.duplicated(keep="last")]
-                    s_d = s_d[s_d.index >= pd.to_datetime(start_date)]
-                    res_series[f"{pref}_prom"] = s_d.resample("MS").mean()
-                    res_series[f"{pref}_fin"] = s_d.resample("MS").last()
+            r = SESSION.get(url_xls, timeout=25, verify=False)
+            if r.status_code == 200 and len(r.content) > 2000:
+                df_x = pd.read_excel(io.BytesIO(r.content), sheet_name=0)
+                # Buscar fila de encabezados con Fecha e ITCRM
+                header_row = None
+                for i in range(min(15, len(df_x))):
+                    row_str = " ".join(str(x).lower() for x in df_x.iloc[i].tolist())
+                    if "fecha" in row_str and "itcrm" in row_str:
+                        header_row = i
+                        break
+                if header_row is not None:
+                    df_x.columns = [str(c).strip() for c in df_x.iloc[header_row].tolist()]
+                    df_x = df_x.iloc[header_row + 1 :].copy()
+                    col_f = [c for c in df_x.columns if "fecha" in c.lower()][0]
+                    col_v = [c for c in df_x.columns if c.lower().strip() == "itcrm" or "itcrm" in c.lower()][0]
+                    df_x[col_f] = pd.to_datetime(df_x[col_f], errors="coerce")
+                    df_x[col_v] = pd.to_numeric(df_x[col_v], errors="coerce")
+                    df_x = df_x.dropna(subset=[col_f, col_v]).set_index(col_f).sort_index()
+                    df_x = df_x[df_x.index >= pd.to_datetime(start_date)]
+                    if not df_x.empty:
+                        ult_d = df_x.index.max().strftime("%Y-%m-%d")
+                        s_prom = df_x[col_v].resample("MS").mean()
+                        s_fin = df_x[col_v].resample("MS").last()
+                        return s_prom, s_fin, {
+                            "id": "ITCRMSerie.xls",
+                            "nombre_completo": "Índice de Tipo de Cambio Real Multilateral (Planilla Oficial BCRA)",
+                            "organismo": "BCRA",
+                            "fuente": "BCRA Planilla Oficial XLS",
+                            "unidad": "Índice (17-dic-2015=100)",
+                            "clasificacion": "Índice",
+                            "estado": "ok",
+                            "n_obs": int(s_prom.notna().sum()),
+                            "primera_obs": s_prom.dropna().index.min().strftime("%Y-%m-%d"),
+                            "ultima_obs": s_prom.dropna().index.max().strftime("%Y-%m-%d"),
+                            "ultima_fecha_diaria": ult_d,
+                            "ultimo_valor": round(float(s_prom.dropna().iloc[-1]), 2),
+                            "nota": f"Descargado desde {url_xls} (hasta {ult_d})",
+                        }
         except Exception:
             continue
 
-    if "tc_ccl_prom" in res_series and not res_series["tc_ccl_prom"].dropna().empty:
-        s_ccl = res_series["tc_ccl_prom"].dropna()
-        meta = {
-            "id": "CCL_MEP_ARGENTINADATOS",
-            "nombre_completo": "Cotizaciones implícitas Dólar CCL y Dólar MEP (ArgentinaDatos)",
-            "organismo": "Mercado implícito / ArgentinaDatos",
-            "fuente": "ArgentinaDatos API v1",
-            "universo": "Cotizaciones financieras diarias en pesos por USD",
-            "unidad": "$ por USD",
-            "moneda": "ARS/USD",
-            "frecuencia": "Mensual (prom. y fin de mes)",
-            "clasificacion": "Precio",
+    # 3. Fallback Datos Argentina
+    s_gob, sid, titulo, unidad, nota_gob = buscar_y_resolver_datos_gob(
+        "itcrm",
+        {
+            "ids_conocidos": ["116.4_TCRZE_2015_D_36_4"],
+            "query": "indice tipo de cambio real multilateral itcrm",
+            "requerir": ["itcrm"],
+            "evitar": ["bilateral"],
+            "preferir": ["multilateral", "itcrm"],
+            "frecuencia": "Mensual",
+            "unidad": "Índice (17-dic-2015=100)",
+        },
+        start_date=start_date,
+    )
+    if not s_gob.empty:
+        ult_m = s_gob.dropna().index.max().strftime("%Y-%m-%d")
+        return s_gob, s_gob, {
+            "id": sid,
+            "nombre_completo": titulo,
+            "organismo": "BCRA / Datos Argentina",
+            "fuente": "Datos Argentina (espejo)",
+            "unidad": unidad,
+            "clasificacion": "Índice",
             "estado": "ok",
-            "n_obs": int(s_ccl.notna().sum()),
-            "primera_obs": s_ccl.index.min().strftime("%Y-%m-%d"),
-            "ultima_obs": s_ccl.index.max().strftime("%Y-%m-%d"),
-            "ultimo_valor": round(float(s_ccl.iloc[-1]), 2),
-            "nota": "Promedio mensual de cotizaciones diarias de cierre",
+            "n_obs": int(s_gob.notna().sum()),
+            "primera_obs": s_gob.dropna().index.min().strftime("%Y-%m-%d"),
+            "ultima_obs": ult_m,
+            "ultima_fecha_diaria": ult_m,
+            "ultimo_valor": round(float(s_gob.dropna().iloc[-1]), 2),
+            "nota": f"{nota_gob} (espejo Datos Argentina)",
         }
-        return res_series, meta
 
-    return {}, {
-        "id": "CCL_MEP_ARGENTINADATOS",
-        "nombre_completo": "Cotizaciones Dólar CCL y MEP",
-        "organismo": "ArgentinaDatos",
-        "fuente": "ArgentinaDatos API v1",
-        "universo": "Cotizaciones financieras",
-        "unidad": "$ por USD",
-        "moneda": "ARS/USD",
-        "frecuencia": "Mensual",
-        "clasificacion": "Precio",
+    return pd.Series(dtype=float), pd.Series(dtype=float), {
+        "id": "",
+        "nombre_completo": "Índice de Tipo de Cambio Real Multilateral (ITCRM)",
+        "organismo": "BCRA",
+        "fuente": "BCRA / Datos Argentina",
+        "unidad": "Índice (17-dic-2015=100)",
+        "clasificacion": "Índice",
         "estado": "pendiente",
         "n_obs": 0,
         "primera_obs": None,
         "ultima_obs": None,
+        "ultima_fecha_diaria": None,
         "ultimo_valor": None,
-        "nota": "Sin respuesta de ArgentinaDatos API",
+        "nota": f"Pendiente de fuente: {nota_gob}",
     }
 
 
+def obtener_rem_bcra(catalogo_bcra: list[dict], start_date: str = "2018-01-01", hoy: str = "") -> tuple[pd.Series, pd.Series, dict, dict]:
+    """
+    Obtiene expectativas REM a 12 meses y a 1 mes desde:
+    1) Archivo local opcional 'rem_bcra_historico.csv' (si el usuario descarga el XLS del BCRA),
+    2) API BCRA catálogo oficial (ej. id=29 REM 12m mediana),
+    3) Catálogo Datos Argentina (solo si está vigente y validado).
+    """
+    s_12m = pd.Series(dtype=float)
+    s_1m = pd.Series(dtype=float)
+    meta_12m = None
+    meta_1m = None
+
+    # 1. Soporte opcional de archivo local del REM BCRA
+    if os.path.exists("rem_bcra_historico.csv"):
+        try:
+            df_rem = pd.read_csv("rem_bcra_historico.csv")
+            df_rem["fecha"] = pd.to_datetime(df_rem["fecha"]).dt.to_period("M").dt.to_timestamp()
+            df_rem = df_rem.set_index("fecha").sort_index()
+            if "rem_12m" in df_rem.columns:
+                s_12m = pd.to_numeric(df_rem["rem_12m"], errors="coerce").dropna()
+            if "rem_1m" in df_rem.columns:
+                s_1m = pd.to_numeric(df_rem["rem_1m"], errors="coerce").dropna()
+        except Exception:
+            pass
+
+    # 2. API BCRA catálogo para REM 12 meses (id=29 en BCRA principales variables)
+    if s_12m.empty:
+        s_bcra_12, vid12, desc12, ult12, nota12 = resolver_variable_bcra(
+            catalogo_bcra,
+            ids_preferidos=[29],
+            grupos_kw=[["rem", "12", "mediana"], ["inflacion", "esperada", "12"]],
+            evitar_kw=["nucleo", "promedio"],
+            desde=start_date,
+            hasta=hoy,
+        )
+        if not s_bcra_12.empty:
+            s_12m = s_bcra_12.resample("MS").last()
+            meta_12m = {
+                "id": f"BCRA_{vid12}",
+                "nombre_completo": desc12,
+                "organismo": "BCRA",
+                "fuente": "BCRA API oficial",
+                "unidad": "% i.a.",
+                "clasificacion": "Expectativa",
+                "estado": "ok",
+                "n_obs": int(s_12m.notna().sum()),
+                "primera_obs": s_12m.index.min().strftime("%Y-%m-%d"),
+                "ultima_obs": s_12m.index.max().strftime("%Y-%m-%d"),
+                "ultima_fecha_diaria": ult12,
+                "ultimo_valor": round(float(s_12m.iloc[-1]), 2),
+                "nota": "Mediana oficial REM BCRA (próximos 12 meses)",
+            }
+
+    # 3. Fallback Datos Argentina para REM 12m
+    if s_12m.empty:
+        s_gob12, sid12, tit12, u12, nota_g12 = buscar_y_resolver_datos_gob(
+            "rem_inflacion_12m",
+            SERIES_DATOS_GOB_MON_FISCAL["rem_inflacion_12m_gob"],
+            start_date=start_date,
+        )
+        if not s_gob12.empty:
+            s_12m = s_gob12
+            # Verificar si la serie tiene redondeos enteros frecuentes en 2018-2020 (característica del espejo)
+            tramo_antiguo = s_12m[s_12m.index <= "2020-12-01"]
+            pct_redondos = float((tramo_antiguo % 5 == 0).mean() * 100) if not tramo_antiguo.empty else 0.0
+            aviso_redondeo = (
+                f" | Nota de auditoría: {pct_redondos:.0f}% de las obs. 2018–2020 en este espejo son múltiplos de 5 (serie publicada por Datos Argentina como mediana REM)."
+                if pct_redondos > 30
+                else ""
+            )
+            meta_12m = {
+                "id": sid12,
+                "nombre_completo": tit12,
+                "organismo": "BCRA / Datos Argentina",
+                "fuente": "Datos Argentina (espejo REM)",
+                "unidad": "% i.a.",
+                "clasificacion": "Expectativa",
+                "estado": "ok",
+                "n_obs": int(s_12m.notna().sum()),
+                "primera_obs": s_12m.index.min().strftime("%Y-%m-%d"),
+                "ultima_obs": s_12m.index.max().strftime("%Y-%m-%d"),
+                "ultima_fecha_diaria": s_12m.index.max().strftime("%Y-%m-%d"),
+                "ultimo_valor": round(float(s_12m.iloc[-1]), 2),
+                "nota": f"{nota_g12}{aviso_redondeo}",
+            }
+
+    if meta_12m is None:
+        meta_12m = {
+            "id": "",
+            "nombre_completo": "REM — Mediana expectativa inflación próximos 12 meses",
+            "organismo": "BCRA",
+            "fuente": "BCRA / Datos Argentina",
+            "unidad": "% i.a.",
+            "clasificacion": "Expectativa",
+            "estado": "pendiente",
+            "n_obs": 0,
+            "primera_obs": None,
+            "ultima_obs": None,
+            "ultima_fecha_diaria": None,
+            "ultimo_valor": None,
+            "nota": "Pendiente de fuente: no disponible en API BCRA ni en búsqueda Datos Argentina",
+        }
+
+    # 4. REM 1 mes (API BCRA catálogo o Datos Argentina)
+    if s_1m.empty:
+        s_bcra_1, vid1, desc1, ult1, nota1 = resolver_variable_bcra(
+            catalogo_bcra,
+            ids_preferidos=[],
+            grupos_kw=[["rem", "proximo", "mes", "mediana"], ["inflacion", "esperada", "mensual", "mediana"]],
+            evitar_kw=["12", "nucleo", "interanual"],
+            desde=start_date,
+            hasta=hoy,
+        )
+        if not s_bcra_1.empty:
+            s_1m = s_bcra_1.resample("MS").last()
+            meta_1m = {
+                "id": f"BCRA_{vid1}",
+                "nombre_completo": desc1,
+                "organismo": "BCRA",
+                "fuente": "BCRA API oficial",
+                "unidad": "% mensual",
+                "clasificacion": "Expectativa",
+                "estado": "ok",
+                "n_obs": int(s_1m.notna().sum()),
+                "primera_obs": s_1m.index.min().strftime("%Y-%m-%d"),
+                "ultima_obs": s_1m.index.max().strftime("%Y-%m-%d"),
+                "ultima_fecha_diaria": ult1,
+                "ultimo_valor": round(float(s_1m.iloc[-1]), 2),
+                "nota": nota1,
+            }
+
+    if s_1m.empty:
+        s_gob1, sid1, tit1, u1, nota_g1 = buscar_y_resolver_datos_gob(
+            "rem_inflacion_1m",
+            SERIES_DATOS_GOB_MON_FISCAL["rem_inflacion_1m_gob"],
+            start_date=start_date,
+        )
+        if not s_gob1.empty:
+            s_1m = s_gob1
+            meta_1m = {
+                "id": sid1,
+                "nombre_completo": tit1,
+                "organismo": "BCRA / Datos Argentina",
+                "fuente": "Datos Argentina",
+                "unidad": "% mensual",
+                "clasificacion": "Expectativa",
+                "estado": "ok",
+                "n_obs": int(s_1m.notna().sum()),
+                "primera_obs": s_1m.index.min().strftime("%Y-%m-%d"),
+                "ultima_obs": s_1m.index.max().strftime("%Y-%m-%d"),
+                "ultima_fecha_diaria": s_1m.index.max().strftime("%Y-%m-%d"),
+                "ultimo_valor": round(float(s_1m.iloc[-1]), 2),
+                "nota": nota_g1,
+            }
+
+    if meta_1m is None:
+        meta_1m = {
+            "id": "",
+            "nombre_completo": "REM — Mediana expectativa inflación próximo mes (1m)",
+            "organismo": "BCRA",
+            "fuente": "BCRA / Datos Argentina",
+            "unidad": "% mensual",
+            "clasificacion": "Expectativa",
+            "estado": "pendiente",
+            "n_obs": 0,
+            "primera_obs": None,
+            "ultima_obs": None,
+            "ultima_fecha_diaria": None,
+            "ultimo_valor": None,
+            "nota": "Pendiente de fuente: el BCRA publica el REM 1m en planilla Excel pero no lo expone en API abierta; agregá 'rem_bcra_historico.csv' (columnas: fecha,rem_1m,rem_12m) para activarlo",
+        }
+
+    return s_12m, s_1m, meta_12m, meta_1m
+
+
+def obtener_dolares_financieros(start_date: str = "2018-01-01") -> tuple[dict, dict]:
+    """Descarga cotizaciones históricas de CCL (contadoconliqui) y MEP (bolsa) desde ArgentinaDatos."""
+    endpoints = {
+        "tc_ccl": "https://api.argentinadatos.com/v1/cotizaciones/dolares/contadoconliqui",
+        "tc_mep": "https://api.argentinadatos.com/v1/cotizaciones/dolares/bolsa",
+    }
+    out = {}
+    ult_fechas = []
+    for pref, url in endpoints.items():
+        try:
+            r = SESSION.get(url, timeout=20, verify=False)
+            if r.status_code == 200:
+                rows = r.json()
+                fechas = []
+                vals = []
+                for item in rows:
+                    f = item.get("fecha")
+                    v = item.get("venta") or item.get("compra")
+                    if f and v is not None:
+                        fechas.append(f)
+                        vals.append(float(v))
+                if fechas:
+                    s = pd.Series(vals, index=pd.to_datetime(fechas)).sort_index()
+                    s = s[~s.index.duplicated(keep="last")]
+                    s = s[s.index >= pd.to_datetime(start_date)]
+                    if not s.empty:
+                        ult_fechas.append(s.index.max().strftime("%Y-%m-%d"))
+                        out[f"{pref}_prom"] = s.resample("MS").mean()
+                        out[f"{pref}_fin"] = s.resample("MS").last()
+        except Exception:
+            continue
+
+    if "tc_ccl_prom" in out and not out["tc_ccl_prom"].empty:
+        s_ccl = out["tc_ccl_prom"].dropna()
+        ult_d = max(ult_fechas) if ult_fechas else s_ccl.index.max().strftime("%Y-%m-%d")
+        meta = {
+            "id": "ARGENTINADATOS_CCL_MEP",
+            "nombre_completo": "Cotizaciones implícitas Dólar Contado con Liquidación (CCL) y Dólar MEP",
+            "organismo": "ArgentinaDatos (mercado implícito)",
+            "fuente": "ArgentinaDatos API v1",
+            "unidad": "$ por USD / % brecha",
+            "clasificacion": "Cotización / Spread",
+            "estado": "ok",
+            "n_obs": int(s_ccl.notna().sum()),
+            "primera_obs": s_ccl.index.min().strftime("%Y-%m-%d"),
+            "ultima_obs": s_ccl.index.max().strftime("%Y-%m-%d"),
+            "ultima_fecha_diaria": ult_d,
+            "ultimo_valor": round(float(s_ccl.iloc[-1]), 2),
+            "nota": "Brecha calculada contra TC Mayorista BCRA Com. A 3500 (promedios mensuales; excluye TC minorista)",
+        }
+    else:
+        meta = {
+            "id": "ARGENTINADATOS_CCL_MEP",
+            "nombre_completo": "Cotizaciones implícitas Dólar CCL y MEP",
+            "organismo": "ArgentinaDatos",
+            "fuente": "ArgentinaDatos API v1",
+            "unidad": "$ por USD",
+            "clasificacion": "Cotización",
+            "estado": "pendiente",
+            "n_obs": 0,
+            "primera_obs": None,
+            "ultima_obs": None,
+            "ultima_fecha_diaria": None,
+            "ultimo_valor": None,
+            "nota": "Pendiente de fuente: no se pudo conectar con api.argentinadatos.com",
+        }
+    return out, meta
+
+
 # ==============================================================================
-# 4. MÓDULOS ANALÍTICOS (INFLACIÓN, RESERVAS, FISCAL, DEMANDA DINERO, TASAS, BM)
+# 5. CRONOLOGÍA INSTITUCIONAL CON HITOS PUNTUALES Y NORMA OFICIAL
 # ==============================================================================
 
+REGIMENES_MONETARIOS = [
+    {
+        "inicio": "2018-01-01",
+        "fin": "2018-09-30",
+        "titulo": "Metas de Inflación y Política de LEBAC",
+        "instrumento_principal": "LEBAC (Letras del BCRA a corto plazo)",
+        "tasa_referencia": "Tasa de Política Monetaria / Corredor de Pases",
+        "encajes": "Incrementos escalonados de encajes en pesos desde jun-2018",
+        "regimen_cambiario": "Flotación con intervenciones discrecionales en el MULC",
+        "mecanismo_esterilizacion": "Colocación primaria de LEBAC a entidades financieras y no bancarios",
+        "fuente_oficial": "BCRA · Comunicaciones A 6437, A 6526 y A 6550",
+    },
+    {
+        "inicio": "2018-10-01",
+        "fin": "2019-12-09",
+        "titulo": "Agregados Monetarios (Crecimiento Cero de Base Monetaria) y Zonas de No Intervención",
+        "instrumento_principal": "LELIQ (Letras de Liquidez exclusivas para bancos) y encajes remunerados",
+        "tasa_referencia": "Tasa LELIQ a 7 días (licitación diaria por subasta)",
+        "encajes": "Encajes elevados integrables parcialmente con LELIQ y BOTE 2020 (Com. A 6550 / A 6569)",
+        "regimen_cambiario": "Zonas de No Intervención (ZNI) cambiaria y control de cambios desde sep-2019 (DNU 609/2019)",
+        "mecanismo_esterilizacion": "Desarme de LEBAC y absorción mediante LELIQ de 7 días",
+        "fuente_oficial": "BCRA · Comunicaciones A 6574, A 6684 y A 6770",
+    },
+    {
+        "inicio": "2019-12-10",
+        "fin": "2023-12-09",
+        "titulo": "Dominancia Fiscal, Financiamiento Monetario Directo/Indirecto y Control Cambiario Estricto",
+        "instrumento_principal": "LELIQ a 28 días, Pases Pasivos a 1 día y compras de títulos públicos (puts)",
+        "tasa_referencia": "Tasa de Política Monetaria LELIQ 28d y Pases Pasivos 1d",
+        "encajes": "Franquicias de encaje vinculadas a líneas de crédito productivo e integración con bonos",
+        "regimen_cambiario": "Control de cambios integral (CEPO), tipos de cambio diferenciales (PIE/Soja) y crawling peg",
+        "mecanismo_esterilizacion": "Absorción de emisión fiscal (Adelantos/Utilidades) vía LELIQ y Pases Pasivos",
+        "fuente_oficial": "BCRA · Comunicaciones A 6844, A 7001 y A 7532",
+    },
+    {
+        "inicio": "2023-12-10",
+        "fin": "2024-07-21",
+        "titulo": "Saneamiento de Hoja de Balance: Desarme de LELIQ y Migración hacia Pases Pasivos",
+        "instrumento_principal": "Pases Pasivos a 1 día y BOPREAL (serie 1 a 3 para deuda comercial)",
+        "tasa_referencia": "Tasa de Pases Pasivos a 1 día (recortes sucesivos desde 100% hasta 40% TNA)",
+        "encajes": "Reordenamiento de integración de encajes (Com. A 7922 / A 7988)",
+        "regimen_cambiario": "Salto discreto del TC oficial ($800/USD el 13-dic-2023) y crawling peg fijo del 2% mensual",
+        "mecanismo_esterilizacion": "Migración de pasivos remunerados del BCRA hacia letras del Tesoro (LECAPs)",
+        "fuente_oficial": "BCRA · Comunicaciones A 7917, A 7922 y A 8018",
+    },
+    {
+        "inicio": "2024-07-22",
+        "fin": "2025-04-13",
+        "titulo": "Emisión Cero, Sustitución de Pases por LEFI y Esterilización de Compras en MULC",
+        "instrumento_principal": "LEFI (Letras Fiscales de Liquidez emitidas por el Tesoro y administradas por el BCRA)",
+        "tasa_referencia": "Tasa LEFI (32%–40% TNA) y tasa pasiva mayorista TAMAR",
+        "encajes": "Encajes sobre cuentas remuneradas y fondos comunes de inversión money market (Com. A 8032)",
+        "regimen_cambiario": "Crawling peg 2% mensual (hasta ene-2025) y 1% mensual (desde feb-2025) + esquema blend 80/20",
+        "mecanismo_esterilizacion": "Esterilización de compras de divisas en MULC mediante venta de dólares en CCL/MEP (Com. A 8065)",
+        "fuente_oficial": "BCRA · Comunicaciones A 8060, A 8065 y A 8180",
+    },
+    {
+        "inicio": "2025-04-14",
+        "fin": None,
+        "titulo": "Flotación entre Bandas Cambiarias, Extinción de LEFI y Regulación por Encajes y Liquidez",
+        "instrumento_principal": "Operaciones de mercado abierto, encajes bancarios y licitaciones primarias del Tesoro (LECAPs/BONCAPs)",
+        "tasa_referencia": "Tasa endógena de mercado (TAMAR / repo interbancario)",
+        "encajes": "Suba de encajes efectivos y mayor exigencia de integración en efectivo en jul/ago-2025 (Com. A 8298 / A 8302)",
+        "regimen_cambiario": "Salida del cepo para personas humanas y bandas cambiarias divergentes ($1.000–$1.400 iniciales, ajuste ±1% mensual)",
+        "mecanismo_esterilizacion": "Superávit fiscal, rollover de deuda del Tesoro >100% y acumulación de depósitos del Tesoro en BCRA",
+        "fuente_oficial": "BCRA · Comunicaciones A 8226 (abr-2025), extinción LEFI (jul-2025) y Com. A 8302 (ago-2025)",
+        "hitos_puntuales": [
+            {
+                "fecha": "2025-04-14",
+                "evento": "Levantamiento de restricciones cambiarias (personas humanas) y esquema de bandas divergentes",
+                "norma": "BCRA Com. A 8226",
+            },
+            {
+                "fecha": "2025-07-17",
+                "evento": "Liquidación y extinción definitiva de las LEFI (stock cae a $0); migración a títulos del Tesoro",
+                "norma": "Resolución Conjunta MECON-BCRA / Com. A 8274",
+            },
+            {
+                "fecha": "2025-08-15",
+                "evento": "Endurecimiento de encajes bancarios (+5 p.p. integración en efectivo); TAMAR escala de ~22% a ~66% TNA",
+                "norma": "BCRA Com. A 8298 / A 8302",
+            },
+            {
+                "fecha": "2025-11-01",
+                "evento": "Normalización gradual de encajes y liquidez; TAMAR converge nuevamente a la zona de ~22% TNA",
+                "norma": "BCRA Com. A 8341",
+            },
+        ],
+    },
+]
+
+
+# ==============================================================================
+# 6. CÁLCULOS ANALÍTICOS (SIN IMPUTACIÓN POR CERO NI DUPLICADOS)
+# ==============================================================================
+
+
 def calcular_inflacion_y_expectativas(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Calcula variaciones mensuales e interanuales del IPC (General, Núcleo, Regulados)
-    y alinea las expectativas REM al mes contemporáneo t sin forward/backward fill
-    ni mezcla con encuestas posteriores.
-    """
     for col_idx, pref in [
         ("ipc_general", "ipc"),
         ("ipc_nucleo", "ipc_nucleo"),
@@ -1303,7 +1288,7 @@ def calcular_inflacion_y_expectativas(df: pd.DataFrame) -> pd.DataFrame:
             df[f"{pref}_mensual"] = np.nan
             df[f"{pref}_interanual"] = np.nan
 
-    # Alineación estricta por índice mensual t (nunca bfill/ffill ni shift negativo)
+    # Alineación estricta contemporánea t (prohibido bfill/ffill o shift negativo)
     for col_rem in ["rem_inflacion_1m_prom", "rem_inflacion_12m_prom"]:
         if col_rem in df.columns:
             df[col_rem] = pd.to_numeric(df[col_rem], errors="coerce").reindex(df.index)
@@ -1311,422 +1296,15 @@ def calcular_inflacion_y_expectativas(df: pd.DataFrame) -> pd.DataFrame:
             df[col_rem] = np.nan
 
     rem_1m_dec = df["rem_inflacion_1m_prom"] / 100.0
-    df["rem_inflacion_1m_anualizada_tea"] = np.where(
+    df["rem_inflacion_1m_tea"] = np.where(
         rem_1m_dec.notna() & ((1.0 + rem_1m_dec) > 0),
         ((1.0 + rem_1m_dec) ** (365.0 / 30.0) - 1.0) * 100.0,
         np.nan,
     )
-    df["rem_inflacion_1m_anualizada_tna"] = df["rem_inflacion_1m_prom"] * (365.0 / 30.0)
     return df
 
 
-def calcular_reservas_y_sector_externo(df: pd.DataFrame, fuentes_detalle: dict) -> pd.DataFrame:
-    """
-    Calcula Reservas Brutas menos Encajes USD y Reservas Netas (Brutas - Encajes - Swaps/Pasivos)
-    estrictamente cuando los componentes están observados, sin imputación por cero.
-    """
-    brutas = pd.to_numeric(df.get("reservas_brutas_fin", np.nan), errors="coerce")
-    encajes = pd.to_numeric(df.get("encajes_usd_bcra_fin", np.nan), errors="coerce")
-    swaps = pd.to_numeric(df.get("swaps_pasivos_externos_usd_fin", np.nan), errors="coerce")
-
-    df["reservas_netas_sin_encajes_fin"] = np.where(
-        brutas.notna() & encajes.notna(),
-        brutas - encajes,
-        np.nan,
-    )
-    df["reservas_netas_fin"] = np.where(
-        brutas.notna() & encajes.notna() & swaps.notna(),
-        brutas - encajes - swaps,
-        np.nan,
-    )
-
-    s_rn = pd.Series(df["reservas_netas_fin"], index=df.index).dropna()
-    s_rne = pd.Series(df["reservas_netas_sin_encajes_fin"], index=df.index).dropna()
-
-    if not s_rn.empty:
-        fuentes_detalle["reservas_netas"] = {
-            "id": "RESERVAS_NETAS_BCRA_OPM",
-            "nombre_completo": "Reservas Internacionales Netas (Brutas - Encajes USD - Swaps/Pasivos)",
-            "organismo": "BCRA / OPM",
-            "fuente": "Derivada contable",
-            "universo": "BCRA — Activos externos propios netos",
-            "unidad": "Millones de USD",
-            "moneda": "USD",
-            "frecuencia": "Mensual (fin de mes)",
-            "clasificacion": "Stock derivado",
-            "estado": "ok",
-            "n_obs": int(len(s_rn)),
-            "primera_obs": s_rn.index.min().strftime("%Y-%m-%d"),
-            "ultima_obs": s_rn.index.max().strftime("%Y-%m-%d"),
-            "ultimo_valor": round(float(s_rn.iloc[-1]), 2),
-            "nota": "Deducidos encajes USD y swaps/pasivos externos sin imputar ceros.",
-        }
-    elif not s_rne.empty:
-        fuentes_detalle["reservas_netas"] = {
-            "id": "RESERVAS_NETAS_SIN_ENCAJES_OPM",
-            "nombre_completo": "Reservas Internacionales menos Encajes USD (cota superior netas)",
-            "organismo": "BCRA / OPM",
-            "fuente": "Derivada parcial",
-            "universo": "BCRA — Reservas Brutas menos Encajes en moneda extranjera",
-            "unidad": "Millones de USD",
-            "moneda": "USD",
-            "frecuencia": "Mensual (fin de mes)",
-            "clasificacion": "Stock derivado",
-            "estado": "advertencia",
-            "n_obs": int(len(s_rne)),
-            "primera_obs": s_rne.index.min().strftime("%Y-%m-%d"),
-            "ultima_obs": s_rne.index.max().strftime("%Y-%m-%d"),
-            "ultimo_valor": round(float(s_rne.iloc[-1]), 2),
-            "nota": "Swaps/pasivos externos sin serie activa en API; se reporta Brutas - Encajes USD sin imputar cero.",
-        }
-    else:
-        fuentes_detalle["reservas_netas"] = {
-            "id": "RESERVAS_NETAS_BCRA_OPM",
-            "nombre_completo": "Reservas Internacionales Netas",
-            "organismo": "BCRA / OPM",
-            "fuente": "Derivada contable",
-            "universo": "BCRA",
-            "unidad": "Millones de USD",
-            "moneda": "USD",
-            "frecuencia": "Mensual",
-            "clasificacion": "Stock derivado",
-            "estado": "pendiente",
-            "n_obs": 0,
-            "primera_obs": None,
-            "ultima_obs": None,
-            "ultimo_valor": None,
-            "nota": "Faltan series de encajes USD y/o swaps para deducir de Reservas Brutas.",
-        }
-    return df
-
-
-def calcular_demanda_dinero_ampliada(df: pd.DataFrame, fuentes_detalle: dict, alertas: list) -> pd.DataFrame:
-    """
-    Calcula M2 real, M3 privado y total real, velocidad de circulación (PIB Nominal/M2 trimestral
-    y proxy mensual EMAE/M2) y composición de depósitos privados en pesos.
-    Si falta 'depositos_vista_privados_pesos', la deriva contablemente como Total - Plazo Fijo
-    cuando ambos están observados.
-    """
-    tot_p = pd.to_numeric(df.get("depositos_privados_pesos_total_prom", np.nan), errors="coerce")
-    vis_p = pd.to_numeric(df.get("depositos_vista_privados_pesos_prom", np.nan), errors="coerce")
-    plz_p = pd.to_numeric(df.get("depositos_plazo_privados_pesos_prom", np.nan), errors="coerce")
-
-    # Derivación contable si falta la serie directa de vista pero existen total y plazo fijo
-    if vis_p.notna().sum() == 0 and tot_p.notna().any() and plz_p.notna().any():
-        vis_deriv = np.where(tot_p.notna() & plz_p.notna() & (tot_p >= plz_p), tot_p - plz_p, np.nan)
-        s_vis_deriv = pd.Series(vis_deriv, index=df.index)
-        if s_vis_deriv.notna().any():
-            df["depositos_vista_privados_pesos_prom"] = s_vis_deriv
-            vis_p = s_vis_deriv
-            fuentes_detalle["depositos_vista_privados_pesos"] = {
-                "id": "DERIVADA_VISTA_PRIV_ARS",
-                "nombre_completo": "Depósitos a la Vista Sector Privado en $ (Total Privado $ - Plazo Fijo Privado $)",
-                "organismo": "BCRA / OPM",
-                "fuente": "Derivada contable",
-                "universo": "Sector Privado no Financiero — Saldos a la vista en pesos",
-                "unidad": "Millones de $",
-                "moneda": "ARS",
-                "frecuencia": "Mensual (promedio)",
-                "clasificacion": "Stock derivado",
-                "estado": "advertencia",
-                "n_obs": int(s_vis_deriv.notna().sum()),
-                "primera_obs": s_vis_deriv.dropna().index.min().strftime("%Y-%m-%d"),
-                "ultima_obs": s_vis_deriv.dropna().index.max().strftime("%Y-%m-%d"),
-                "ultimo_valor": round(float(s_vis_deriv.dropna().iloc[-1]), 2),
-                "nota": "Serie directa 'vista' ausente; calculada por diferencia contable (Total Privado $ - Plazo Fijo Privado $).",
-            }
-            alertas.append(
-                "ADVERTENCIA derivada [depositos_vista_privados_pesos]: calculada como Depósitos Privados Totales $ menos Plazo Fijo Privado $."
-            )
-
-    # Si falta total pero existen vista y plazo fijo
-    if tot_p.notna().sum() == 0 and vis_p.notna().any() and plz_p.notna().any():
-        tot_deriv = np.where(vis_p.notna() & plz_p.notna(), vis_p + plz_p, np.nan)
-        s_tot_deriv = pd.Series(tot_deriv, index=df.index)
-        if s_tot_deriv.notna().any():
-            df["depositos_privados_pesos_total_prom"] = s_tot_deriv
-            tot_p = s_tot_deriv
-            fuentes_detalle["depositos_privados_pesos_total"] = {
-                "id": "DERIVADA_TOTAL_DEP_PRIV_ARS",
-                "nombre_completo": "Total Depósitos Sector Privado en $ (Vista + Plazo Fijo)",
-                "organismo": "BCRA / OPM",
-                "fuente": "Derivada contable",
-                "universo": "Sector Privado no Financiero — Total depósitos en pesos",
-                "unidad": "Millones de $",
-                "moneda": "ARS",
-                "frecuencia": "Mensual (promedio)",
-                "clasificacion": "Stock derivado",
-                "estado": "advertencia",
-                "n_obs": int(s_tot_deriv.notna().sum()),
-                "primera_obs": s_tot_deriv.dropna().index.min().strftime("%Y-%m-%d"),
-                "ultima_obs": s_tot_deriv.dropna().index.max().strftime("%Y-%m-%d"),
-                "ultimo_valor": round(float(s_tot_deriv.dropna().iloc[-1]), 2),
-                "nota": "Calculada por suma contable (Depósitos a la Vista + Plazo Fijo Privado en pesos).",
-            }
-
-    # Participaciones en depósitos privados ($)
-    denom_dep = np.where(
-        tot_p.notna() & (tot_p > 0),
-        tot_p,
-        np.where(vis_p.notna() & plz_p.notna() & ((vis_p + plz_p) > 0), vis_p + plz_p, np.nan),
-    )
-    df["share_vista_dep_privados"] = np.where(
-        vis_p.notna() & np.isfinite(denom_dep) & (denom_dep > 0),
-        (vis_p / denom_dep) * 100.0,
-        np.nan,
-    )
-    df["share_plazo_dep_privados"] = np.where(
-        plz_p.notna() & np.isfinite(denom_dep) & (denom_dep > 0),
-        (plz_p / denom_dep) * 100.0,
-        np.nan,
-    )
-
-    # M2 y M3 reales
-    ipc = pd.to_numeric(df["ipc_general"], errors="coerce")
-    m2_prom = pd.to_numeric(df["m2_privado_prom"], errors="coerce")
-    m2_real_raw = np.where(m2_prom.notna() & ipc.notna() & (ipc > 0), m2_prom / ipc, np.nan)
-    s_m2_r = pd.Series(m2_real_raw, index=df.index)
-    df["m2_priv_real"] = (s_m2_r / s_m2_r.dropna().iloc[0]) * 100.0 if not s_m2_r.dropna().empty else np.nan
-
-    # M3 privado = M2 privado + Plazo fijo privado en pesos
-    m3_priv_nom = np.where(m2_prom.notna() & plz_p.notna(), m2_prom + plz_p, np.nan)
-    df["m3_privado_pesos_prom"] = m3_priv_nom
-    m3_real_raw = np.where(np.isfinite(m3_priv_nom) & ipc.notna() & (ipc > 0), m3_priv_nom / ipc, np.nan)
-    s_m3_r = pd.Series(m3_real_raw, index=df.index)
-    df["m3_priv_real"] = (s_m3_r / s_m3_r.dropna().iloc[0]) * 100.0 if not s_m3_r.dropna().empty else np.nan
-
-    # M3 total = M3 privado + depósitos sector público en pesos
-    dep_pub = pd.to_numeric(df.get("depositos_sector_publico_pesos_prom", np.nan), errors="coerce")
-    m3_tot_nom = np.where(np.isfinite(m3_priv_nom) & dep_pub.notna(), m3_priv_nom + dep_pub, np.nan)
-    m3_tot_real_raw = np.where(np.isfinite(m3_tot_nom) & ipc.notna() & (ipc > 0), m3_tot_nom / ipc, np.nan)
-    s_m3_tr = pd.Series(m3_tot_real_raw, index=df.index)
-    df["m3_total_real"] = (s_m3_tr / s_m3_tr.dropna().iloc[0]) * 100.0 if not s_m3_tr.dropna().empty else np.nan
-
-    # Velocidad proxy mensual (EMAE_se / M2_priv_real)
-    emae = pd.to_numeric(df["emae_se"], errors="coerce")
-    vel_m2_raw = np.where(emae.notna() & df["m2_priv_real"].notna() & (df["m2_priv_real"] > 0), emae / df["m2_priv_real"], np.nan)
-    s_vel_m2 = pd.Series(vel_m2_raw, index=df.index)
-    df["velocidad_circulacion_m2"] = (s_vel_m2 / s_vel_m2.dropna().iloc[0]) * 100.0 if not s_vel_m2.dropna().empty else np.nan
-
-    vel_m3_raw = np.where(emae.notna() & df["m3_priv_real"].notna() & (df["m3_priv_real"] > 0), emae / df["m3_priv_real"], np.nan)
-    s_vel_m3 = pd.Series(vel_m3_raw, index=df.index)
-    df["velocidad_circulacion_m3"] = (s_vel_m3 / s_vel_m3.dropna().iloc[0]) * 100.0 if not s_vel_m3.dropna().empty else np.nan
-
-    # Velocidad genuina trimestral (PIB Nominal anualizado / M2 promedio del trimestre)
-    if "pib_nominal_trimestral" in df.columns and df["pib_nominal_trimestral"].notna().any():
-        pib_q = pd.to_numeric(df["pib_nominal_trimestral"], errors="coerce").dropna()
-        m2_q = m2_prom.resample("QS").mean().reindex(pib_q.index)
-        m3_q = pd.Series(m3_priv_nom, index=df.index).resample("QS").mean().reindex(pib_q.index)
-        df["velocidad_pib_m2"] = ((pib_q * 4.0) / m2_q).reindex(df.index)
-        df["velocidad_pib_m3"] = ((pib_q * 4.0) / m3_q).reindex(df.index)
-    else:
-        df["velocidad_pib_m2"] = np.nan
-        df["velocidad_pib_m3"] = np.nan
-
-    return df
-
-
-def calcular_canal_fiscal_ampliado(df: pd.DataFrame, fuentes_detalle: dict) -> pd.DataFrame:
-    """
-    Calcula:
-    1. Resultado primario y financiero acumulado 12 meses (elimina estacionalidad).
-    2. Resultado primario y financiero 12m como % del PIB (cierre trimestral 4Q y trayectoria mensualizada).
-    3. Financiamiento neto y tasa de refinanciamiento (Rollover = Colocaciones / Vencimientos * 100).
-    4. Composición porcentual de deuda (Tasa Fija, CER, Dollar Linked) y absorción por sector.
-    """
-    ruta_csv_fin = "licitaciones_finanzas_detalle.csv"
-    if os.path.exists(ruta_csv_fin):
-        try:
-            df_man = pd.read_csv(ruta_csv_fin)
-            if "fecha" in df_man.columns:
-                df_man["fecha"] = pd.to_datetime(df_man["fecha"]).dt.to_period("M").dt.to_timestamp()
-                df_man = df_man.set_index("fecha")
-                for col_m in [
-                    "colocaciones_deuda_pesos_mes",
-                    "vencimientos_deuda_pesos_mes",
-                    "coloc_tasa_fija_mes",
-                    "coloc_cer_mes",
-                    "coloc_dollar_linked_mes",
-                    "absorcion_bancos_mes",
-                    "absorcion_bcra_mes",
-                    "absorcion_privados_mes",
-                ]:
-                    if col_m in df_man.columns:
-                        s_man = pd.to_numeric(df_man[col_m], errors="coerce").reindex(df.index)
-                        df[col_m] = df[col_m].combine_first(s_man) if col_m in df.columns else s_man
-        except Exception as exc:
-            print(f"[ADVERTENCIA] No se pudo leer {ruta_csv_fin}: {exc}")
-
-    # 1. Acumulado móvil 12 meses
-    for col_f, col_12m in [
-        ("resultado_primario_spn_mes", "resultado_primario_spn_12m"),
-        ("resultado_financiero_spn_mes", "resultado_financiero_spn_12m"),
-    ]:
-        s_f = pd.to_numeric(df.get(col_f, np.nan), errors="coerce")
-        df[col_12m] = s_f.rolling(window=12, min_periods=12).sum()
-
-    # 2. % del PIB
-    df["pib_nominal_12m_trim"] = np.nan
-    df["resultado_primario_pib_trim_pct"] = np.nan
-    df["resultado_financiero_pib_trim_pct"] = np.nan
-    df["resultado_primario_pib_mensual_pct"] = np.nan
-    df["resultado_financiero_pib_mensual_pct"] = np.nan
-
-    if "pib_nominal_trimestral" in df.columns and df["pib_nominal_trimestral"].notna().any():
-        pib_q = pd.to_numeric(df["pib_nominal_trimestral"], errors="coerce").dropna()
-        pib_4q = pib_q.rolling(window=4, min_periods=4).sum()
-        df["pib_nominal_12m_trim"] = pib_4q.reindex(df.index)
-        df["resultado_primario_pib_trim_pct"] = (df["resultado_primario_spn_12m"] / df["pib_nominal_12m_trim"]) * 100.0
-        df["resultado_financiero_pib_trim_pct"] = (df["resultado_financiero_spn_12m"] / df["pib_nominal_12m_trim"]) * 100.0
-
-        emae_col = "emae_original" if "emae_original" in df.columns and df["emae_original"].notna().any() else "emae_se"
-        if emae_col in df.columns and "ipc_general" in df.columns:
-            idx_nom = pd.to_numeric(df[emae_col], errors="coerce") * pd.to_numeric(df["ipc_general"], errors="coerce")
-            if idx_nom.notna().any():
-                trimestre_id = df.index.to_period("Q")
-                suma_idx_q = idx_nom.groupby(trimestre_id).transform("sum")
-                conteo_idx_q = idx_nom.groupby(trimestre_id).transform("count")
-                pib_q_por_mes = pib_q.reindex(df.index).groupby(trimestre_id).transform("first")
-
-                pib_mensual_est = np.where(
-                    (conteo_idx_q == 3) & (suma_idx_q > 0) & pib_q_por_mes.notna(),
-                    pib_q_por_mes * (idx_nom / suma_idx_q),
-                    np.nan,
-                )
-                pib_mensual_12m = pd.Series(pib_mensual_est, index=df.index).rolling(12, min_periods=12).sum()
-                df["resultado_primario_pib_mensual_pct"] = (df["resultado_primario_spn_12m"] / pib_mensual_12m) * 100.0
-                df["resultado_financiero_pib_mensual_pct"] = (df["resultado_financiero_spn_12m"] / pib_mensual_12m) * 100.0
-
-    # 3. Financiamiento neto y rollover
-    coloc = pd.to_numeric(df.get("colocaciones_deuda_pesos_mes", np.nan), errors="coerce")
-    venc = pd.to_numeric(df.get("vencimientos_deuda_pesos_mes", np.nan), errors="coerce")
-
-    df["financiamiento_neto_tesoro_mes"] = np.where(coloc.notna() & venc.notna(), coloc - venc, np.nan)
-    df["rollover_deuda_pesos_pct"] = np.where(coloc.notna() & venc.notna() & (venc > 0), (coloc / venc) * 100.0, np.nan)
-
-    s_fn = pd.Series(df["financiamiento_neto_tesoro_mes"], index=df.index).dropna()
-    fuentes_detalle["financiamiento_neto_tesoro"] = {
-        "id": "FIN_NETO_TESORO_ARS",
-        "nombre_completo": "Financiamiento Neto Deuda Tesoro en Pesos (Colocaciones - Vencimientos)",
-        "organismo": "MECON / OPM",
-        "fuente": "Derivada contable",
-        "universo": "Deuda Tesoro en pesos",
-        "unidad": "Millones de $",
-        "moneda": "ARS",
-        "frecuencia": "Mensual",
-        "clasificacion": "Flujo neto",
-        "estado": "ok" if not s_fn.empty else "pendiente",
-        "n_obs": int(len(s_fn)),
-        "primera_obs": s_fn.index.min().strftime("%Y-%m-%d") if not s_fn.empty else None,
-        "ultima_obs": s_fn.index.max().strftime("%Y-%m-%d") if not s_fn.empty else None,
-        "ultimo_valor": round(float(s_fn.iloc[-1]), 2) if not s_fn.empty else None,
-        "nota": "Calculado únicamente en meses con colocaciones y vencimientos observados.",
-    }
-
-    # 4. Composición por instrumento
-    for col_inst in [
-        "coloc_tasa_fija_mes", "coloc_cer_mes", "coloc_dollar_linked_mes",
-        "deuda_pesos_tasa_fija", "deuda_pesos_cer", "deuda_pesos_dollar_linked",
-    ]:
-        if col_inst not in df.columns:
-            df[col_inst] = np.nan
-        df[col_inst] = pd.to_numeric(df[col_inst], errors="coerce")
-
-    tiene_coloc_inst = df["coloc_tasa_fija_mes"].notna() & df["coloc_cer_mes"].notna() & df["coloc_dollar_linked_mes"].notna()
-    tiene_stock_inst = df["deuda_pesos_tasa_fija"].notna() & df["deuda_pesos_cer"].notna() & df["deuda_pesos_dollar_linked"].notna()
-
-    tf_base = np.where(tiene_coloc_inst, df["coloc_tasa_fija_mes"], np.where(tiene_stock_inst, df["deuda_pesos_tasa_fija"], np.nan))
-    cer_base = np.where(tiene_coloc_inst, df["coloc_cer_mes"], np.where(tiene_stock_inst, df["deuda_pesos_cer"], np.nan))
-    dl_base = np.where(tiene_coloc_inst, df["coloc_dollar_linked_mes"], np.where(tiene_stock_inst, df["deuda_pesos_dollar_linked"], np.nan))
-
-    total_inst = tf_base + cer_base + dl_base
-    valido_inst = np.isfinite(total_inst) & (total_inst > 0)
-
-    df["share_deuda_tasa_fija"] = np.where(valido_inst, (tf_base / total_inst) * 100.0, np.nan)
-    df["share_deuda_cer"] = np.where(valido_inst, (cer_base / total_inst) * 100.0, np.nan)
-    df["share_deuda_dollar_linked"] = np.where(valido_inst, (dl_base / total_inst) * 100.0, np.nan)
-
-    # 5. Absorción por sector y esterilización fiscal
-    for col_ten in [
-        "titulos_publicos_bancos_fin", "titulos_publicos_bcra_fin", "deuda_tenedores_privados",
-        "absorcion_bancos_mes", "absorcion_bcra_mes", "absorcion_privados_mes",
-    ]:
-        if col_ten not in df.columns:
-            df[col_ten] = np.nan
-        df[col_ten] = pd.to_numeric(df[col_ten], errors="coerce")
-
-    df["absorcion_bancos_neta_mes"] = df["absorcion_bancos_mes"].combine_first(df["titulos_publicos_bancos_fin"].diff(1))
-    df["absorcion_bcra_neta_mes"] = df["absorcion_bcra_mes"].combine_first(df["titulos_publicos_bcra_fin"].diff(1))
-    residuo_priv = np.where(
-        df["financiamiento_neto_tesoro_mes"].notna()
-        & df["absorcion_bancos_neta_mes"].notna()
-        & df["absorcion_bcra_neta_mes"].notna(),
-        df["financiamiento_neto_tesoro_mes"] - (df["absorcion_bancos_neta_mes"] + df["absorcion_bcra_neta_mes"]),
-        np.nan,
-    )
-    df["absorcion_privados_neta_mes"] = (
-        df["absorcion_privados_mes"]
-        .combine_first(df["deuda_tenedores_privados"].diff(1))
-        .combine_first(pd.Series(residuo_priv, index=df.index))
-    )
-    df["esterilizacion_fiscal_bcra_mes"] = df["depositos_gob_nac_bcra_fin"].diff(1)
-    return df
-
-
-def calcular_ratio_prestamos_depositos(df: pd.DataFrame, fuentes_detalle: dict, alertas: list) -> pd.DataFrame:
-    """Calcula Préstamos / Depósitos Privados ($) estrictamente en períodos comunes."""
-    prest = pd.to_numeric(df.get("prestamos_privado_pesos_prom", np.nan), errors="coerce")
-    dep = pd.to_numeric(df.get("depositos_privados_pesos_total_prom", np.nan), errors="coerce")
-
-    comun = prest.notna() & dep.notna() & (dep > 0)
-    df["prestamos_sobre_depositos_privados"] = np.where(comun, (prest / dep) * 100.0, np.nan)
-    n_comun = int(comun.sum())
-
-    if n_comun > 0:
-        s_valid = pd.Series(df["prestamos_sobre_depositos_privados"], index=df.index).dropna()
-        fuentes_detalle["prestamos_sobre_depositos_privados"] = {
-            "id": "RATIO_PREST_DEP_PRIV",
-            "nombre_completo": "Ratio Préstamos / Depósitos del Sector Privado en Pesos (%)",
-            "organismo": "BCRA / OPM",
-            "fuente": "Derivada en períodos comunes",
-            "universo": "Sector Privado no Financiero (promedios mensuales)",
-            "unidad": "%",
-            "moneda": "Adimensional (%)",
-            "frecuencia": "Mensual",
-            "clasificacion": "Ratio",
-            "estado": "ok",
-            "n_obs": n_comun,
-            "primera_obs": s_valid.index.min().strftime("%Y-%m-%d"),
-            "ultima_obs": s_valid.index.max().strftime("%Y-%m-%d"),
-            "ultimo_valor": round(float(s_valid.iloc[-1]), 2),
-            "nota": f"Calculado en {n_comun} períodos comunes con datos simultáneos.",
-        }
-    else:
-        fuentes_detalle["prestamos_sobre_depositos_privados"] = {
-            "id": "RATIO_PREST_DEP_PRIV",
-            "nombre_completo": "Ratio Préstamos / Depósitos del Sector Privado en Pesos (%)",
-            "organismo": "BCRA / OPM",
-            "fuente": "Derivada en períodos comunes",
-            "universo": "Sector Privado no Financiero",
-            "unidad": "%",
-            "moneda": "Adimensional (%)",
-            "frecuencia": "Mensual",
-            "clasificacion": "Ratio",
-            "estado": "error",
-            "n_obs": 0,
-            "primera_obs": None,
-            "ultima_obs": None,
-            "ultimo_valor": None,
-            "nota": f"0 períodos comunes (préstamos={int(prest.notna().sum())} obs, depósitos={int(dep.notna().sum())} obs).",
-        }
-        alertas.append(
-            f"ERROR cobertura [prestamos_sobre_depositos_privados]: 0 períodos comunes "
-            f"(prestamos_privado_pesos={int(prest.notna().sum())} obs, depositos_privados_pesos_total={int(dep.notna().sum())} obs)."
-        )
-    return df
-
-
-def calcular_tasas_reales_completas(
+def calcular_tasas_reales_tea(
     tna_pct: pd.Series,
     ipc_nivel: pd.Series,
     prefijo: str,
@@ -1734,10 +1312,14 @@ def calcular_tasas_reales_completas(
     rem_1m_pct: pd.Series | None = None,
 ) -> pd.DataFrame:
     """
-    Calcula tasas reales ex post y ex ante bajo convenciones homogéneas (30/365):
-    - REM alineado estrictamente al mes t de concertación (sin ffill/bfill ni encuestas posteriores).
-    - Expectativa REM 1m anualizada con la misma convención 365/30 que la tasa nominal.
-    - Ex post interanual (% EA) y ex post mensual anualizada con media móvil trailing de 3 meses.
+    Convención única compuesta (% TEA, base 30/365):
+    - i_30d = (TNA / 100) * (30 / 365)
+    - TEA_nom = (1 + i_30d)^(365/30) - 1
+    - Ex post mensual TEA = ((1 + i_30d) / (1 + pi_m))^(365/30) - 1
+    - Ex post MA3m TEA = rolling(3, min_periods=3, center=False).mean()
+    - Ex post interanual EA = ((1 + TEA_nom) / (1 + pi_ia) - 1) * 100
+    - Ex ante 1m TEA = ((1 + i_30d) / (1 + REM_1m(t)))^(365/30) - 1 (alineado estrictamente al mes t)
+    - Ex ante 12m EA = ((1 + TEA_nom) / (1 + REM_12m(t)) - 1) * 100 (alineado estrictamente al mes t)
     """
     idx = tna_pct.index
     tna = pd.to_numeric(tna_pct, errors="coerce").reindex(idx)
@@ -1751,52 +1333,48 @@ def calcular_tasas_reales_completas(
 
     pi_m = ipc.pct_change(1, fill_method=None)
     r_expost_30d = pd.Series(
-        np.where(i_30d.notna() & pi_m.notna() & ((1.0 + pi_m) > 0), (1.0 + i_30d) / (1.0 + pi_m) - 1.0, np.nan),
+        np.where(
+            i_30d.notna() & pi_m.notna() & ((1.0 + pi_m) > 0),
+            (1.0 + i_30d) / (1.0 + pi_m) - 1.0,
+            np.nan,
+        ),
         index=idx,
     )
     r_expost_m_tea = pd.Series(
-        np.where(r_expost_30d.notna() & ((1.0 + r_expost_30d) > 0), ((1.0 + r_expost_30d) ** (365.0 / 30.0) - 1.0) * 100.0, np.nan),
+        np.where(
+            r_expost_30d.notna() & ((1.0 + r_expost_30d) > 0),
+            ((1.0 + r_expost_30d) ** (365.0 / 30.0) - 1.0) * 100.0,
+            np.nan,
+        ),
         index=idx,
     )
-    r_expost_m_tna = (r_expost_30d * (365.0 / 30.0)) * 100.0
-
     r_expost_ma3_tea = r_expost_m_tea.rolling(window=3, min_periods=3, center=False).mean()
-    r_expost_ma3_tna = r_expost_m_tna.rolling(window=3, min_periods=3, center=False).mean()
 
     pi_ia = ipc.pct_change(12, fill_method=None)
-    r_expost_ia = np.where(
-        tea_nom.notna() & pi_ia.notna() & ((1.0 + pi_ia) > 0),
-        ((1.0 + tea_nom) / (1.0 + pi_ia) - 1.0) * 100.0,
-        np.nan,
+    r_expost_ia = pd.Series(
+        np.where(
+            tea_nom.notna() & pi_ia.notna() & ((1.0 + pi_ia) > 0),
+            ((1.0 + tea_nom) / (1.0 + pi_ia) - 1.0) * 100.0,
+            np.nan,
+        ),
+        index=idx,
     )
 
     if rem_1m_pct is not None:
-        rem_1m_alineado = pd.to_numeric(rem_1m_pct, errors="coerce").reindex(idx)
-        pi_e_1m = rem_1m_alineado / 100.0
-        pi_e_1m_tea = pd.Series(
-            np.where(pi_e_1m.notna() & ((1.0 + pi_e_1m) > 0), (1.0 + pi_e_1m) ** (365.0 / 30.0) - 1.0, np.nan),
-            index=idx,
-        )
+        rem_1m_t = pd.to_numeric(rem_1m_pct, errors="coerce").reindex(idx) / 100.0
         r_exante_1m_tea = np.where(
-            tea_nom.notna() & pi_e_1m_tea.notna() & ((1.0 + pi_e_1m_tea) > 0),
-            ((1.0 + tea_nom) / (1.0 + pi_e_1m_tea) - 1.0) * 100.0,
-            np.nan,
-        )
-        r_exante_1m_tna = np.where(
-            i_30d.notna() & pi_e_1m.notna() & ((1.0 + pi_e_1m) > 0),
-            (((1.0 + i_30d) / (1.0 + pi_e_1m) - 1.0) * (365.0 / 30.0)) * 100.0,
+            i_30d.notna() & rem_1m_t.notna() & ((1.0 + rem_1m_t) > 0),
+            (((1.0 + i_30d) / (1.0 + rem_1m_t)) ** (365.0 / 30.0) - 1.0) * 100.0,
             np.nan,
         )
     else:
         r_exante_1m_tea = np.full(len(idx), np.nan)
-        r_exante_1m_tna = np.full(len(idx), np.nan)
 
     if rem_12m_pct is not None:
-        rem_12m_alineado = pd.to_numeric(rem_12m_pct, errors="coerce").reindex(idx)
-        pi_e_12m = rem_12m_alineado / 100.0
+        rem_12m_t = pd.to_numeric(rem_12m_pct, errors="coerce").reindex(idx) / 100.0
         r_exante_12m = np.where(
-            tea_nom.notna() & pi_e_12m.notna() & ((1.0 + pi_e_12m) > 0),
-            ((1.0 + tea_nom) / (1.0 + pi_e_12m) - 1.0) * 100.0,
+            tea_nom.notna() & rem_12m_t.notna() & ((1.0 + rem_12m_t) > 0),
+            ((1.0 + tea_nom) / (1.0 + rem_12m_t) - 1.0) * 100.0,
             np.nan,
         )
     else:
@@ -1805,673 +1383,762 @@ def calcular_tasas_reales_completas(
     return pd.DataFrame(
         {
             f"{prefijo}_tea_nominal": tea_nom * 100.0,
-            f"{prefijo}_real_mensual_tna": r_expost_m_tna,
             f"{prefijo}_real_mensual_tea": r_expost_m_tea,
-            f"{prefijo}_real_ma3_tna": r_expost_ma3_tna,
             f"{prefijo}_real_ma3_tea": r_expost_ma3_tea,
             f"{prefijo}_real_interanual": r_expost_ia,
             f"{prefijo}_real_exante_1m_tea": r_exante_1m_tea,
-            f"{prefijo}_real_exante_1m_tna": r_exante_1m_tna,
             f"{prefijo}_real_exante_12m": r_exante_12m,
         },
         index=idx,
     )
 
 
-def conciliar_base_monetaria(df: pd.DataFrame, alertas: list) -> pd.DataFrame:
+def conciliar_base_monetaria(df: pd.DataFrame, alertas: list[str]) -> pd.DataFrame:
     """
-    Concilia la variación mensual de la Base Monetaria (fin vs. fin) sin imputar ceros:
-    Otros(t) = ΔBM_fin(t) - Σ Factores_Identificados(t) únicamente cuando los 3 factores
-    primarios están observados en el mes t.
+    Concilia la variación mensual de la Base Monetaria (fin de mes vs fin de mes):
+    ΔBM_fin(t) = Factor_Externo(t) + Adelantos_Tesoro(t) + Utilidades_Tesoro(t)
+                 + Factor_Sistema_Financiero(t) + Otros_Residual(t)
+    - Mantiene Transferencias de Utilidades separadas de Adelantos Transitorios y anota
+      los outliers contables (ej. abr-2025 y may-2026).
+    - No imputa ceros cuando falta un factor primario.
     """
-    bm_fin = pd.to_numeric(df["base_monetaria_fin"], errors="coerce")
-    df["variacion_bm_mes"] = bm_fin.diff(1)
+    df["variacion_bm_mes"] = df["base_monetaria_fin"].diff(1)
 
-    ext = pd.to_numeric(df.get("factor_bm_externo_mes", np.nan), errors="coerce")
-    ade = pd.to_numeric(df.get("factor_bm_adelantos_tesoro_mes", np.nan), errors="coerce")
-    uti = pd.to_numeric(df.get("factor_bm_utilidades_tesoro_mes", np.nan), errors="coerce")
-    bcra = pd.to_numeric(df.get("factor_bm_bcra_mes", np.nan), errors="coerce")
+    f_ext = df["factor_bm_externo_mes"]
+    f_adel = df["factor_bm_adelantos_tesoro_mes"]
+    f_util = df["factor_bm_utilidades_tesoro_mes"]
+    f_bcra = df["factor_bm_bcra_mes"]
 
-    primarios_ok = df["variacion_bm_mes"].notna() & ext.notna() & ade.notna() & bcra.notna()
-    df["conciliacion_bm_completa"] = primarios_ok
-    df["utilidades_incluidas_conciliacion"] = primarios_ok & uti.notna()
+    # Utilidades puede ser 0 en muchos meses si el BCRA publica solo meses con giro; si la serie
+    # tiene cobertura general pero un mes puntual no tuvo giro entre su primera y última obs, se trata como 0
+    # únicamente si los otros 3 factores primarios están presentes.
+    util_eff = f_util.copy()
+    if f_util.notna().any():
+        p_u, u_u = f_util.dropna().index.min(), f_util.dropna().index.max()
+        en_rango_u = (df.index >= p_u) & (df.index <= u_u)
+        util_eff = np.where(en_rango_u & f_util.isna(), 0.0, f_util)
+    else:
+        util_eff = np.zeros(len(df))
+    util_eff = pd.Series(util_eff, index=df.index)
 
-    suma_id = ext + ade + bcra + uti.fillna(0.0)
-    df["suma_factores_identificados_mes"] = np.where(primarios_ok, suma_id, np.nan)
-    df["factor_bm_otros_mes"] = np.where(primarios_ok, df["variacion_bm_mes"] - suma_id, np.nan)
+    completa = df["variacion_bm_mes"].notna() & f_ext.notna() & f_adel.notna() & f_bcra.notna()
+    df["conciliacion_bm_completa"] = completa
 
+    suma_id = f_ext + f_adel + util_eff + f_bcra
+    df["suma_factores_identificados_mes"] = np.where(completa, suma_id, np.nan)
+    df["factor_bm_otros_mes"] = np.where(completa, df["variacion_bm_mes"] - suma_id, np.nan)
     df["verificacion_suma_bm_mes"] = np.where(
-        primarios_ok,
+        completa,
         df["suma_factores_identificados_mes"] + df["factor_bm_otros_mes"],
         np.nan,
     )
     df["error_cierre_bm_mes"] = np.where(
-        primarios_ok,
+        completa,
         df["variacion_bm_mes"] - df["verificacion_suma_bm_mes"],
         np.nan,
     )
 
-    n_presentes = (
-        ext.notna().astype(int)
-        + ade.notna().astype(int)
-        + bcra.notna().astype(int)
-    )
-    df["cobertura_factores_bm"] = (n_presentes / 3.0) * 100.0
-    df["estado_conciliacion_bm"] = np.where(primarios_ok, "completa", "incompleta")
-
-    faltantes_lista = []
-    for idx_f in df.index:
-        f_mes = []
-        if pd.isna(df.loc[idx_f, "variacion_bm_mes"]):
-            f_mes.append("variacion_bm_mes")
-        if pd.isna(ext.loc[idx_f]):
-            f_mes.append("factor_bm_externo")
-        if pd.isna(ade.loc[idx_f]):
-            f_mes.append("factor_bm_adelantos_tesoro")
-        if pd.isna(bcra.loc[idx_f]):
-            f_mes.append("factor_bm_bcra")
-        faltantes_lista.append(", ".join(f_mes) if f_mes else "")
-    df["factores_bm_faltantes"] = faltantes_lista
-
-    if int(primarios_ok.sum()) == 0:
-        series_0 = [
-            col for col, s in [
-                ("factor_bm_externo", ext),
-                ("factor_bm_adelantos_tesoro", ade),
-                ("factor_bm_bcra", bcra),
-            ]
-            if s.notna().sum() == 0
-        ]
+    n_comp = int(completa.sum())
+    if n_comp == 0:
         alertas.append(
-            f"ADVERTENCIA cobertura [conciliacion_bm]: 0 meses con conciliación completa; "
-            f"series primarias sin datos en API: {', '.join(series_0) if series_0 else 'desalineación temporal'}."
+            "ADVERTENCIA conciliación BM: 0 meses con conciliación completa (revisar factores primarios de BM)."
         )
+
+    # Detección y anotación explícita de outliers de Transferencias de Utilidades (>25% de la BM)
+    if f_util.notna().any() and df["base_monetaria_fin"].notna().any():
+        ratio_u = (f_util.abs() / df["base_monetaria_fin"]) * 100.0
+        outliers_u = ratio_u[ratio_u > 25.0]
+        for dt_out, pct_bm in outliers_u.items():
+            val_b = f_util.loc[dt_out] / 1e6
+            alertas.append(
+                f"NOTA CONTABLE utilidades BCRA ({dt_out.strftime('%Y-%m')}): transferencia de ${val_b:,.2f} billones "
+                f"({pct_bm:.1f}% de la BM); asiento patrimonial separado de Adelantos Transitorios y contrapesado por absorción/depósitos del Tesoro."
+            )
 
     return df
 
 
 # ==============================================================================
-# 5. VALIDACIÓN EXHAUSTIVA DE COBERTURA E IDENTIDADES CONTABLES
+# 7. VERSIONADO (VINTAGES) Y DETECCIÓN DE REVISIONES
 # ==============================================================================
 
-def validar_panel(df: pd.DataFrame, fuentes_detalle: dict) -> list[str]:
-    alertas = []
 
-    # 1. Auditoría explícita del estado de todas las fuentes (no solo las "ok")
-    pendientes = [k for k, m in fuentes_detalle.items() if m.get("estado") == "pendiente"]
-    errores = [k for k, m in fuentes_detalle.items() if m.get("estado") == "error"]
-    advertencias = [k for k, m in fuentes_detalle.items() if m.get("estado") == "advertencia"]
+def guardar_vintage_y_auditar_revisiones(df: pd.DataFrame) -> list[str]:
+    """
+    Guarda una instantánea histórica (vintage) de la corrida actual y la compara
+    contra el vintage inmediato anterior para registrar revisiones de datos publicados.
+    """
+    VINTAGES_DIR.mkdir(parents=True, exist_ok=True)
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    prev_files = sorted(VINTAGES_DIR.glob("opm_vintage_*.parquet"))
+    current_path = VINTAGES_DIR / f"opm_vintage_{ts}.parquet"
+    df.to_parquet(current_path)
 
-    if errores:
-        alertas.append(f"ERROR fuentes ({len(errores)} series con falla crítica): {', '.join(errores)}.")
-    if pendientes:
-        alertas.append(
-            f"ADVERTENCIA cobertura ({len(pendientes)} series pendientes sin ID/datos en API): {', '.join(pendientes)}."
-        )
-    if advertencias:
-        alertas.append(
-            f"ADVERTENCIA metodología ({len(advertencias)} series con cobertura parcial o derivada): {', '.join(advertencias)}."
-        )
+    avisos_rev = []
+    if prev_files:
+        prev_path = prev_files[-1]
+        try:
+            df_prev = pd.read_parquet(prev_path)
+            cols_monitoreo = [
+                "base_monetaria_fin",
+                "m2_privado_prom",
+                "reservas_brutas_fin",
+                "ipc_general",
+            ]
+            comunes_idx = df.index.intersection(df_prev.index)
+            revisiones = []
+            for col in cols_monitoreo:
+                if col in df.columns and col in df_prev.columns:
+                    s_new = df.loc[comunes_idx, col]
+                    s_old = df_prev.loc[comunes_idx, col]
+                    mask = s_new.notna() & s_old.notna() & (s_old != 0)
+                    diff_pct = ((s_new[mask] - s_old[mask]) / s_old[mask]).abs() * 100.0
+                    cambios = diff_pct[diff_pct > 0.05]
+                    for dt_c in cambios.index[-3:]:
+                        revisiones.append(
+                            {
+                                "fecha": dt_c.strftime("%Y-%m"),
+                                "variable": col,
+                                "anterior": round(float(s_old.loc[dt_c]), 2),
+                                "actual": round(float(s_new.loc[dt_c]), 2),
+                                "var_pct": round(float(((s_new.loc[dt_c] / s_old.loc[dt_c]) - 1) * 100), 2),
+                            }
+                        )
+            if revisiones:
+                log_path = VINTAGES_DIR / "revisions_log.json"
+                historial = []
+                if log_path.exists():
+                    try:
+                        historial = json.loads(log_path.read_text(encoding="utf-8"))
+                    except Exception:
+                        historial = []
+                historial.append(
+                    {
+                        "timestamp": ts,
+                        "contra_vintage": prev_path.name,
+                        "revisiones": revisiones,
+                    }
+                )
+                log_path.write_text(json.dumps(historial[-50:], indent=2, ensure_ascii=False), encoding="utf-8")
+                resumen = "; ".join(
+                    f"{r['variable']} ({r['fecha']}): {r['anterior']:,.0f} → {r['actual']:,.0f}"
+                    for r in revisiones[:4]
+                )
+                avisos_rev.append(f"REVISIONES VINTAGE vs {prev_path.name}: {resumen}")
+        except Exception:
+            pass
 
-    # 2. Auditoría de secciones del tablero para detectar paneles vacíos
-    chequeos_paneles = [
-        ("Sección 1 · Inflación Núcleo/Regulados", ["ipc_nucleo_mensual", "ipc_regulados_mensual"]),
-        ("Sección 1 · Expectativas REM", ["rem_inflacion_12m_prom", "rem_inflacion_1m_prom"]),
-        ("Sección 2 · Reservas Netas / Encajes USD", ["reservas_netas_sin_encajes_fin", "encajes_usd_bcra_fin"]),
-        ("Sección 2 · Compras BCRA MULC y Vencimientos USD", ["compras_divisas_bcra_mes", "vencimientos_deuda_dolares_mes"]),
-        ("Sección 4 · Resultado Fiscal SPN", ["resultado_primario_spn_mes", "resultado_financiero_spn_mes"]),
-        ("Sección 4 · Deuda Tesoro en Pesos", ["colocaciones_deuda_pesos_mes", "vencimientos_deuda_pesos_mes"]),
-        ("Sección 5 · Composición de Depósitos Privados", ["share_vista_dep_privados", "share_plazo_dep_privados"]),
-    ]
-    for nombre_panel, cols in chequeos_paneles:
-        presentes = [c for c in cols if c in df.columns and df[c].notna().sum() > 0]
-        if not presentes:
-            alertas.append(f"ADVERTENCIA panel vacío [{nombre_panel}]: 0 observaciones disponibles ({', '.join(cols)}).")
-
-    # 3. Continuidad temporal e identidades contables
-    if not df.empty:
-        esperados = pd.date_range(df.index.min(), df.index.max(), freq="MS")
-        if len(esperados) != len(df):
-            alertas.append(f"ERROR continuidad calendario: {len(df)} filas vs. {len(esperados)} meses esperados.")
-
-    if {"multiplicador_m2", "m2_privado_fin", "base_monetaria_fin"}.issubset(df.columns):
-        mask = (
-            df["multiplicador_m2"].notna()
-            & df["m2_privado_fin"].notna()
-            & df["base_monetaria_fin"].notna()
-            & (df["base_monetaria_fin"] != 0)
-        )
-        if mask.any():
-            esperado_mult = df.loc[mask, "m2_privado_fin"] / df.loc[mask, "base_monetaria_fin"]
-            diff_max = (df.loc[mask, "multiplicador_m2"] - esperado_mult).abs().max()
-            if diff_max > 0.05:
-                alertas.append(f"ADVERTENCIA identidad multiplicador_m2: desvío máx {diff_max:.4f}.")
-
-    if {"conciliacion_bm_completa", "variacion_bm_mes", "suma_factores_identificados_mes", "factor_bm_otros_mes"}.issubset(
-        df.columns
-    ):
-        m_bm = df["conciliacion_bm_completa"].fillna(False)
-        if m_bm.any():
-            res_check = df.loc[m_bm, "variacion_bm_mes"] - (
-                df.loc[m_bm, "suma_factores_identificados_mes"] + df.loc[m_bm, "factor_bm_otros_mes"]
-            )
-            if res_check.abs().max() > 1.0:
-                alertas.append(f"ERROR identidad conciliacion_bm: desvío contable máx {res_check.abs().max():.2f} mill. $.")
-
-    if {"financiamiento_neto_tesoro_mes", "colocaciones_deuda_pesos_mes", "vencimientos_deuda_pesos_mes"}.issubset(
-        df.columns
-    ):
-        m_deuda = df["financiamiento_neto_tesoro_mes"].notna()
-        if m_deuda.any():
-            diff_d = (
-                df.loc[m_deuda, "financiamiento_neto_tesoro_mes"]
-                - (df.loc[m_deuda, "colocaciones_deuda_pesos_mes"] - df.loc[m_deuda, "vencimientos_deuda_pesos_mes"])
-            ).abs().max()
-            if diff_d > 1.0:
-                alertas.append(f"ERROR identidad financiamiento_neto_tesoro: desvío máx {diff_d:.2f} mill. $.")
-
-    if "prestamos_sobre_depositos_privados" in df.columns:
-        fuera = df["prestamos_sobre_depositos_privados"].dropna()
-        fuera = fuera[(fuera < 0) | (fuera > 150)]
-        if not fuera.empty:
-            alertas.append(f"ADVERTENCIA rango prestamos_sobre_depositos_privados: {len(fuera)} obs fuera de [0, 150]%.")
-
-    if {"reservas_netas_fin", "reservas_brutas_fin"}.issubset(df.columns):
-        m_rn = df["reservas_netas_fin"].notna() & df["reservas_brutas_fin"].notna()
-        if m_rn.any() and (df.loc[m_rn, "reservas_netas_fin"] > df.loc[m_rn, "reservas_brutas_fin"]).any():
-            alertas.append("ERROR identidad reservas_netas: reservas netas superan a las reservas brutas.")
-
-    for col_stock in ["base_monetaria_fin", "m2_privado_fin", "reservas_brutas_fin", "depositos_gob_nac_bcra_fin"]:
-        if col_stock in df.columns:
-            var_m = df[col_stock].pct_change(1, fill_method=None).abs()
-            saltos = var_m[var_m > 0.80]
-            if not saltos.empty:
-                fechas_s = ", ".join(d.strftime("%Y-%m") for d in saltos.index[:5])
-                alertas.append(f"ADVERTENCIA salto extremo [{col_stock}]: variación mensual >80% en {fechas_s}.")
-
-    hoy = pd.Timestamp.today()
-    for nombre, meta in fuentes_detalle.items():
-        ult = meta.get("ultima_obs")
-        if ult and meta.get("estado") in ("ok", "advertencia"):
-            dias_rezago = (hoy - pd.to_datetime(ult)).days
-            if dias_rezago > 95:
-                alertas.append(f"ADVERTENCIA vigencia [{nombre}]: última observación {ult} ({dias_rezago} días de rezago).")
-
-    return alertas
+    return avisos_rev
 
 
 # ==============================================================================
-# 6. ORQUESTACIÓN DEL DATASET MAESTRO
+# 8. PIPELINE PRINCIPAL ETL
 # ==============================================================================
+
 
 def build_observatorio_dataset(start_date: str = "2018-01-01"):
     hoy = pd.Timestamp.today().strftime("%Y-%m-%d")
     fuentes_detalle = {}
     series_dict = {}
-    alertas_previas = []
+    alertas = []
 
-    # 1. Series INDEC / Datos Argentina
+    # 1. Series INDEC (catálogo Datos Argentina con validación estricta de frecuencia)
     for nombre, cfg in SERIES_INDEC_CONFIG.items():
-        s, sid, titulo, origen = resolver_datos_gob(
-            nombre=nombre,
-            ids_candidatos=cfg["ids"],
-            queries=cfg["queries"],
-            requerir_grupos=cfg.get("requerir_grupos"),
-            evitar=cfg.get("evitar"),
-            preferir=cfg.get("preferir"),
-            start_date=start_date,
-        )
-        if not s.empty:
-            s_mensual = s.resample("MS").last()
-            series_dict[nombre] = s_mensual
-            fuentes_detalle[nombre] = {
-                "id": sid,
-                "nombre_completo": titulo,
-                "organismo": cfg.get("organismo", "INDEC"),
-                "fuente": "Datos Argentina (INDEC)",
-                "url": f"https://apis.datos.gob.ar/series/api/series/?ids={sid}",
-                "universo": cfg["universo"],
-                "unidad": cfg["unidad"],
-                "moneda": cfg.get("moneda", "ARS"),
-                "frecuencia": cfg.get("frecuencia", "Mensual"),
-                "clasificacion": cfg.get("clasificacion", "Índice"),
-                "estado": "ok",
-                "n_obs": int(s_mensual.notna().sum()),
-                "primera_obs": s_mensual.dropna().index.min().strftime("%Y-%m-%d"),
-                "ultima_obs": s_mensual.dropna().index.max().strftime("%Y-%m-%d"),
-                "ultimo_valor": round(float(s_mensual.dropna().iloc[-1]), 4),
-                "nota": origen,
-            }
-        else:
-            fuentes_detalle[nombre] = {
-                "id": ",".join(cfg["ids"]),
-                "nombre_completo": cfg["queries"][0],
-                "organismo": cfg.get("organismo", "INDEC"),
-                "fuente": "Datos Argentina (INDEC)",
-                "universo": cfg["universo"],
-                "unidad": cfg["unidad"],
-                "moneda": cfg.get("moneda", "ARS"),
-                "frecuencia": cfg.get("frecuencia", "Mensual"),
-                "clasificacion": cfg.get("clasificacion", "Índice"),
-                "estado": "error" if nombre in SERIES_CRITICAS else "advertencia",
-                "n_obs": 0,
-                "primera_obs": None,
-                "ultima_obs": None,
-                "ultimo_valor": None,
-                "nota": origen,
-            }
-        print(f"[{nombre}] -> {fuentes_detalle[nombre]['estado']} ({fuentes_detalle[nombre]['ultima_obs']})")
-        time.sleep(0.12)
-
-    # 1.b Índice de Salarios del Sector Privado Registrado (INDEC)
-    s_sal_priv, meta_sal_priv = obtener_salarios_privado_registrado_indec(start_date=start_date)
-    if not s_sal_priv.empty:
-        series_dict["indice_salarios_priv_reg"] = s_sal_priv
-    fuentes_detalle["indice_salarios_priv_reg"] = meta_sal_priv
-    print(f"[indice_salarios_priv_reg] -> {meta_sal_priv['estado']} ({meta_sal_priv['ultima_obs']})")
-    time.sleep(0.12)
-
-    # 1.c Series Fiscales y de Deuda del Tesoro (MECON / Datos Argentina)
-    for nombre, cfg in SERIES_FISCAL_MECON_CONFIG.items():
-        s, sid, titulo, origen = resolver_datos_gob(
-            nombre=nombre,
-            ids_candidatos=cfg["ids"],
-            queries=cfg["queries"],
-            requerir_grupos=cfg.get("requerir_grupos"),
-            evitar=cfg.get("evitar"),
-            preferir=cfg.get("preferir"),
-            dataset_source_req=cfg.get("dataset_source"),
-            start_date=start_date,
-            min_obs=8,
-            validar_flujo=(cfg.get("tipo") == "flujo"),
-        )
-        col_dest = f"{nombre}_mes" if cfg.get("tipo") == "flujo" else nombre
-        if not s.empty:
-            s_mensual = s.resample("MS").sum(min_count=1) if cfg.get("tipo") == "flujo" else s.resample("MS").last()
-            series_dict[col_dest] = s_mensual
+        s_m, sid, titulo, unidad, nota = buscar_y_resolver_datos_gob(nombre, cfg, start_date=start_date)
+        if not s_m.empty:
+            series_dict[nombre] = s_m
+            ult_m = s_m.dropna().index.max().strftime("%Y-%m-%d")
             fuentes_detalle[nombre] = {
                 "id": sid,
                 "nombre_completo": titulo,
                 "organismo": cfg["organismo"],
-                "fuente": "Datos Argentina (MECON)",
-                "url": f"https://apis.datos.gob.ar/series/api/series/?ids={sid}",
+                "fuente": "Datos Argentina (INDEC)",
                 "universo": cfg["universo"],
-                "unidad": cfg["unidad"],
-                "moneda": cfg["moneda"],
-                "frecuencia": cfg["frecuencia"],
+                "unidad": unidad,
                 "clasificacion": cfg["clasificacion"],
                 "estado": "ok",
-                "n_obs": int(s_mensual.notna().sum()),
-                "primera_obs": s_mensual.dropna().index.min().strftime("%Y-%m-%d"),
-                "ultima_obs": s_mensual.dropna().index.max().strftime("%Y-%m-%d"),
-                "ultimo_valor": round(float(s_mensual.dropna().iloc[-1]), 2),
-                "nota": origen,
+                "n_obs": int(s_m.notna().sum()),
+                "primera_obs": s_m.dropna().index.min().strftime("%Y-%m-%d"),
+                "ultima_obs": ult_m,
+                "ultima_fecha_diaria": ult_m,
+                "ultimo_valor": round(float(s_m.dropna().iloc[-1]), 3),
+                "nota": nota,
             }
         else:
             fuentes_detalle[nombre] = {
                 "id": "",
-                "nombre_completo": cfg["queries"][0],
+                "nombre_completo": cfg["universo"],
                 "organismo": cfg["organismo"],
-                "fuente": "Datos Argentina (MECON)",
+                "fuente": "Datos Argentina (INDEC)",
                 "universo": cfg["universo"],
                 "unidad": cfg["unidad"],
-                "moneda": cfg["moneda"],
-                "frecuencia": cfg["frecuencia"],
                 "clasificacion": cfg["clasificacion"],
-                "estado": "pendiente",
+                "estado": "error" if nombre in SERIES_CRITICAS else "pendiente",
                 "n_obs": 0,
                 "primera_obs": None,
                 "ultima_obs": None,
+                "ultima_fecha_diaria": None,
                 "ultimo_valor": None,
-                "nota": f"{origen}. Se mantiene en NaN sin imputación.",
+                "nota": f"Pendiente de fuente: {nota}",
             }
         print(f"[{nombre}] -> {fuentes_detalle[nombre]['estado']} ({fuentes_detalle[nombre]['ultima_obs']})")
-        time.sleep(0.12)
+        time.sleep(0.1)
 
-    # 2. Series BCRA (catálogo v2.0 + búsqueda multi-consulta en Datos Argentina)
+    # 2. Catálogo BCRA directo (paginado)
     catalogo_bcra = obtener_catalogo_bcra()
-    for nombre, cfg in SERIES_BCRA_CONFIG.items():
-        s_raw, sid, desc_full, origen = descargar_bcra_directo(
+
+    SERIES_BCRA_DIRECTAS = {
+        "base_monetaria": {
+            "ids": [15],
+            "kw": [["base", "monetaria", "total"]],
+            "evitar": ["variacion", "externo", "adelantos", "utilidades", "pases"],
+            "universo": "BCRA — Base Monetaria Total (Circulación monetaria + Cuentas corrientes en pesos)",
+            "unidad": "Millones de $",
+            "clasificacion": "Stock",
+            "tipo": "stock",
+        },
+        "reservas_brutas": {
+            "ids": [1],
+            "kw": [["reservas", "internacionales"]],
+            "evitar": ["variacion", "oro"],
+            "universo": "BCRA — Reservas Internacionales Brutas",
+            "unidad": "Millones de USD",
+            "clasificacion": "Stock",
+            "tipo": "stock",
+        },
+        "tc_mayorista": {
+            "ids": [5, 4],
+            "kw": [["tipo", "cambio", "mayorista"], ["com", "3500"]],
+            "evitar": ["minorista", "real", "multilateral"],
+            "universo": "BCRA — Tipo de Cambio Mayorista de Referencia (Com. A 3500)",
+            "unidad": "$ por USD",
+            "clasificacion": "Cotización",
+            "tipo": "stock",
+        },
+        "tasa_badlar": {
+            "ids": [7],
+            "kw": [["badlar", "bancos", "privados", "tna"]],
+            "evitar": ["tea", "dolares"],
+            "universo": "BCRA — Tasa BADLAR Bancos Privados en pesos (% TNA · 2018–presente)",
+            "unidad": "% TNA",
+            "clasificacion": "Tasa de interés",
+            "tipo": "stock",
+        },
+        "tasa_tamar": {
+            "ids": [44],
+            "kw": [["tamar", "bancos", "privados", "tna"], ["tamar", "tna"]],
+            "evitar": ["tea", "dolares"],
+            "universo": "BCRA — Tasa TAMAR Bancos Privados en pesos (% TNA · desde oct-2024)",
+            "unidad": "% TNA",
+            "clasificacion": "Tasa de interés",
+            "tipo": "stock",
+        },
+        "tasa_adelantos": {
+            "ids": [],
+            "kw": [["adelantos", "cuenta", "corriente", "tna"], ["prestamos", "adelantos", "tna"]],
+            "evitar": ["transitorios", "tesoro", "tea"],
+            "universo": "BCRA — Tasa activa por adelantos en cuenta corriente (% TNA)",
+            "unidad": "% TNA",
+            "clasificacion": "Tasa de interés",
+            "tipo": "stock",
+        },
+        "factor_bm_externo": {
+            "ids": [47],
+            "kw": [["sector", "externo", "base", "monetaria"], ["factor", "externo"]],
+            "evitar": ["reservas", "deuda"],
+            "universo": "BCRA — Variación de Base Monetaria por Sector Externo (+ expansión / - absorción)",
+            "unidad": "Millones de $",
+            "clasificacion": "Flujo",
+            "tipo": "flujo",
+        },
+        "factor_bm_adelantos_tesoro": {
+            "ids": [48],
+            "kw": [["adelantos", "transitorios", "base", "monetaria"], ["adelantos", "transitorios"]],
+            "evitar": ["tasa", "cuenta corriente"],
+            "universo": "BCRA — Variación de Base Monetaria por Adelantos Transitorios al Tesoro",
+            "unidad": "Millones de $",
+            "clasificacion": "Flujo",
+            "tipo": "flujo",
+        },
+        "factor_bm_utilidades_tesoro": {
+            "ids": [49],
+            "kw": [["transferencia", "utilidades", "base", "monetaria"], ["utilidades", "tesoro"]],
+            "evitar": ["tasa"],
+            "universo": "BCRA — Variación de Base Monetaria por Transferencia de Utilidades al Tesoro (asiento patrimonial)",
+            "unidad": "Millones de $",
+            "clasificacion": "Flujo",
+            "tipo": "flujo",
+        },
+        "factor_bm_bcra": {
+            "ids": [50, 51],
+            "kw": [["pases", "leliq", "base", "monetaria"], ["operaciones", "sistema", "financiero", "base", "monetaria"]],
+            "evitar": ["saldo", "stock"],
+            "universo": "BCRA — Variación de Base Monetaria por Operaciones con el Sistema Financiero (flujo neto)",
+            "unidad": "Millones de $",
+            "clasificacion": "Flujo",
+            "tipo": "flujo",
+        },
+        "compras_divisas_bcra": {
+            "ids": [],
+            "kw": [["compra", "neta", "divisas"], ["intervencion", "cambiaria", "mulc"]],
+            "evitar": ["pesos"],
+            "universo": "BCRA — Compras netas de divisas en el MULC",
+            "unidad": "Millones de USD",
+            "clasificacion": "Flujo",
+            "tipo": "flujo",
+        },
+        "encajes_usd_bcra": {
+            "ids": [],
+            "kw": [["cuentas", "corrientes", "moneda", "extranjera", "bcra"], ["encajes", "moneda", "extranjera"]],
+            "evitar": ["pesos", "tasa"],
+            "universo": "BCRA — Encajes / Cuentas corrientes en moneda extranjera en el BCRA",
+            "unidad": "Millones de USD",
+            "clasificacion": "Stock",
+            "tipo": "stock",
+        },
+        "depositos_privados_usd": {
+            "ids": [],
+            "kw": [["depositos", "sector", "privado", "moneda", "extranjera"], ["depositos", "privado", "dolares"]],
+            "evitar": ["pesos", "tasa", "variacion"],
+            "universo": "BCRA — Depósitos del sector privado en moneda extranjera",
+            "unidad": "Millones de USD",
+            "clasificacion": "Stock",
+            "tipo": "stock",
+        },
+    }
+
+    for nombre, cfg in SERIES_BCRA_DIRECTAS.items():
+        s_d, vid, desc, ult_d, nota = resolver_variable_bcra(
             catalogo_bcra,
-            grupos_palabras=cfg["bcra_kw"],
-            evitar_palabras=cfg.get("bcra_evitar", []),
-            ids_bloqueados=cfg.get("ids_bloqueados"),
-            solo_positivos=cfg.get("solo_positivos", False),
-            min_valor_abs=cfg.get("min_valor_abs"),
-            validar_como_flujo=cfg.get("validar_flujo", False),
+            ids_preferidos=cfg["ids"],
+            grupos_kw=cfg["kw"],
+            evitar_kw=cfg.get("evitar", []),
             desde=start_date,
             hasta=hoy,
         )
-        fuente_usada = "BCRA API v2.0"
-        if s_raw.empty and (cfg.get("gob_ids") or cfg.get("gob_queries")):
-            s_raw, sid, desc_full, origen = resolver_datos_gob(
-                nombre=nombre,
-                ids_candidatos=cfg.get("gob_ids", []),
-                queries=cfg.get("gob_queries", []),
-                requerir_grupos=cfg.get("gob_requerir_grupos"),
-                evitar=cfg.get("gob_evitar", []),
-                preferir=cfg.get("preferir", []),
-                requerir_en_id=cfg.get("requerir_en_id"),
-                start_date=start_date,
-                min_obs=6,
-                validar_flujo=cfg.get("validar_flujo", False),
-            )
-            if not s_raw.empty:
-                fuente_usada = "Datos Argentina (BCRA)"
-
-        if not s_raw.empty:
-            s_raw = verificar_unidad_explicita(s_raw, nombre, cfg, alertas_previas)
-
-            estado_serie = "ok"
-            nota_extra = origen
-            if nombre == "depositos_gob_nac_bcra":
-                estado_serie = "advertencia"
-                nota_extra = (
-                    f"{origen} | Cobertura institucional: el BCRA publica el rubro agregado "
-                    "'Depósitos del Gobierno Nacional y otros', que incluye cuentas del Tesoro "
-                    "Nacional y de otros organismos públicos nacionales en el BCRA."
-                )
-
-            if cfg.get("tipo") == "flujo":
-                s_mes = s_raw.resample("MS").sum(min_count=1)
+        if not s_d.empty:
+            if cfg["tipo"] == "flujo":
+                s_mes = s_d.resample("MS").sum(min_count=1)
                 series_dict[f"{nombre}_mes"] = s_mes
-                ult_val = float(s_mes.dropna().iloc[-1])
-                fuentes_detalle[nombre] = {
-                    "id": sid,
-                    "nombre_completo": desc_full,
-                    "organismo": "BCRA",
-                    "fuente": fuente_usada,
-                    "universo": cfg["universo"],
-                    "unidad": cfg["unidad"],
-                    "moneda": cfg.get("moneda", "ARS"),
-                    "frecuencia": "Mensual (suma de flujos)",
-                    "clasificacion": cfg.get("clasificacion", "Flujo"),
-                    "estado": estado_serie,
-                    "n_obs": int(s_mes.notna().sum()),
-                    "primera_obs": s_mes.dropna().index.min().strftime("%Y-%m-%d"),
-                    "ultima_obs": s_mes.dropna().index.max().strftime("%Y-%m-%d"),
-                    "ultimo_valor": round(ult_val, 2),
-                    "nota": f"{nota_extra} [flujo mensual]",
-                }
+                ult_v = float(s_mes.dropna().iloc[-1])
+                n_obs = int(s_mes.notna().sum())
+                p_obs = s_mes.dropna().index.min().strftime("%Y-%m-%d")
+                u_obs = s_mes.dropna().index.max().strftime("%Y-%m-%d")
             else:
-                s_prom = s_raw.resample("MS").mean()
-                s_fin = s_raw.resample("MS").last()
+                s_prom = s_d.resample("MS").mean()
+                s_fin = s_d.resample("MS").last()
                 series_dict[f"{nombre}_prom"] = s_prom
                 series_dict[f"{nombre}_fin"] = s_fin
-                ult_val = float(s_fin.dropna().iloc[-1])
-                fuentes_detalle[nombre] = {
-                    "id": sid,
-                    "nombre_completo": desc_full,
-                    "organismo": "BCRA",
-                    "fuente": fuente_usada,
-                    "universo": cfg["universo"],
-                    "unidad": cfg["unidad"],
-                    "moneda": cfg.get("moneda", "ARS"),
-                    "frecuencia": "Mensual (prom. y fin de mes)",
-                    "clasificacion": cfg.get("clasificacion", "Stock"),
-                    "estado": estado_serie,
-                    "n_obs": int(s_prom.notna().sum()),
-                    "primera_obs": s_prom.dropna().index.min().strftime("%Y-%m-%d"),
-                    "ultima_obs": s_prom.dropna().index.max().strftime("%Y-%m-%d"),
-                    "ultimo_valor": round(ult_val, 4),
-                    "nota": nota_extra,
-                }
-        else:
-            es_critica = nombre in SERIES_CRITICAS
+                ult_v = float(s_fin.dropna().iloc[-1])
+                n_obs = int(s_fin.notna().sum())
+                p_obs = s_fin.dropna().index.min().strftime("%Y-%m-%d")
+                u_obs = s_fin.dropna().index.max().strftime("%Y-%m-%d")
+
             fuentes_detalle[nombre] = {
-                "id": "",
-                "nombre_completo": (cfg.get("gob_queries") or [nombre])[0],
+                "id": f"BCRA_{vid}",
+                "nombre_completo": desc,
                 "organismo": "BCRA",
-                "fuente": fuente_usada,
+                "fuente": "BCRA API directa",
                 "universo": cfg["universo"],
                 "unidad": cfg["unidad"],
-                "moneda": cfg.get("moneda", "ARS"),
-                "frecuencia": "Mensual",
-                "clasificacion": cfg.get("clasificacion", "Stock"),
-                "estado": "error" if es_critica else "pendiente",
+                "clasificacion": cfg["clasificacion"],
+                "estado": "ok",
+                "n_obs": n_obs,
+                "primera_obs": p_obs,
+                "ultima_obs": u_obs,
+                "ultima_fecha_diaria": ult_d,
+                "ultimo_valor": round(ult_v, 3),
+                "nota": f"{nota} · Último dato diario: {ult_d}",
+            }
+        else:
+            fuentes_detalle[nombre] = {
+                "id": "",
+                "nombre_completo": cfg["universo"],
+                "organismo": "BCRA",
+                "fuente": "BCRA API directa",
+                "universo": cfg["universo"],
+                "unidad": cfg["unidad"],
+                "clasificacion": cfg["clasificacion"],
+                "estado": "error" if nombre in SERIES_CRITICAS else "pendiente",
                 "n_obs": 0,
                 "primera_obs": None,
                 "ultima_obs": None,
+                "ultima_fecha_diaria": None,
                 "ultimo_valor": None,
-                "nota": origen,
+                "nota": f"Pendiente de fuente: {nota}",
             }
         print(f"[{nombre}] -> {fuentes_detalle[nombre]['estado']} ({fuentes_detalle[nombre]['ultima_obs']})")
-        time.sleep(0.12)
+        time.sleep(0.1)
 
-    # 3. Tasa pasiva TAMAR / BADLAR pura
-    pf_prom, pf_fin, meta_pf = obtener_tasa_tamar_pura(catalogo_bcra, start_date=start_date, hoy=hoy)
-    if not pf_prom.empty:
-        series_dict["tasa_plazo_fijo_prom"] = pf_prom
-        series_dict["tasa_plazo_fijo_fin"] = pf_fin
-    fuentes_detalle["tasa_plazo_fijo"] = meta_pf
-    print(f"[tasa_plazo_fijo] -> {meta_pf['estado']} ({meta_pf['ultima_obs']})")
+    # 3. Instrumentos de Regulación Monetaria (LEBAC, LELIQ, Pases Pasivos, LEFI) con cierre = 0 tras extinción
+    INSTRUMENTOS_REG_CFG = {
+        "stock_lebac": {
+            "ids_bcra": [],
+            "kw_bcra": [["saldo", "lebac"], ["stock", "lebac"]],
+            "query_gob": "stock saldo lebac millones pesos",
+            "requerir_gob": ["lebac"],
+            "fecha_extincion": "2019-01-01",
+            "universo": "BCRA — Stock de LEBAC (extinguido dic-2018; 0 desde ene-2019)",
+        },
+        "stock_leliq": {
+            "ids_bcra": [],
+            "kw_bcra": [["saldo", "leliq"], ["stock", "leliq"]],
+            "query_gob": "saldo leliq millones pesos bcra",
+            "requerir_gob": ["leliq"],
+            "fecha_extincion": "2024-01-01",
+            "universo": "BCRA — Stock de LELIQ (desarmado dic-2023; 0 desde ene-2024)",
+        },
+        "stock_pases_pasivos": {
+            "ids_bcra": [],
+            "kw_bcra": [["saldo", "pases", "pasivos"], ["stock", "pases", "pasivos"]],
+            "query_gob": "saldo pases pasivos millones pesos bcra",
+            "requerir_gob": ["pases", "pasivos"],
+            "fecha_extincion": "2024-08-01",
+            "universo": "BCRA — Stock de Pases Pasivos (migrado a LEFI jul-2024; 0 desde ago-2024)",
+        },
+        "stock_lefi": {
+            "ids_bcra": [],
+            "kw_bcra": [["saldo", "lefi"], ["stock", "lefi"], ["letras", "fiscales", "liquidez"]],
+            "query_gob": "lefi letras fiscales liquidez saldo millones",
+            "requerir_gob": ["lefi"],
+            "fecha_extincion": "2025-08-01",
+            "universo": "BCRA / Tesoro — Stock de LEFI (liquidado jul-2025; 0 desde ago-2025)",
+        },
+    }
 
-    # 4. IPC EE.UU. (FRED) y Dólares financieros (CCL / MEP)
+    for nombre_inst, cfg_i in INSTRUMENTOS_REG_CFG.items():
+        s_inst_d, vid_i, desc_i, ult_di, nota_i = resolver_variable_bcra(
+            catalogo_bcra,
+            ids_preferidos=cfg_i["ids_bcra"],
+            grupos_kw=cfg_i["kw_bcra"],
+            evitar_kw=["tasa", "variacion"],
+            desde=start_date,
+            hasta=hoy,
+        )
+        s_inst_fin = s_inst_d.resample("MS").last() if not s_inst_d.empty else pd.Series(dtype=float)
+        fuente_i = f"BCRA_{vid_i}" if not s_inst_fin.empty else ""
+
+        if s_inst_fin.empty:
+            s_gob_i, sid_gi, desc_i, _, nota_i = buscar_y_resolver_datos_gob(
+                nombre_inst,
+                {
+                    "ids_conocidos": [],
+                    "query": cfg_i["query_gob"],
+                    "requerir": cfg_i["requerir_gob"],
+                    "evitar": ["tasa", "variacion", "dolares"],
+                    "preferir": cfg_i["requerir_gob"],
+                    "frecuencia": "Mensual",
+                    "unidad": "Millones de $",
+                },
+                start_date=start_date,
+                min_obs=3,
+            )
+            s_inst_fin = s_gob_i
+            fuente_i = sid_gi
+
+        if not s_inst_fin.empty:
+            # Rellenar con 0.0 explícitamente después de la fecha oficial de extinción del instrumento
+            idx_ext = pd.date_range(s_inst_fin.index.min(), pd.Timestamp.today().to_period("M").to_timestamp(), freq="MS")
+            s_inst_fin = s_inst_fin.reindex(idx_ext)
+            f_ext_dt = pd.to_datetime(cfg_i["fecha_extincion"])
+            s_inst_fin.loc[s_inst_fin.index >= f_ext_dt] = s_inst_fin.loc[s_inst_fin.index >= f_ext_dt].fillna(0.0)
+            series_dict[f"{nombre_inst}_fin"] = s_inst_fin
+            fuentes_detalle[nombre_inst] = {
+                "id": fuente_i,
+                "nombre_completo": desc_i,
+                "organismo": "BCRA",
+                "fuente": "BCRA / Datos Argentina",
+                "universo": cfg_i["universo"],
+                "unidad": "Millones de $",
+                "clasificacion": "Stock (ciclo de vida cerrado)",
+                "estado": "ok",
+                "instrumento_extinguido": True,
+                "n_obs": int(s_inst_fin.notna().sum()),
+                "primera_obs": s_inst_fin.dropna().index.min().strftime("%Y-%m-%d"),
+                "ultima_obs": s_inst_fin.dropna().index.max().strftime("%Y-%m-%d"),
+                "ultima_fecha_diaria": hoy,
+                "ultimo_valor": round(float(s_inst_fin.dropna().iloc[-1]), 2),
+                "nota": f"Instrumento extinguido desde {cfg_i['fecha_extincion']}: saldo fijado en $0 tras liquidación (sin falso rezago)",
+            }
+        else:
+            fuentes_detalle[nombre_inst] = {
+                "id": "",
+                "nombre_completo": cfg_i["universo"],
+                "organismo": "BCRA",
+                "fuente": "BCRA / Datos Argentina",
+                "universo": cfg_i["universo"],
+                "unidad": "Millones de $",
+                "clasificacion": "Stock",
+                "estado": "pendiente",
+                "instrumento_extinguido": True,
+                "n_obs": 0,
+                "primera_obs": None,
+                "ultima_obs": None,
+                "ultima_fecha_diaria": None,
+                "ultimo_valor": None,
+                "nota": f"Pendiente de fuente: {nota_i}",
+            }
+
+    # 4. Series monetarias y fiscales en Datos Argentina (descubrimiento + normalización abreviaturas)
+    for nombre, cfg in SERIES_DATOS_GOB_MON_FISCAL.items():
+        if nombre in ("rem_inflacion_12m_gob", "rem_inflacion_1m_gob"):
+            continue
+        s_m, sid, titulo, unidad, nota = buscar_y_resolver_datos_gob(nombre, cfg, start_date=start_date)
+        col_dest = f"{nombre}_mes" if cfg.get("tipo") == "flujo" else f"{nombre}_prom"
+        if not s_m.empty:
+            series_dict[col_dest] = s_m
+            if cfg.get("tipo") == "stock":
+                series_dict[f"{nombre}_fin"] = s_m
+            ult_m = s_m.dropna().index.max().strftime("%Y-%m-%d")
+            fuentes_detalle[nombre] = {
+                "id": sid,
+                "nombre_completo": titulo,
+                "organismo": cfg["organismo"],
+                "fuente": "Datos Argentina",
+                "universo": cfg["universo"],
+                "unidad": unidad,
+                "clasificacion": cfg["clasificacion"],
+                "estado": "ok",
+                "n_obs": int(s_m.notna().sum()),
+                "primera_obs": s_m.dropna().index.min().strftime("%Y-%m-%d"),
+                "ultima_obs": ult_m,
+                "ultima_fecha_diaria": ult_m,
+                "ultimo_valor": round(float(s_m.dropna().iloc[-1]), 2),
+                "nota": nota,
+            }
+        else:
+            fuentes_detalle[nombre] = {
+                "id": "",
+                "nombre_completo": cfg["universo"],
+                "organismo": cfg["organismo"],
+                "fuente": "Datos Argentina",
+                "universo": cfg["universo"],
+                "unidad": cfg["unidad"],
+                "clasificacion": cfg["clasificacion"],
+                "estado": "error" if nombre in SERIES_CRITICAS else "pendiente",
+                "n_obs": 0,
+                "primera_obs": None,
+                "ultima_obs": None,
+                "ultima_fecha_diaria": None,
+                "ultimo_valor": None,
+                "nota": f"Pendiente de fuente: {nota}",
+            }
+        print(f"[{nombre}] -> {fuentes_detalle[nombre]['estado']} ({fuentes_detalle[nombre]['ultima_obs']})")
+        time.sleep(0.1)
+
+    # 5. REM (12m y 1m), ITCRM oficial, IPC EE.UU. (FRED CSV) y Dólares financieros (CCL/MEP)
+    s_rem12, s_rem1, meta_rem12, meta_rem1 = obtener_rem_bcra(catalogo_bcra, start_date=start_date, hoy=hoy)
+    if not s_rem12.empty:
+        series_dict["rem_inflacion_12m_prom"] = s_rem12
+    if not s_rem1.empty:
+        series_dict["rem_inflacion_1m_prom"] = s_rem1
+    fuentes_detalle["rem_inflacion_12m"] = meta_rem12
+    fuentes_detalle["rem_inflacion_1m"] = meta_rem1
+
+    s_itcrm_p, s_itcrm_f, meta_itcrm = obtener_itcrm_oficial(catalogo_bcra, start_date=start_date, hoy=hoy)
+    if not s_itcrm_p.empty:
+        series_dict["itcrm_prom"] = s_itcrm_p
+        series_dict["itcrm_fin"] = s_itcrm_f
+    fuentes_detalle["itcrm"] = meta_itcrm
+
     s_ipc_us, meta_ipc_us = obtener_ipc_eeuu_fred(start_date=start_date)
     if not s_ipc_us.empty:
         series_dict["ipc_eeuu"] = s_ipc_us
     fuentes_detalle["ipc_eeuu"] = meta_ipc_us
-    print(f"[ipc_eeuu] -> {meta_ipc_us['estado']} ({meta_ipc_us['ultima_obs']})")
 
-    series_fx, meta_brecha = obtener_dolares_financieros(start_date=start_date)
+    series_fx, meta_fx = obtener_dolares_financieros(start_date=start_date)
     series_dict.update(series_fx)
-    fuentes_detalle["brecha_cambiaria"] = meta_brecha
-    print(f"[brecha_cambiaria] -> {meta_brecha['estado']} ({meta_brecha['ultima_obs']})")
+    fuentes_detalle["brecha_cambiaria"] = meta_fx
 
-    # 5. Consolidación en calendario mensual continuo
+    # 6. Consolidación en calendario mensual continuo (esquema limpio sin duplicados)
     df_raw = pd.DataFrame(series_dict)
     df_raw.index = pd.to_datetime(df_raw.index)
     df_raw = df_raw.sort_index()
-    if not df_raw.empty:
-        idx_continuo = pd.date_range(df_raw.index.min(), df_raw.index.max(), freq="MS")
-        df = df_raw.reindex(idx_continuo)
-    else:
-        df = df_raw
+    idx_cont = pd.date_range(df_raw.index.min(), df_raw.index.max(), freq="MS") if not df_raw.empty else pd.DatetimeIndex([])
+    df = df_raw.reindex(idx_cont)
     df.index.name = "fecha"
 
-    columnas_base = (
-        list(SERIES_INDEC_CONFIG.keys())
-        + [f"{k}_mes" if cfg.get("tipo") == "flujo" else k for k, cfg in SERIES_FISCAL_MECON_CONFIG.items()]
-        + ["indice_salarios_priv_reg", "tasa_plazo_fijo_prom", "tasa_plazo_fijo_fin", "ipc_eeuu"]
-    )
-    for k, cfg in SERIES_BCRA_CONFIG.items():
-        if cfg.get("tipo") == "flujo":
-            columnas_base.append(f"{k}_mes")
-        else:
-            columnas_base.extend([f"{k}_prom", f"{k}_fin"])
+    # Emparejar alias limpios de M2/M3/Crédito
+    if "m2_privado_gob_prom" in df.columns:
+        df["m2_privado_prom"] = df["m2_privado_gob_prom"]
+        df["m2_privado_fin"] = df["m2_privado_gob_fin"]
+    if "m3_privado_gob_prom" in df.columns:
+        df["m3_privado_prom"] = df["m3_privado_gob_prom"]
+    if "prestamos_privado_pesos_prom" not in df.columns:
+        df["prestamos_privado_pesos_prom"] = np.nan
 
-    for col in columnas_base:
-        if col not in df.columns:
-            df[col] = np.nan
-        df[col] = pd.to_numeric(df[col], errors="coerce")
+    # Stock consolidado de regulación monetaria (suma de LEBAC + LELIQ + Pases + LEFI activos en cada mes)
+    cols_reg = [c for c in ["stock_lebac_fin", "stock_leliq_fin", "stock_pases_pasivos_fin", "stock_lefi_fin"] if c in df.columns]
+    if cols_reg:
+        df["stock_reg_monetaria_fin"] = df[cols_reg].sum(axis=1, min_count=1)
+    else:
+        df["stock_reg_monetaria_fin"] = np.nan
 
-    # Módulos analíticos
+    # Inflación y expectativas REM
     df = calcular_inflacion_y_expectativas(df)
-    df = calcular_reservas_y_sector_externo(df, fuentes_detalle)
 
-    bm_real_raw = df["base_monetaria_prom"] / df["ipc_general"]
-    df["bm_real"] = (bm_real_raw / bm_real_raw.dropna().iloc[0]) * 100.0 if not bm_real_raw.dropna().empty else np.nan
-    df["bm_real_yoy"] = df["bm_real"].pct_change(12, fill_method=None) * 100.0
+    # Demanda de dinero real (M2, M3) y Velocidad de circulación (PIB nominal trimestral + proxy EMAE)
+    for col_agg, col_out in [("m2_privado_prom", "m2_priv_real"), ("m3_privado_prom", "m3_priv_real")]:
+        if col_agg in df.columns and "ipc_general" in df.columns:
+            raw_r = pd.to_numeric(df[col_agg], errors="coerce") / pd.to_numeric(df["ipc_general"], errors="coerce")
+            df[col_out] = (raw_r / raw_r.dropna().iloc[0]) * 100.0 if not raw_r.dropna().empty else np.nan
+        else:
+            df[col_out] = np.nan
 
-    cred_real_raw = df["prestamos_privado_pesos_prom"] / df["ipc_general"]
-    df["credito_priv_real"] = (cred_real_raw / cred_real_raw.dropna().iloc[0]) * 100.0 if not cred_real_raw.dropna().empty else np.nan
-    df["credito_real_yoy"] = df["credito_priv_real"].pct_change(12, fill_method=None) * 100.0
+    if "emae_se" in df.columns and df["m2_priv_real"].notna().any():
+        vel_m = pd.to_numeric(df["emae_se"], errors="coerce") / df["m2_priv_real"]
+        df["velocidad_circulacion_m2"] = (vel_m / vel_m.dropna().iloc[0]) * 100.0 if not vel_m.dropna().empty else np.nan
+    else:
+        df["velocidad_circulacion_m2"] = np.nan
 
-    sal_real_raw = np.where(
-        df["indice_salarios_priv_reg"].notna() & df["ipc_general"].notna() & (df["ipc_general"] > 0),
-        df["indice_salarios_priv_reg"] / df["ipc_general"],
-        np.nan,
+    if "pib_nominal_trimestral" in df.columns and df["pib_nominal_trimestral"].notna().any() and "m2_privado_prom" in df.columns:
+        pib_q = pd.to_numeric(df["pib_nominal_trimestral"], errors="coerce").dropna()
+        m2_q = pd.to_numeric(df["m2_privado_prom"], errors="coerce").resample("QS").mean().reindex(pib_q.index)
+        df["velocidad_pib_m2"] = ((pib_q * 4.0) / m2_q).reindex(df.index)
+    else:
+        df["velocidad_pib_m2"] = np.nan
+
+    # Salario real total (INDEC · incluye sector no registrado, sin ocultar cobertura)
+    if "indice_salarios_total" in df.columns and "ipc_general" in df.columns:
+        sal_r = pd.to_numeric(df["indice_salarios_total"], errors="coerce") / pd.to_numeric(df["ipc_general"], errors="coerce")
+        df["salario_real_total"] = (sal_r / sal_r.dropna().iloc[0]) * 100.0 if not sal_r.dropna().empty else np.nan
+    else:
+        df["salario_real_total"] = np.nan
+
+    # Composición de depósitos privados y Ratio Préstamos / Depósitos en períodos comunes
+    for c_dep in ["depositos_privados_pesos_prom", "depositos_vista_privados_prom", "depositos_plazo_privados_prom"]:
+        if c_dep not in df.columns:
+            df[c_dep] = np.nan
+
+    comunes_comp = (
+        df["depositos_privados_pesos_prom"].notna()
+        & df["depositos_vista_privados_prom"].notna()
+        & df["depositos_plazo_privados_prom"].notna()
+        & (df["depositos_privados_pesos_prom"] > 0)
     )
-    s_sal_real_raw = pd.Series(sal_real_raw, index=df.index)
-    df["salario_real_priv_reg"] = (
-        (s_sal_real_raw / s_sal_real_raw.dropna().iloc[0]) * 100.0 if not s_sal_real_raw.dropna().empty else np.nan
+    df["share_vista_dep_privados"] = np.where(
+        comunes_comp, (df["depositos_vista_privados_prom"] / df["depositos_privados_pesos_prom"]) * 100.0, np.nan
     )
-    df["salario_real_priv_reg_yoy"] = df["salario_real_priv_reg"].pct_change(12, fill_method=None) * 100.0
-    df["salario_real"] = df["salario_real_priv_reg"]
-
-    df = calcular_demanda_dinero_ampliada(df, fuentes_detalle, alertas_previas)
-
-    df["depositos_tesoro_bcra_prom"] = df["depositos_gob_nac_bcra_prom"]
-    df["depositos_tesoro_bcra_fin"] = df["depositos_gob_nac_bcra_fin"]
-    df["multiplicador_m2"] = df["m2_privado_fin"] / df["base_monetaria_fin"]
-    df["colchon_tesoro_bm"] = (df["depositos_gob_nac_bcra_fin"] / df["base_monetaria_fin"]) * 100.0
-    df["variacion_depositos_gob_nac_mes"] = df["depositos_gob_nac_bcra_fin"].diff(1)
-
-    df = calcular_canal_fiscal_ampliado(df, fuentes_detalle)
-    df = calcular_ratio_prestamos_depositos(df, fuentes_detalle, alertas_previas)
-    df["prestamos_sobre_m2"] = (df["prestamos_privado_pesos_prom"] / df["m2_privado_prom"]) * 100.0
-
-    # Tasas reales unificadas
-    df["spread_tasas"] = df["tasa_adelantos_prom"] - df["tasa_plazo_fijo_prom"]
-    rem_12m_serie = df["rem_inflacion_12m_prom"] if df["rem_inflacion_12m_prom"].notna().any() else None
-    rem_1m_serie = df["rem_inflacion_1m_prom"] if df["rem_inflacion_1m_prom"].notna().any() else None
-
-    df_tamar_real = calcular_tasas_reales_completas(
-        tna_pct=df["tasa_plazo_fijo_prom"],
-        ipc_nivel=df["ipc_general"],
-        prefijo="tamar",
-        rem_12m_pct=rem_12m_serie,
-        rem_1m_pct=rem_1m_serie,
+    df["share_plazo_dep_privados"] = np.where(
+        comunes_comp, (df["depositos_plazo_privados_prom"] / df["depositos_privados_pesos_prom"]) * 100.0, np.nan
     )
-    df_adelantos_real = calcular_tasas_reales_completas(
-        tna_pct=df["tasa_adelantos_prom"],
-        ipc_nivel=df["ipc_general"],
-        prefijo="adelantos",
-        rem_12m_pct=rem_12m_serie,
-        rem_1m_pct=rem_1m_serie,
+
+    comunes_pd = (
+        df["prestamos_privado_pesos_prom"].notna()
+        & df["depositos_privados_pesos_prom"].notna()
+        & (df["depositos_privados_pesos_prom"] > 0)
     )
-    for extra_df in (df_tamar_real, df_adelantos_real):
-        for col_r in extra_df.columns:
-            df[col_r] = extra_df[col_r]
+    df["prestamos_sobre_depositos_privados"] = np.where(
+        comunes_pd, (df["prestamos_privado_pesos_prom"] / df["depositos_privados_pesos_prom"]) * 100.0, np.nan
+    )
 
-    df["tasa_real_mensual_tna"] = df["tamar_real_mensual_tna"]
-    df["tasa_real_mensual_tea"] = df["tamar_real_mensual_tea"]
-    df["tasa_real_mensual_anualizada"] = df["tamar_real_mensual_tea"]
-    df["tasa_real_ma3"] = df["tamar_real_ma3_tea"]
-    df["tasa_real_interanual"] = df["tamar_real_interanual"]
-    df["tasa_real_exante"] = df["tamar_real_exante_12m"]
+    # Canal fiscal acumulado 12m, % PIB y Rollover de deuda
+    for col_f, col_12m in [
+        ("resultado_primario_spn_mes", "resultado_primario_spn_12m"),
+        ("resultado_financiero_spn_mes", "resultado_financiero_spn_12m"),
+    ]:
+        df[col_12m] = pd.to_numeric(df.get(col_f, np.nan), errors="coerce").rolling(12, min_periods=12).sum()
 
-    # Brecha cambiaria CCL y MEP (%) contra Tipo de Cambio Mayorista Com. A 3500
-    for col_fx in ["tc_ccl_prom", "tc_ccl_fin", "tc_mep_prom", "tc_mep_fin"]:
-        if col_fx not in df.columns:
-            df[col_fx] = np.nan
-        df[col_fx] = pd.to_numeric(df[col_fx], errors="coerce")
+    if "pib_nominal_trimestral" in df.columns and df["pib_nominal_trimestral"].notna().any():
+        pib_4q = pd.to_numeric(df["pib_nominal_trimestral"], errors="coerce").dropna().rolling(4, min_periods=4).sum().reindex(df.index)
+        df["resultado_primario_pib_pct"] = (df["resultado_primario_spn_12m"] / pib_4q) * 100.0
+        df["resultado_financiero_pib_pct"] = (df["resultado_financiero_spn_12m"] / pib_4q) * 100.0
+    else:
+        df["resultado_primario_pib_pct"] = np.nan
+        df["resultado_financiero_pib_pct"] = np.nan
+
+    coloc = pd.to_numeric(df.get("colocaciones_deuda_pesos_mes", np.nan), errors="coerce")
+    venc = pd.to_numeric(df.get("vencimientos_deuda_pesos_mes", np.nan), errors="coerce")
+    df["financiamiento_neto_tesoro_mes"] = np.where(coloc.notna() & venc.notna(), coloc - venc, np.nan)
+    df["rollover_deuda_pesos_pct"] = np.where(coloc.notna() & venc.notna() & (venc > 0), (coloc / venc) * 100.0, np.nan)
+
+    # Tasas reales compuestas (% TEA) para BADLAR, TAMAR y Adelantos
+    rem12_s = df["rem_inflacion_12m_prom"] if "rem_inflacion_12m_prom" in df.columns else None
+    rem1_s = df["rem_inflacion_1m_prom"] if "rem_inflacion_1m_prom" in df.columns else None
+
+    for pref_t, col_tna in [
+        ("badlar", "tasa_badlar_prom"),
+        ("tamar", "tasa_tamar_prom"),
+        ("adelantos", "tasa_adelantos_prom"),
+    ]:
+        if col_tna in df.columns:
+            df_r = calcular_tasas_reales_tea(df[col_tna], df["ipc_general"], pref_t, rem12_s, rem1_s)
+            for c_r in df_r.columns:
+                df[c_r] = df_r[c_r]
+
+    # Brechas cambiarias CCL y MEP vs. TC Mayorista Com. A 3500 (no minorista)
+    for c_fx in ["tc_ccl_prom", "tc_mep_prom", "tc_mayorista_prom"]:
+        if c_fx not in df.columns:
+            df[c_fx] = np.nan
     df["brecha_ccl"] = ((df["tc_ccl_prom"] / df["tc_mayorista_prom"]) - 1.0) * 100.0
     df["brecha_mep"] = ((df["tc_mep_prom"] / df["tc_mayorista_prom"]) - 1.0) * 100.0
 
-    if "brecha_cambiaria" in fuentes_detalle:
-        fuente_fx = fuentes_detalle["brecha_cambiaria"].get("fuente", "ArgentinaDatos API v1")
-        fuentes_detalle["brecha_cambiaria"]["formula"] = "((TC_Financiero_prom / TC_Mayorista_A3500_prom) - 1) * 100"
-        fuentes_detalle["brecha_cambiaria"]["nota"] = (
-            f"Fuente CCL/MEP: {fuente_fx}. Denominador: Tipo de Cambio Mayorista BCRA Com. A 3500 (no minorista)."
-        )
+    # ITCRM oficial vs TCR bilateral EE.UU. (etiquetado por fila solo cuando existe dato)
+    if "itcrm_prom" not in df.columns:
+        df["itcrm_prom"] = np.nan
+    df["itcrm_metodo"] = np.where(df["itcrm_prom"].notna(), "ITCRM oficial BCRA", None)
 
-    # Tipo de cambio real
-    tc_def_local = df["tc_mayorista_prom"] / df["ipc_general"]
-    df["tc_mayorista_deflactado_ipc"] = (
-        (tc_def_local / tc_def_local.dropna().iloc[0]) * 100.0 if not tc_def_local.dropna().empty else np.nan
-    )
-    if df["ipc_eeuu"].notna().any():
+    if "ipc_eeuu" in df.columns and df["ipc_eeuu"].notna().any():
         tcr_us = (df["tc_mayorista_prom"] * df["ipc_eeuu"]) / df["ipc_general"]
         df["tcr_bilateral_eeuu"] = (tcr_us / tcr_us.dropna().iloc[0]) * 100.0 if not tcr_us.dropna().empty else np.nan
     else:
         df["tcr_bilateral_eeuu"] = np.nan
 
-    if df["itcrm_prom"].notna().any():
-        df["itcrm_es_proxy"] = False
-        df["itcrm_metodo"] = "ITCRM oficial BCRA (Base 17-dic-2015 = 100)"
-    elif df["tcr_bilateral_eeuu"].notna().any():
-        df["itcrm_prom"] = df["tcr_bilateral_eeuu"]
-        df["itcrm_fin"] = df["tcr_bilateral_eeuu"]
-        df["itcrm_es_proxy"] = True
-        df["itcrm_metodo"] = "Proxy TCR Bilateral Argentina–EE.UU. (TC mayorista × IPC EE.UU. / IPC Nacional)"
-    else:
-        df["itcrm_prom"] = df["tc_mayorista_deflactado_ipc"]
-        df["itcrm_fin"] = df["tc_mayorista_deflactado_ipc"]
-        df["itcrm_es_proxy"] = True
-        df["itcrm_metodo"] = "Tipo de cambio mayorista deflactado por IPC argentino"
-
-    df = conciliar_base_monetaria(df, alertas_previas)
-
-    insumos_clave = ["base_monetaria_fin", "m2_privado_fin", "ipc_general", "reservas_brutas_fin"]
-    df["mes_parcial"] = df[insumos_clave].isna().any(axis=1)
-
-    df = df.replace([np.inf, -np.inf], np.nan)
-    df = df.dropna(how="all")
-    alertas = alertas_previas + validar_panel(df, fuentes_detalle)
-    return df, fuentes_detalle, alertas
-
-
-# ==============================================================================
-# 7. EXPORTADORES DE DICCIONARIO Y AUDITORÍA
-# ==============================================================================
-
-def exportar_diccionario_variables(
-    fuentes_detalle: dict,
-    path_csv: str = "diccionario_variables.csv",
-    path_json: str = "diccionario_variables.json",
-):
-    def _rango_obs(clave: str) -> str:
-        info = fuentes_detalle.get(clave, {})
-        p, u = info.get("primera_obs"), info.get("ultima_obs")
-        return f"{p} a {u}" if p and u else "Sin datos disponibles"
-
-    definiciones_derivadas = [
-        ("fecha", "Primer día de cada mes (YYYY-MM-DD)", "t", "Fecha", "Calendario", "Fecha", "Calendario mensual", "Panel OPM", "N/A", "2018-01-01 - vigente", "Índice temporal continuo"),
-        ("ipc_mensual", "Variación mensual IPC Nacional Nivel General", "(IPC(t)/IPC(t-1)-1)*100", "% mensual", "Adimensional (%)", "Tasa de variación", "Total Nacional", "INDEC", fuentes_detalle.get("ipc_general", {}).get("id", ""), _rango_obs("ipc_general"), "Inflación headline mensual"),
-        ("ipc_nucleo_mensual", "Variación mensual IPC Nacional Núcleo", "(IPC_Nuc(t)/IPC_Nuc(t-1)-1)*100", "% mensual", "Adimensional (%)", "Tasa de variación", "Total Nacional", "INDEC", fuentes_detalle.get("ipc_nucleo", {}).get("id", ""), _rango_obs("ipc_nucleo"), "Tendencia subyacente"),
-        ("ipc_regulados_mensual", "Variación mensual IPC Nacional Regulados", "(IPC_Reg(t)/IPC_Reg(t-1)-1)*100", "% mensual", "Adimensional (%)", "Tasa de variación", "Total Nacional", "INDEC", fuentes_detalle.get("ipc_regulados", {}).get("id", ""), _rango_obs("ipc_regulados"), "Precios regulados"),
-        ("rem_inflacion_12m_prom", "Expectativa inflación REM próximos 12 meses (mediana)", "Serie oficial REM mes t", "% i.a.", "Adimensional (%)", "Expectativa", "Mediana analistas REM", "BCRA", fuentes_detalle.get("rem_inflacion_12m", {}).get("id", ""), _rango_obs("rem_inflacion_12m"), "Alineado al mes t sin relleno"),
-        ("rem_inflacion_1m_prom", "Expectativa inflación REM próximo mes (mediana)", "Serie oficial REM mes t", "% mensual", "Adimensional (%)", "Expectativa", "Mediana analistas REM", "BCRA", fuentes_detalle.get("rem_inflacion_1m", {}).get("id", ""), _rango_obs("rem_inflacion_1m"), "Alineado al mes t sin relleno"),
-        ("reservas_brutas_fin", "Reservas Internacionales Brutas (fin de mes)", "Saldo fin de mes", "Millones de USD", "USD", "Stock", "BCRA", "BCRA", fuentes_detalle.get("reservas_brutas", {}).get("id", ""), _rango_obs("reservas_brutas"), "Activos externos brutos"),
-        ("reservas_netas_fin", "Reservas Internacionales Netas (Brutas - Encajes - Swaps/Pasivos)", "Brutas - Encajes - Swaps", "Millones de USD", "USD", "Stock derivado", "BCRA", "BCRA / OPM", "RESERVAS_NETAS_BCRA_OPM", _rango_obs("reservas_netas"), "Sin imputación por cero"),
-        ("brecha_ccl", "Brecha cambiaria Dólar CCL vs. TC Mayorista Com. A 3500", "((CCL/A3500)-1)*100", "%", "Adimensional (%)", "Spread cambiario", "CCL vs. Mayorista", fuentes_detalle.get("brecha_cambiaria", {}).get("fuente", "ArgentinaDatos"), "CCL_MEP_ARGENTINADATOS", _rango_obs("brecha_cambiaria"), "Contra TC Mayorista Com. A 3500 (no minorista)"),
-        ("resultado_primario_spn_12m", "Resultado primario SPN acumulado 12 meses", "Suma móvil 12m", "Millones de $", "ARS", "Flujo 12m", "SPN base caja", "MECON · Hacienda", fuentes_detalle.get("resultado_primario_spn", {}).get("id", ""), _rango_obs("resultado_primario_spn"), "Elimina estacionalidad"),
-        ("resultado_primario_pib_trim_pct", "Resultado primario SPN 12m (% PIB)", "(Res_Prim_12m / PIB_4Q)*100", "% PIB", "Adimensional (%)", "Ratio macro", "SPN / PIB", "MECON / INDEC", "DERIVADA", _rango_obs("resultado_primario_spn"), "Cierre trimestral oficial 4Q"),
-        ("rollover_deuda_pesos_pct", "Ratio de refinanciamiento (Rollover) deuda en pesos", "(Colocaciones / Vencimientos)*100", "%", "Adimensional (%)", "Ratio", "Tesoro Nacional", "MECON · Finanzas", "FIN_NETO_TESORO_ARS", _rango_obs("financiamiento_neto_tesoro"), ">100% implica absorción neta"),
-        ("velocidad_pib_m2", "Velocidad de circulación trimestral (PIB Nominal anualizado / M2)", "(PIB_Q * 4) / M2_Q", "Veces/año", "Adimensional", "Ratio", "PIB / M2 privado", "INDEC / BCRA", "DERIVADA", "Trimestral", "Rotación anual de M2"),
-        ("prestamos_sobre_depositos_privados", "Préstamos / Depósitos sector privado en pesos", "(Prest_prom / Dep_prom)*100", "%", "Adimensional (%)", "Ratio", "Sector privado", "BCRA / OPM", "RATIO_PREST_DEP_PRIV", _rango_obs("prestamos_sobre_depositos_privados"), "Períodos comunes simultáneos"),
-        ("tamar_real_ma3_tea", "TAMAR real ex post mensual anualizada · Media móvil 3m", "prom(t-2..t) de r_m_tea", "% TEA", "ARS constantes", "Tasa real ex post", "TAMAR / IPC", "BCRA / INDEC", "DERIVADA", "Mensual", "Evita rezago interanual en desinflación"),
-        ("tamar_real_exante_12m", "TAMAR real ex ante 12m (TEA vs. REM 12m mes t)", "((1+TEA)/(1+REM_12m)-1)*100", "% EA", "ARS constantes", "Tasa real ex ante", "TAMAR / REM", "BCRA", "DERIVADA", _rango_obs("rem_inflacion_12m"), "Alineado al mes t sin relleno"),
-    ]
-    cols = [
-        "variable", "definicion", "formula", "unidad", "moneda", "clasificacion",
-        "universo", "fuente", "id_oficial", "cobertura_temporal", "notas_metodologicas",
-    ]
-    df_dic = pd.DataFrame(definiciones_derivadas, columns=cols)
-    df_dic.to_csv(path_csv, index=False, encoding="utf-8")
-    with open(path_json, "w", encoding="utf-8") as f:
-        json.dump(
-            {
-                "version_metodologia": VERSION_METODOLOGIA,
-                "variables": df_dic.to_dict(orient="records"),
-                "series_fuente": fuentes_detalle,
-            },
-            f,
-            ensure_ascii=False,
-            indent=2,
+    # Reservas netas de encajes USD (sin imputar ceros si falta encajes_usd_bcra_fin)
+    if "reservas_brutas_fin" in df.columns and "encajes_usd_bcra_fin" in df.columns:
+        df["reservas_netas_sin_encajes_fin"] = np.where(
+            df["reservas_brutas_fin"].notna() & df["encajes_usd_bcra_fin"].notna(),
+            df["reservas_brutas_fin"] - df["encajes_usd_bcra_fin"],
+            np.nan,
         )
+    else:
+        df["reservas_netas_sin_encajes_fin"] = np.nan
 
-
-def exportar_auditoria_bm(df: pd.DataFrame, path: str = "auditoria_base_monetaria.csv"):
-    cols_aud = [
+    # Asegurar existencia de columnas de factores de BM antes de conciliar
+    for c_bm in [
         "base_monetaria_fin",
-        "variacion_bm_mes",
         "factor_bm_externo_mes",
         "factor_bm_adelantos_tesoro_mes",
         "factor_bm_utilidades_tesoro_mes",
         "factor_bm_bcra_mes",
-        "suma_factores_identificados_mes",
-        "factor_bm_otros_mes",
-        "verificacion_suma_bm_mes",
-        "error_cierre_bm_mes",
-        "cobertura_factores_bm",
-        "estado_conciliacion_bm",
-        "factores_bm_faltantes",
-    ]
-    disponibles = [c for c in cols_aud if c in df.columns]
-    df[disponibles].reset_index().to_csv(path, index=False, encoding="utf-8")
+    ]:
+        if c_bm not in df.columns:
+            df[c_bm] = np.nan
 
+    df = conciliar_base_monetaria(df, alertas)
+
+    # Marcar mes parcial con fecha de corte diario exacta
+    insumos_clave = ["base_monetaria_fin", "m2_privado_fin", "ipc_general", "reservas_brutas_fin"]
+    df["mes_parcial"] = df[insumos_clave].isna().any(axis=1)
+    ult_diaria_global = max(
+        (m.get("ultima_fecha_diaria") for m in fuentes_detalle.values() if m.get("ultima_fecha_diaria")),
+        default=hoy,
+    )
+    df["corte_diario_obs"] = np.where(df["mes_parcial"], ult_diaria_global, None)
+
+    # Eliminar columnas auxiliares intermedias o 100% nulas que no aportan al esquema limpio
+    cols_drop_aux = [c for c in df.columns if c.endswith("_gob_prom") or c.endswith("_gob_fin")]
+    df = df.drop(columns=cols_drop_aux, errors="ignore")
+    df = df.replace([np.inf, -np.inf], np.nan).dropna(how="all")
+
+    # Alertas de vigencia (excluyendo instrumentos ya extinguidos como LEFI/LELIQ/Pases/LEBAC)
+    hoy_dt = pd.Timestamp.today()
+    for nombre, meta in fuentes_detalle.items():
+        if meta.get("instrumento_extinguido"):
+            continue
+        ult = meta.get("ultima_obs")
+        if ult and meta.get("estado") in ("ok", "advertencia"):
+            dias = (hoy_dt - pd.to_datetime(ult)).days
+            if dias > 95:
+                alertas.append(f"ADVERTENCIA vigencia [{nombre}]: última observación {ult} ({dias} días de rezago).")
+
+    alertas.extend(guardar_vintage_y_auditar_revisiones(df))
+    return df, fuentes_detalle, alertas
+
+
+# ==============================================================================
+# 9. EXPORTACIÓN DE ENTREGABLES Y RESUMEN DE COBERTURA REAL
+# ==============================================================================
 
 if __name__ == "__main__":
     permitir_parcial = "--permitir-parcial" in sys.argv or os.environ.get("OPM_ALLOW_PARTIAL") == "1"
@@ -2484,10 +2151,14 @@ if __name__ == "__main__":
         k for k, info in fuentes_detalle.items()
         if k in SERIES_CRITICAS and info.get("estado") == "error"
     ]
-
     if criticas_rotas and not permitir_parcial:
         print(f"[ABORTADO] Series críticas con error: {', '.join(criticas_rotas)}.")
         sys.exit(1)
+
+    total_series = len(fuentes_detalle)
+    activas_series = sum(1 for info in fuentes_detalle.values() if info.get("estado") == "ok")
+    pendientes_series = sum(1 for info in fuentes_detalle.values() if info.get("estado") == "pendiente")
+    print(f"[COBERTURA REAL] {activas_series}/{total_series} series activas ({pendientes_series} pendientes).")
 
     completos = panel.index[~panel["mes_parcial"]]
     ultimo_mes_completo = completos.max().strftime("%Y-%m-%d") if len(completos) > 0 else None
@@ -2495,23 +2166,20 @@ if __name__ == "__main__":
     panel.to_parquet("opm_base_maestra.parquet")
 
     df_stata = panel.select_dtypes(include=[np.number, "bool"]).astype("float64").reset_index()
-    cols_stata_unicas = []
-    vistos_stata = set()
+    cols_unicas = []
+    vistos = set()
     for c in df_stata.columns:
         base_c = c[:32]
         cand = base_c
-        n_dup = 1
-        while cand in vistos_stata:
-            suf = f"_{n_dup}"
+        i = 1
+        while cand in vistos:
+            suf = f"_{i}"
             cand = f"{base_c[:32 - len(suf)]}{suf}"
-            n_dup += 1
-        vistos_stata.add(cand)
-        cols_stata_unicas.append(cand)
-    df_stata.columns = cols_stata_unicas
+            i += 1
+        vistos.add(cand)
+        cols_unicas.append(cand)
+    df_stata.columns = cols_unicas
     df_stata.to_stata("opm_series_svar.dta", write_index=False, version=118)
-
-    exportar_diccionario_variables(fuentes_detalle, "diccionario_variables.csv", "diccionario_variables.json")
-    exportar_auditoria_bm(panel, "auditoria_base_monetaria.csv")
 
     with open("regimenes_monetarios.json", "w", encoding="utf-8") as f_reg:
         json.dump(
@@ -2529,6 +2197,11 @@ if __name__ == "__main__":
         "version_metodologia": VERSION_METODOLOGIA,
         "updated_at": pd.Timestamp.now(tz="America/Argentina/Buenos_Aires").strftime("%Y-%m-%d %H:%M ART"),
         "ultimo_mes_completo": ultimo_mes_completo,
+        "cobertura_resumen": {
+            "activas": activas_series,
+            "total": total_series,
+            "pendientes": pendientes_series,
+        },
         "alertas_validacion": alertas,
         "fuentes_detalle": fuentes_detalle,
         "regimenes_monetarios": REGIMENES_MONETARIOS,
@@ -2538,4 +2211,4 @@ if __name__ == "__main__":
     with open("opm_tablero.json", "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2, allow_nan=False)
 
-    print(f"[FINALIZADO] Filas exportadas: {len(df_web)} | Último mes completo: {ultimo_mes_completo}")
+    print(f"[FINALIZADO] Filas: {len(df_web)} | Último mes completo: {ultimo_mes_completo}")
