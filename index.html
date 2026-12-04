@@ -1470,6 +1470,11 @@
         definicion: "Diferencial porcentual entre las cotizaciones implícitas financieras (Dólar Contado con Liquidación y Dólar MEP, promedio mensual vendedor) y el Tipo de Cambio Mayorista Com. A 3500.",
         formula: "((TC_Financiero_prom / TC_Mayorista_prom) − 1) × 100"
       }
+      {
+        termino: "Depósitos del Gobierno Nacional y otros en BCRA (% Base Monetaria)",
+        definicion: "Cociente a fin de mes entre los depósitos en pesos del Gobierno Nacional y otros entes públicos nacionales en el BCRA (rubro contable 'Depósitos del Gobierno Nacional y otros') y la Base Monetaria total. No aísla exclusivamente la cuenta del Tesoro Nacional por falta de apertura pública diaria/mensual.",
+        formula: "(Depósitos Gob. Nacional y otros en pesos_fin / Base Monetaria_fin) × 100"
+},
     ];
 
     const EXPLORER_VARS = [
@@ -1493,6 +1498,8 @@
       { key: "salario_real_registrado", label: "Salario Real Privado Registrado", unit: "Índice", isRate: false },
       { key: "emae_se", label: "Actividad Económica EMAE Desest.", unit: "Índice", isRate: false },
       { key: "morosidad_sistema_prom", label: "Irregularidad Cartera Privada (%)", unit: "%", isRate: true }
+      { key: "depositos_gob_nac_bcra_fin", label: "Depósitos Gobierno Nacional y otros en BCRA · Fin de mes ($)", unit: "Millones de $", isRate: false },
+      { key: "colchon_tesoro_bm", label: "Depósitos Gob. Nacional y otros en BCRA / Base Monetaria", unit: "%", isRate: true },
     ];
 
     // =========================================================================
@@ -2191,6 +2198,8 @@
         { key: "tasa_adelantos_prom", label: "Tasa Adelantos en Cta. Cte. (TNA)", dec: 1, suf: "%", pp: true },
         { key: tasaCfg.col, label: tasaCfg.label, dec: 1, suf: "%", pp: true },
         { key: "reservas_brutas_fin", label: "Reservas Internacionales Brutas (USD M)", dec: 0, suf: "", pp: false },
+        { key: "depositos_gob_nac_bcra_fin", label: "Depósitos Gob. Nacional y otros en BCRA ($)", dec: 0, suf: " M", pp: false },
+        { key: "colchon_tesoro_bm", label: "Depósitos Gob. Nacional y otros / BM (%)", dec: 1, suf: "%", pp: true },
         {
           key: "itcrm_prom",
           label: esItcrmOficial ? "ITCRM Multilateral (BCRA)" : (esTcrBilateral ? "Proxy TCR Bilateral EE.UU." : "TC Mayorista Deflactado (IPC AR)"),
@@ -2500,6 +2509,28 @@
         fechasRaw,
         "footer-chart-remonetizacion"
       );
+      dibujarChart(
+  "chart-colchon",
+  "Depósitos del Gobierno Nacional y otros en BCRA (% Base Monetaria)",
+  {
+    type: "line",
+    data: {
+      labels,
+      datasets: [
+        {
+          label: "Depósitos Gob. Nacional y otros en pesos / BM (%)",
+          data: colchon,
+          borderColor: "#1b4332",
+          backgroundColor: "rgba(27,67,50,0.08)",
+          fill: true
+        }
+      ]
+    },
+    options: baseOpts(true)
+  },
+  fechasRaw,
+  "footer-chart-colchon"
+);
     }
 
     // =========================================================================
