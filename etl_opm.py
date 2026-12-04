@@ -340,15 +340,123 @@ SERIES_INDEC_CONFIG = {
         "universo": "Total Nacional — Categoría Servicios",
         "unidad": "Índice (Dic 2016=100)",
     },
-    "indice_salarios_registrado": {
-        "ids": ["149.1_TL_INDIIOS_OCTU_0_21", "149.1_TL_INDICI_0_M_26"],
-        "query": "indice de salarios sector privado registrado",
-        "requerir": ["salario", "registrado"],
-        "evitar": ["variacion", "no registrado", "publico"],
-        "preferir": ["privado", "registrado", "indice"],
-        "universo": "Salarios — Sector Privado Registrado",
-        "unidad": "Índice (Oct 2016=100)",
-    },
+  def obtener_salarios_privado_registrado_indec(start_date: str = "2018-01-01") -> tuple[pd.Series, dict]:
+    """
+    Descarga y verifica la serie oficial del Índice de Salarios del Sector Privado Registrado (INDEC)
+    desde la API de Series de Tiempo de Datos Argentina.
+    Rechaza explícitamente Nivel General, Total Registrado o Sector Público.
+    """
+    url_search = "https://apis.datos.gob.ar/series/api/search/"
+    url_series = "https://apis.datos.gob.ar/series/api/series/"
+
+    serie_id_verificada = None
+    meta_campo = {}
+
+    try:
+        resp_s = session_std.get(
+            url_search,
+            params={
+                "q": "indice de salarios sector privado registrado",
+                "dataset_source": "Instituto Nacional de Estadística y Censos (INDEC)",
+                "limit": 25,
+            },
+            timeout=25,
+        )
+        resp_s.raise_for_status()
+        resultados = resp_s.json().get("result", [])
+
+        for item in resultados:
+            field = item.get("field", {})
+            titulo = str(field.get("title", "")).lower()
+            desc = str(field.get("description", "")).lower()
+            frec = str(field.get("frequency", "")).lower()
+            texto = f"{titulo} {desc}"
+
+            es_priv_reg = ("privado registrado" in texto) and ("salario" in texto)
+            es_excluido = any(
+                excl in texto
+                for excl in ["nivel general", "total registrado", "sector público", "sector publico", "no registrado"]
+            )
+            es_mensual = ("mensual" in frec) or (frec == "")
+
+            if es_priv_reg and not es_excluido and es_mensual:
+                serie_id_verificada = field.get("id")
+                meta_campo = field
+                break
+
+        if not serie_id_verificada:
+            raise ValueError("No se encontró un ID oficial exclusivo de 'Sector privado registrado' en INDEC.")
+
+        resp_d = session_std.get(
+            url_series,
+            params={
+                "ids": serie_id_verificada,
+                "start_date": start_date,
+                "format": "json",
+                "metadata": "full",
+            },
+            timeout=25,
+        )
+        resp_d.raise_for_status()
+        payload = resp_d.json()
+
+        # Revalidación estricta sobre la metadata devuelta por el endpoint /series/
+        meta_full = (payload.get("meta") or [{}])[1].get("field", {}) if len(payload.get("meta", [])) > 1 else meta_campo
+        titulo_final = str(meta_full.get("title", meta_campo.get("title", ""))).strip()
+        if "privado registrado" not in titulo_final.lower() or "general" in titulo_final.lower():
+            raise ValueError(f"Metadata inconsistente para {serie_id_verificada}: '{titulo_final}'")
+
+        registros = {}
+        for fila in payload.get("data", []):
+            if len(fila) >= 2 and fila[1] is not None:
+                fecha_dt = pd.to_datetime(fila[0]).to_period("M").to_timestamp()
+                registros[fecha_dt] = float(fila[1])
+
+        s_sal = pd.Series(registros, name="indice_salarios_priv_reg").sort_index()
+        s_sal = s_sal[s_sal.index >= pd.to_datetime(start_date)]
+
+        # Control de continuidad mensual (sin huecos internos)
+        idx_esperado = pd.date_range(s_sal.index.min(), s_sal.index.max(), freq="MS")
+        huecos = len(idx_esperado.difference(s_sal.index))
+        estado = "ok" if huecos == 0 else "advertencia"
+
+        return s_sal, {
+            "id": serie_id_verificada,
+            "nombre_completo": titulo_final,
+            "fuente": "INDEC · Índice de Salarios (API Datos Argentina)",
+            "universo": "Trabajadores asalariados registrados del sector privado (SIPA)",
+            "unidad": meta_full.get("units", "Índice (Base octubre 2016 = 100)"),
+            "moneda": "ARS (índice nominal)",
+            "frecuencia": "Mensual",
+            "clasificacion": "Índice",
+            "estado": estado,
+            "n_obs": int(s_sal.notna().sum()),
+            "primera_obs": s_sal.index.min().strftime("%Y-%m-%d"),
+            "ultima_obs": s_sal.index.max().strftime("%Y-%m-%d"),
+            "ultimo_valor": round(float(s_sal.iloc[-1]), 2),
+            "transformacion": "Deflactado por IPC Nacional Nivel General (INDEC) sobre meses coincidentes sin imputación.",
+            "nota": f"Serie verificada contra catálogo oficial INDEC. Huecos mensuales detectados: {huecos}.",
+        }
+
+    except Exception as e:
+        print(f"[ERROR] indice_salarios_priv_reg: {e}")
+        return pd.Series(dtype=float, name="indice_salarios_priv_reg"), {
+            "id": serie_id_verificada or "NO_VERIFICADO",
+            "nombre_completo": "Índice de Salarios · Sector Privado Registrado (INDEC)",
+            "fuente": "INDEC · API Datos Argentina",
+            "universo": "Trabajadores asalariados registrados del sector privado",
+            "unidad": "Índice (Base octubre 2016 = 100)",
+            "moneda": "ARS (índice nominal)",
+            "frecuencia": "Mensual",
+            "clasificacion": "Índice",
+            "estado": "pendiente",
+            "n_obs": 0,
+            "primera_obs": None,
+            "ultima_obs": None,
+            "ultimo_valor": None,
+            "transformacion": "Sin transformación aplicada (serie no disponible o no verificada).",
+            "nota": f"Bloqueado por control de calidad: {e}. No se sustituye por Nivel General.",
+        }
 }
 
 SERIES_BCRA_CONFIG = {
