@@ -841,6 +841,15 @@
         <div class="chart-wrap" id="wrap-chart-brechas-fx"><canvas id="chart-brechas-fx"></canvas></div>
         <div class="chart-didactic"><strong>Lectura didáctica:</strong> Una brecha elevada incentiva a postergar exportaciones y adelantar importaciones, presionando sobre las reservas; su compresión indica normalización cambiaria.</div>
         <div class="chart-footer" id="footer-chart-brechas-fx"></div>
+        <div class="chart-card" style="--card-accent:#1d4e89;">
+        <h3>Estado Contable BCRA: Descomposición de Reservas Brutas a Reservas Netas (Millones de USD)</h3>
+        <div class="chart-wrap" id="wrap-chart-reservas-descomposicion"><canvas id="chart-reservas-descomposicion"></canvas></div>
+        <div class="chart-didactic">
+          <strong>Lectura didáctica:</strong> Las <strong>Reservas Brutas</strong> (línea azul) son el activo total en divisas del BCRA. Al restar los pasivos exigibles en moneda extranjera —encajes de depósitos privados, tramo activo/total del Swap con China y vencimientos a 12 meses— se obtienen las <strong>Reservas Netas</strong> (línea verde), que miden el respaldo propio real.
+        </div>
+        <div class="chart-footer" id="footer-chart-reservas-descomposicion"></div>
+      </div>
+        <div id="balance-reservas-box" style="margin-top:16px;"></div>
       </div>
     </div>
 
@@ -1037,6 +1046,10 @@
       { key: "badlar_real_ma3_tea", label: "BADLAR Real Ex Post Mensual Anualizada · MA3m (% TEA)", unit: "% TEA", isRate: true },
       { key: "adelantos_real_ma3_tea", label: "Tasa Adelantos Real Ex Post · MA3m (% TEA)", unit: "% TEA", isRate: true },
       { key: "tamar_real_exante_12m", label: "TAMAR Real Ex Ante 12m (TEA vs. REM 12m mes t)", unit: "% EA", isRate: true },
+      { key: "reservas_brutas_fin", label: "Reservas Internacionales Brutas · Fin de mes (USD)", unit: "Millones de USD", isRate: false },
+      { key: "reservas_netas_sin_encajes_fin", label: "Reservas Brutas menos Encajes USD (API BCRA)", unit: "Millones de USD", isRate: false },
+      { key: "reservas_netas_contables_fin", label: "Reservas Netas Contables · Balance BCRA (USD)", unit: "Millones de USD", isRate: false },
+      { key: "reservas_netas_fmi_fin", label: "Reservas Netas (Criterio FMI / Mercado · USD)", unit: "Millones de USD", isRate: false },
     ];
 
     const GLOSARIO_OPM = [
@@ -1222,6 +1235,8 @@
         { label: "Base Monetaria (fin de mes)", key: "base_monetaria_fin", unit: "mill. $", dec: 0, fauna: "$500 Yaguareté", color: "#1b4332" },
         { label: "TAMAR Nominal (% TNA)", key: "tasa_tamar_prom", unit: "% TNA", dec: 1, fauna: "$50 Cóndor", color: "#3d5a80" },
         { label: "TAMAR Real MA3m (% TEA)", key: "tamar_real_ma3_tea", unit: "% TEA", dec: 1, fauna: "$50 Cóndor", color: "#3d5a80" },
+        { label: "Reservas Internacionales Brutas", key: "reservas_brutas_fin", unit: "mill. USD", dec: 0, fauna: "$200 Ballena", color: "#1d4e89" },
+        { label: "Reservas Netas (FMI / Balance BCRA)", key: "reservas_netas_fmi_fin", unit: "mill. USD", dec: 0, fauna: "$200 Ballena", color: "#1d4e89" },
       ];
       document.getElementById("kpi-grid").innerHTML = kpis
         .map((k) => {
@@ -1391,6 +1406,76 @@
         "Reservas brutas incluyen encajes USD y swaps. No se imputan ceros cuando falta desglose de pasivos.",
         causaFuente("reservas_brutas")
       );
+      // 2A-bis. Descomposición Contable: Reservas Brutas -> Pasivos USD -> Reservas Netas
+      dibujarChartOPlaceholder(
+        "wrap-chart-reservas-descomposicion",
+        "chart-reservas-descomposicion",
+        {
+          data: {
+            labels,
+            datasets: [
+              {
+                type: "line",
+                label: "Reservas Internacionales Brutas (Activo BCRA)",
+                data: subSerie.map((r) => getVal(r, "reservas_brutas_fin")),
+                borderColor: "#1d4e89",
+                borderWidth: 2.5,
+                pointRadius: 2,
+                spanGaps: false,
+                order: 0,
+              },
+              {
+                type: "line",
+                label: "Reservas Netas Contables (Brutas - Pasivos CP Balance)",
+                data: subSerie.map((r) => getVal(r, "reservas_netas_contables_fin")),
+                borderColor: "#2a9d8f",
+                borderDash: [4, 3],
+                borderWidth: 2.1,
+                pointRadius: 2,
+                spanGaps: false,
+                order: 0,
+              },
+              {
+                type: "line",
+                label: "Reservas Netas (Criterio FMI / Mercado)",
+                data: subSerie.map((r) => getVal(r, "reservas_netas_fmi_fin")),
+                borderColor: "#1b4332",
+                borderWidth: 2.6,
+                pointRadius: 2.5,
+                spanGaps: false,
+                order: 0,
+              },
+              {
+                type: "bar",
+                label: "(-) Encajes Bancarios en USD",
+                data: subSerie.map((r) => getVal(r, "comp_neg_encajes_usd")),
+                backgroundColor: "rgba(184, 98, 27, 0.78)",
+                stack: "pasivos_usd",
+              },
+              {
+                type: "bar",
+                label: "(-) Swap PBOC China (Balance BCRA)",
+                data: subSerie.map((r) => getVal(r, "comp_neg_swap_usd")),
+                backgroundColor: "rgba(158, 42, 43, 0.78)",
+                stack: "pasivos_usd",
+              },
+              {
+                type: "bar",
+                label: "(-) Depósitos Tesoro USD, Otros CP y Oblig. 12m",
+                data: subSerie.map((r) => getVal(r, "comp_neg_otros_pasivos_usd")),
+                backgroundColor: "rgba(107, 76, 122, 0.78)",
+                stack: "pasivos_usd",
+              },
+            ],
+          },
+          options: baseOpts(false, true),
+        },
+        "footer-chart-reservas-descomposicion",
+        "Identidad contable: Reservas Netas = Reservas Brutas (API BCRA id=1) − Encajes USD − Swap PBOC − Otros pasivos y vencimientos 12m.",
+        causaFuente("reservas_brutas")
+      );
+
+      renderTablaBalanceReservas(subSerie);
 
       // 2B. Flujos externos
       dibujarChartOPlaceholder(
@@ -1941,6 +2026,90 @@
           `No se pudo cargar opm_tablero.json (${err.message}). Ejecutá 'python etl_opm.py' y serví la carpeta mediante HTTP local.`,
         ]);
       }
+    }
+    function renderTablaBalanceReservas(rows) {
+      const box = document.getElementById("balance-reservas-box");
+      if (!box) return;
+      let ult = null;
+      for (let i = rows.length - 1; i >= 0; i--) {
+        if (getVal(rows[i], "reservas_brutas_fin") !== null) {
+          ult = rows[i];
+          break;
+        }
+      }
+      if (!ult) {
+        box.innerHTML = "";
+        return;
+      }
+      const brutas = getVal(ult, "reservas_brutas_fin");
+      const encajes = getVal(ult, "encajes_usd_bcra_fin");
+      const swap = getVal(ult, "swap_china_usd_fin");
+      const depTes = getVal(ult, "depositos_tesoro_usd_fin");
+      const otros = getVal(ult, "otros_pasivos_usd_cp_fin");
+      const oblig12m = getVal(ult, "obligaciones_usd_12m_fin");
+      const netasSinEnc = getVal(ult, "reservas_netas_sin_encajes_fin");
+      const netasCont = getVal(ult, "reservas_netas_contables_fin");
+      const netasFmi = getVal(ult, "reservas_netas_fmi_fin");
+
+      box.innerHTML = `
+        <div style="background:var(--paper-card); border:1px solid var(--border-engraved); border-left:5px solid #1d4e89; border-radius:8px; padding:14px 16px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <strong style="color:#1d4e89; font-size:0.95rem;">Estado Contable del BCRA · Descomposición de Reservas (${fmtFecha(ult.fecha)} · Millones de USD)</strong>
+            <span style="font-size:0.76rem; color:var(--ink-muted);">Fuente: API BCRA (Reservas Brutas) + Balance Semanal BCRA</span>
+          </div>
+          <table class="fuentes-table">
+            <thead>
+              <tr>
+                <th>Rubro del Balance del BCRA</th>
+                <th>Tratamiento Contable</th>
+                <th style="text-align:right;">Saldo (Mill. USD)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>(+) Reservas Internacionales Brutas</strong></td>
+                <td>Activo total en oro, divisas y colocaciones realizables (API BCRA id=1)</td>
+                <td style="text-align:right;"><strong>${fmtNum(brutas, 0)}</strong></td>
+              </tr>
+              <tr>
+                <td>(-) Encajes / Cuentas Corrientes en Moneda Extranjera</td>
+                <td>Pasivo con entidades financieras (respaldo de depósitos privados en USD)</td>
+                <td style="text-align:right;">${encajes !== null ? `-${fmtNum(Math.abs(encajes), 0)}` : "Pendiente"}</td>
+              </tr>
+              <tr style="background:var(--paper-tint);">
+                <td><strong>(=) Reservas Brutas menos Encajes USD</strong></td>
+                <td>Subtotal líquido neto de encajes bancarios</td>
+                <td style="text-align:right;"><strong>${fmtNum(netasSinEnc, 0)}</strong></td>
+              </tr>
+              <tr>
+                <td>(-) Swap de Monedas con el Banco Popular de China (PBOC)</td>
+                <td>Pasivo en moneda extranjera en el Balance Semanal del BCRA</td>
+                <td style="text-align:right;">${swap !== null ? `-${fmtNum(Math.abs(swap), 0)}` : "Pendiente (cargar CSV balance)"}</td>
+              </tr>
+              <tr>
+                <td>(-) Depósitos del Tesoro Nacional en USD y Otros Pasivos CP</td>
+                <td>Obligaciones exigibles de corto plazo en moneda extranjera</td>
+                <td style="text-align:right;">${(depTes !== null || otros !== null) ? `-${fmtNum(Math.abs((depTes || 0) + (otros || 0)), 0)}` : "Pendiente"}</td>
+              </tr>
+              <tr style="background:var(--paper-tint);">
+                <td><strong>(=) Reservas Netas Contables (Balance BCRA)</strong></td>
+                <td>Brutas menos pasivos de corto plazo registrados en el Balance</td>
+                <td style="text-align:right;"><strong>${fmtNum(netasCont, 0)}</strong></td>
+              </tr>
+              <tr>
+                <td>(-) Vencimientos de Capital/Intereses a 12 meses (FMI, OO.II. y BOPREAL)</td>
+                <td>Deducción adicional bajo criterio de liquidez neta a 1 año (FMI)</td>
+                <td style="text-align:right;">${oblig12m !== null ? `-${fmtNum(Math.abs(oblig12m), 0)}` : "Pendiente"}</td>
+              </tr>
+              <tr style="background:#e8f3ee;">
+                <td><strong style="color:#1b4332;">(=) Reservas Internacionales Netas (Criterio FMI / Mercado)</strong></td>
+                <td>Posición neta propia de divisas del Banco Central</td>
+                <td style="text-align:right;"><strong style="color:#1b4332; font-size:0.95rem;">${fmtNum(netasFmi, 0)}</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      `;
     }
 
     initDashboard();
