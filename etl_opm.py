@@ -1355,6 +1355,8 @@ def calcular_tasas_reales_tea(
 
 def conciliar_base_monetaria(df: pd.DataFrame, alertas: list[str]) -> pd.DataFrame:
     def calcular_estado_contable_reservas(df: pd.DataFrame, alertas: list[str]) -> pd.DataFrame:
+        df = conciliar_base_monetaria(df, alertas)
+        df = calcular_estado_contable_reservas(df, alertas)
     """
     Descompone las Reservas Internacionales Brutas (BCRA id=1) en sus pasivos
     en moneda extranjera de corto plazo para estimar las Reservas Netas (criterio FMI).
@@ -1388,10 +1390,6 @@ def conciliar_base_monetaria(df: pd.DataFrame, alertas: list[str]) -> pd.DataFra
     dep_tes_usd = _get_serie_num(df, "depositos_tesoro_usd_fin")
     fmi_12m = _get_serie_num(df, "obligaciones_fmi_oos_12m_fin")
     bopreal_12m = _get_serie_num(df, "bopreal_servicios_12m_fin")
-
-    # 1. Reservas Netas de Encajes (calculable 100% desde API cuando están encajes_usd_bcra_fin)
-   df = conciliar_base_monetaria(df, alertas)
-    df = calcular_estado_contable_reservas(df, alertas)
 
     # 2. Pasivos contables de corto plazo en Balance BCRA (Encajes + Swap PBOC + Dep. Tesoro USD + Otros CP)
     # Solo se computa en meses donde al menos encajes y swap están cargados para no subestimar pasivos
