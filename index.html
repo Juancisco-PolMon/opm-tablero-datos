@@ -37,7 +37,7 @@
     .meta-bar {
       display: flex;
       flex-wrap: wrap;
-      gap: 12px;
+      gap: 10px;
       margin-top: 14px;
       font-size: 0.82rem;
     }
@@ -45,7 +45,13 @@
       background: rgba(255, 255, 255, 0.14);
       padding: 4px 10px;
       border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, 0.22);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+    .badge-cov {
+      background: #fef3c7;
+      color: #78350f;
+      font-weight: 700;
+      border-color: #f59e0b;
     }
     main { max-width: 1380px; margin: 0 auto; padding: 24px 20px 56px; }
     .alertas-box {
@@ -85,7 +91,7 @@
 
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
       gap: 14px;
       margin-bottom: 26px;
     }
@@ -98,16 +104,25 @@
       box-shadow: 0 1px 2px rgba(0,0,0,0.04);
     }
     .kpi-title { font-size: 0.78rem; font-weight: 600; color: var(--muted); text-transform: uppercase; }
-    .kpi-value { font-size: 1.45rem; font-weight: 700; color: var(--text); margin: 6px 0 2px; }
+    .kpi-value { font-size: 1.4rem; font-weight: 700; color: var(--text); margin: 6px 0 2px; }
     .kpi-sub { font-size: 0.78rem; color: var(--muted); }
 
     .section-title {
       font-size: 1.15rem;
       font-weight: 700;
       color: var(--secondary);
-      margin: 28px 0 14px;
+      margin: 30px 0 12px;
       padding-bottom: 6px;
       border-bottom: 2px solid var(--border);
+    }
+    .section-note {
+      background: #f0f4f8;
+      border-left: 4px solid var(--secondary);
+      padding: 10px 14px;
+      border-radius: 4px;
+      font-size: 0.85rem;
+      color: #243b53;
+      margin-bottom: 14px;
     }
 
     .charts-grid {
@@ -124,8 +139,25 @@
       box-shadow: 0 1px 3px rgba(0,0,0,0.05);
     }
     .chart-card h3 { margin: 0 0 10px 0; font-size: 0.98rem; color: var(--text); }
-    .chart-wrap { position: relative; height: 310px; width: 100%; }
-    .chart-footer { margin-top: 8px; font-size: 0.76rem; color: var(--muted); }
+    .chart-wrap { position: relative; height: 315px; width: 100%; }
+    .chart-footer { margin-top: 8px; font-size: 0.77rem; color: var(--muted); }
+
+    .pendiente-box {
+      height: 100%;
+      min-height: 240px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      background: #f8fafc;
+      border: 1px dashed #cbd5e1;
+      border-radius: 6px;
+      padding: 20px;
+      color: #475569;
+      font-size: 0.88rem;
+    }
+    .pendiente-box strong { color: #92400e; font-size: 0.95rem; margin-bottom: 6px; }
 
     .explorer-card {
       background: var(--surface);
@@ -143,29 +175,6 @@
       background: var(--primary-light);
       border-radius: 6px;
       font-size: 0.86rem;
-    }
-
-    .glosario-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-      gap: 14px;
-    }
-    .glosario-item {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 14px 16px;
-      font-size: 0.88rem;
-    }
-    .glosario-item strong { color: var(--primary); display: block; margin-bottom: 4px; }
-    .glosario-formula {
-      margin-top: 8px;
-      padding: 6px 8px;
-      background: #f8fafc;
-      border-left: 3px solid var(--secondary);
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 0.78rem;
-      color: #334e68;
     }
 
     table.fuentes-table {
@@ -190,9 +199,10 @@
 <body>
   <header>
     <h1>Observatorio de Política Monetaria (OPM)</h1>
-    <p>Seguimiento de agregados monetarios, conciliación de Base Monetaria, canal fiscal, tasas reales ex ante y regímenes cambiarios</p>
+    <p>Inflación y expectativas REM, reservas y frente externo, conciliación de Base Monetaria, esterilización y tasas reales (% TEA)</p>
     <div class="meta-bar">
       <span class="badge" id="meta-version">Metodología: cargando...</span>
+      <span class="badge badge-cov" id="meta-cobertura">Cobertura: cargando...</span>
       <span class="badge" id="meta-updated">Actualizado: cargando...</span>
       <span class="badge" id="meta-completo">Último mes completo: cargando...</span>
     </div>
@@ -210,7 +220,7 @@
         <label for="sel-base">Mes Base = 100 (índices)</label>
         <select id="sel-base"></select>
       </div>
-      <div class="control-group" style="flex:1; min-width:260px;">
+      <div class="control-group" style="flex:1; min-width:280px;">
         <label for="sel-explorer">Explorador individual de series</label>
         <select id="sel-explorer"></select>
       </div>
@@ -225,69 +235,113 @@
       <div class="chart-footer" id="footer-explorer"></div>
     </section>
 
-    <h2 class="section-title">1. Base Monetaria, Conciliación de Factores y Regulación Monetaria</h2>
+    <h2 class="section-title">1. Inflación y Expectativas (Objetivo Nominal y Anclaje REM)</h2>
     <div class="charts-grid">
       <div class="chart-card">
-        <h3>Conciliación Mensual de Base Monetaria (Flujos en Millones de $)</h3>
-        <div class="chart-wrap"><canvas id="chart-bm-factores"></canvas></div>
+        <h3 id="title-inf-mensual">Inflación Mensual: IPC General, Núcleo y Regulados (% m/m)</h3>
+        <div class="chart-wrap" id="wrap-chart-inflacion-mensual"><canvas id="chart-inflacion-mensual"></canvas></div>
+        <div class="chart-footer" id="footer-chart-inflacion-mensual"></div>
+      </div>
+      <div class="chart-card">
+        <h3>Inflación Interanual (General, Núcleo, Regulados) vs. Expectativa REM 12m (% i.a.)</h3>
+        <div class="chart-wrap" id="wrap-chart-inflacion-ia"><canvas id="chart-inflacion-ia"></canvas></div>
+        <div class="chart-footer" id="footer-chart-inflacion-ia"></div>
+      </div>
+    </div>
+
+    <h2 class="section-title">2. Reservas Internacionales y Frente Cambiario (Paneles Separados por Unidad)</h2>
+    <div class="charts-grid">
+      <div class="chart-card">
+        <h3>Reservas Internacionales Brutas vs. Netas de Encajes USD (Millones de USD)</h3>
+        <div class="chart-wrap" id="wrap-chart-reservas"><canvas id="chart-reservas"></canvas></div>
+        <div class="chart-footer" id="footer-chart-reservas"></div>
+      </div>
+      <div class="chart-card">
+        <h3>Compras Netas BCRA en MULC vs. Vencimientos de Deuda en USD (Millones de USD)</h3>
+        <div class="chart-wrap" id="wrap-chart-flujos-usd"><canvas id="chart-flujos-usd"></canvas></div>
+        <div class="chart-footer" id="footer-chart-flujos-usd"></div>
+      </div>
+      <div class="chart-card">
+        <h3>Tipo de Cambio Real Multilateral (ITCRM · Índice Base 17-dic-2015 = 100)</h3>
+        <div class="chart-wrap" id="wrap-chart-itcrm"><canvas id="chart-itcrm"></canvas></div>
+        <div class="chart-footer" id="footer-chart-itcrm"></div>
+      </div>
+      <div class="chart-card">
+        <h3>Brechas Cambiarias: Dólar CCL y MEP vs. TC Mayorista Com. A 3500 (%)</h3>
+        <div class="chart-wrap" id="wrap-chart-brechas-fx"><canvas id="chart-brechas-fx"></canvas></div>
+        <div class="chart-footer" id="footer-chart-brechas-fx"></div>
+      </div>
+    </div>
+
+    <h2 class="section-title">3. Base Monetaria: Conciliación de Factores, Utilidades y Pasivos Remunerados</h2>
+    <div class="charts-grid">
+      <div class="chart-card">
+        <h3>Descomposición Mensual de ΔBM: Factores Primarios, Utilidades Separadas y Residual ($)</h3>
+        <div class="chart-wrap" id="wrap-chart-bm-factores"><canvas id="chart-bm-factores"></canvas></div>
         <div class="chart-footer" id="footer-chart-bm-factores"></div>
       </div>
       <div class="chart-card">
-        <h3>Stock de Regulación Monetaria (LEFI / Pases) vs. Depósitos Gob. Nacional en BCRA</h3>
-        <div class="chart-wrap"><canvas id="chart-stocks-bcra"></canvas></div>
+        <h3>Verificación de Cierre Contable de ΔBM vs. Suma de Factores + Residual ($)</h3>
+        <div class="chart-wrap" id="wrap-chart-bm-verificacion"><canvas id="chart-bm-verificacion"></canvas></div>
+        <div class="chart-footer" id="footer-chart-bm-verificacion"></div>
+      </div>
+      <div class="chart-card">
+        <h3>Ciclo de Instrumentos de Esterilización (LEBAC, LELIQ, Pases, LEFI) vs. Depósitos Gob. Nacional ($)</h3>
+        <div class="chart-wrap" id="wrap-chart-stocks-bcra"><canvas id="chart-stocks-bcra"></canvas></div>
         <div class="chart-footer" id="footer-chart-stocks-bcra"></div>
       </div>
     </div>
 
-    <h2 class="section-title">2. Canal Fiscal y Financiamiento del Tesoro Nacional</h2>
+    <h2 class="section-title">4. Bloque Fiscal (Acumulado 12 Meses, % PIB y Rollover de Deuda)</h2>
     <div class="charts-grid">
       <div class="chart-card">
-        <h3>Resultado Primario y Financiero del SPN (Base Caja · Millones de $)</h3>
-        <div class="chart-wrap"><canvas id="chart-fiscal-spn"></canvas></div>
-        <div class="chart-footer" id="footer-chart-fiscal-spn"></div>
+        <h3>Resultado Primario y Financiero del SPN · Acumulado 12 Meses ($ y % PIB)</h3>
+        <div class="chart-wrap" id="wrap-chart-fiscal-12m"><canvas id="chart-fiscal-12m"></canvas></div>
+        <div class="chart-footer" id="footer-chart-fiscal-12m"></div>
       </div>
       <div class="chart-card">
-        <h3>Colocaciones, Vencimientos y Financiamiento Neto de Deuda en Pesos ($)</h3>
-        <div class="chart-wrap"><canvas id="chart-deuda-tesoro"></canvas></div>
-        <div class="chart-footer" id="footer-chart-deuda-tesoro"></div>
+        <h3>Deuda en Pesos: Colocaciones, Vencimientos ($) y Ratio de Refinanciamiento (%)</h3>
+        <div class="chart-wrap" id="wrap-chart-deuda-rollover"><canvas id="chart-deuda-rollover"></canvas></div>
+        <div class="chart-footer" id="footer-chart-deuda-rollover"></div>
       </div>
     </div>
 
-    <h2 class="section-title">3. Demanda de Dinero, Velocidad de Circulación e Intermediación Bancaria</h2>
+    <h2 class="section-title">5. Demanda de Dinero, Velocidad (PIB/M2), Salarios y Tasas Reales (% TEA)</h2>
+    <div class="section-note">
+      <strong>Nota metodológica sobre tasas reales (% TEA):</strong> todas las tasas reales se expresan bajo convención compuesta anual (<strong>% TEA</strong>, base 30/365). En episodios de desinflación rápida (como oct-2024, donde la tasa real interanual marca valores fuertemente negativos mientras la tasa mensual ya es positiva), la tasa <em>ex post</em> interanual arrastra los 12 meses previos de alta inflación, mientras que la media móvil de 3 meses (MA3m) captura el rendimiento real marginal contemporáneo.
+    </div>
     <div class="charts-grid">
       <div class="chart-card">
-        <h3 id="title-demanda-dinero">Demanda de Dinero Real (M2 y M3) y Actividad Económica</h3>
-        <div class="chart-wrap"><canvas id="chart-demanda-dinero"></canvas></div>
+        <h3 id="title-demanda-dinero">Demanda de Dinero Real (M2 y M3 Privado Deflactados) y Salario Real Total</h3>
+        <div class="chart-wrap" id="wrap-chart-demanda-dinero"><canvas id="chart-demanda-dinero"></canvas></div>
         <div class="chart-footer" id="footer-chart-demanda-dinero"></div>
       </div>
       <div class="chart-card">
+        <h3>Velocidad de Circulación: Ratio Trimestral PIB Nominal / M2 y Proxy Mensual EMAE/M2</h3>
+        <div class="chart-wrap" id="wrap-chart-velocidad"><canvas id="chart-velocidad"></canvas></div>
+        <div class="chart-footer" id="footer-chart-velocidad"></div>
+      </div>
+      <div class="chart-card">
+        <h3>Tasas Pasivas Nominales (% TNA): BADLAR (2018–presente) y TAMAR (desde oct-2024)</h3>
+        <div class="chart-wrap" id="wrap-chart-tasas-nominales"><canvas id="chart-tasas-nominales"></canvas></div>
+        <div class="chart-footer" id="footer-chart-tasas-nominales"></div>
+      </div>
+      <div class="chart-card">
+        <h3>Tasas Reales (% TEA): Ex Post MA3m vs. Ex Post Interanual y Ex Ante REM</h3>
+        <div class="chart-wrap" id="wrap-chart-tasas-reales"><canvas id="chart-tasas-reales"></canvas></div>
+        <div class="chart-footer" id="footer-chart-tasas-reales"></div>
+      </div>
+      <div class="chart-card">
         <h3>Composición de Depósitos Privados ($) y Ratio Préstamos / Depósitos Privados (%)</h3>
-        <div class="chart-wrap"><canvas id="chart-composicion-depositos"></canvas></div>
+        <div class="chart-wrap" id="wrap-chart-composicion-depositos"><canvas id="chart-composicion-depositos"></canvas></div>
         <div class="chart-footer" id="footer-chart-composicion-depositos"></div>
       </div>
     </div>
 
-    <h2 class="section-title">4. Tasas de Interés Reales (Ex Post y Ex Ante REM) y Frente Cambiario</h2>
-    <div class="charts-grid">
-      <div class="chart-card">
-        <h3>TAMAR Real Ex Ante (REM 12m y 1m) y Real Ex Post Interanual (% EA)</h3>
-        <div class="chart-wrap"><canvas id="chart-tasas-reales"></canvas></div>
-        <div class="chart-footer" id="footer-chart-tasas-reales"></div>
-      </div>
-      <div class="chart-card">
-        <h3>Tipo de Cambio Real (ITCRM) y Brechas Financieras CCL / MEP (%)</h3>
-        <div class="chart-wrap"><canvas id="chart-cambiario"></canvas></div>
-        <div class="chart-footer" id="footer-chart-cambiario"></div>
-      </div>
-    </div>
-
-    <h2 class="section-title">5. Cronología Institucional de Regímenes Monetarios y Cambiarios</h2>
+    <h2 class="section-title">6. Cronología Institucional de Regímenes Monetarios y Hitos Regulatorios</h2>
     <div id="timeline-regimenes"></div>
 
-    <h2 class="section-title">6. Definiciones Metodológicas y Notas Técnicas</h2>
-    <div class="glosario-grid" id="glosario-grid"></div>
-
-    <h2 class="section-title">7. Auditoría de Fuentes Oficiales y Cobertura</h2>
+    <h2 class="section-title">7. Auditoría de Fuentes Oficiales, Cobertura y Causas Pendientes</h2>
     <div style="overflow-x:auto;">
       <table class="fuentes-table">
         <thead>
@@ -295,11 +349,10 @@
             <th>Variable / Indicador</th>
             <th>Organismo</th>
             <th>ID Oficial</th>
-            <th>Clasificación</th>
             <th>Unidad</th>
-            <th>Cobertura</th>
+            <th>Cobertura (Últ. Diario)</th>
             <th>Último Valor</th>
-            <th>Estado</th>
+            <th>Estado y Diagnóstico</th>
           </tr>
         </thead>
         <tbody id="tbody-fuentes"></tbody>
@@ -309,85 +362,31 @@
 
   <script>
     const EXPLORER_VARS = [
-      // Base monetaria, stocks y factores
-      { key: "base_monetaria_fin", label: "Base Monetaria · Fin de mes ($)", unit: "Millones de $", isRate: false },
-      { key: "variacion_bm_mes", label: "Variación Mensual Base Monetaria · Punto a punto ($)", unit: "Millones de $", isRate: false },
-      { key: "stock_reg_monetaria_fin", label: "Stock Regulación Monetaria BCRA (LEFI / Pases · Saldo fin de mes)", unit: "Millones de $", isRate: false },
-      { key: "factor_bm_externo_mes", label: "Factor BM · Sector Externo (Flujo neto)", unit: "Millones de $", isRate: false },
-      { key: "factor_bm_adelantos_tesoro_mes", label: "Factor BM · Adelantos Transitorios al Tesoro (Flujo)", unit: "Millones de $", isRate: false },
-      { key: "factor_bm_utilidades_tesoro_mes", label: "Factor BM · Transferencias de Utilidades al Tesoro (Flujo)", unit: "Millones de $", isRate: false },
-      { key: "factor_bm_bcra_mes", label: "Factor BM · Operaciones Sistema Financiero (Flujo neto, sin saldos LEFI)", unit: "Millones de $", isRate: false },
-      { key: "factor_bm_otros_mes", label: "Factor BM · Otros / Residual conciliado ($)", unit: "Millones de $", isRate: false },
-
-      // Canal fiscal y deuda del Tesoro
-      { key: "resultado_primario_spn_mes", label: "Resultado Primario SPN · Base caja ($)", unit: "Millones de $", isRate: false },
-      { key: "resultado_financiero_spn_mes", label: "Resultado Financiero SPN · Base caja ($)", unit: "Millones de $", isRate: false },
-      { key: "depositos_gob_nac_bcra_fin", label: "Depósitos Gobierno Nacional y otros en BCRA · Fin de mes ($)", unit: "Millones de $", isRate: false },
-      { key: "variacion_depositos_gob_nac_mes", label: "Variación Mensual Depósitos Gob. Nacional en BCRA ($)", unit: "Millones de $", isRate: false },
-      { key: "colocaciones_deuda_pesos_mes", label: "Colocaciones Deuda Tesoro en Pesos · Valor efectivo ($)", unit: "Millones de $", isRate: false },
-      { key: "vencimientos_deuda_pesos_mes", label: "Vencimientos Deuda Tesoro en Pesos ($)", unit: "Millones de $", isRate: false },
-      { key: "financiamiento_neto_tesoro_mes", label: "Financiamiento Neto Deuda Tesoro en Pesos ($)", unit: "Millones de $", isRate: false },
-      { key: "rollover_deuda_pesos_pct", label: "Tasa de Refinanciamiento (Rollover) Deuda Tesoro en Pesos", unit: "%", isRate: true },
-
-      // Demanda de dinero, composición de depósitos e intermediación
-      { key: "m2_priv_real", label: "M2 Privado Real (Deflactado IPC Nacional)", unit: "Índice", isRate: false },
-      { key: "m3_priv_real", label: "M3 Privado en Pesos Real (M2 + Plazo Fijo Privado)", unit: "Índice", isRate: false },
-      { key: "m3_total_real", label: "M3 Total en Pesos Real (Incluye Sector Público)", unit: "Índice", isRate: false },
-      { key: "velocidad_circulacion_m2", label: "Velocidad de Circulación Proxy M2 (EMAE / M2 Real)", unit: "Índice", isRate: false },
-      { key: "velocidad_circulacion_m3", label: "Velocidad de Circulación Proxy M3 (EMAE / M3 Real)", unit: "Índice", isRate: false },
-      { key: "share_vista_dep_privados", label: "Participación Depósitos a la Vista en Depósitos Privados ($)", unit: "%", isRate: true },
-      { key: "share_plazo_dep_privados", label: "Participación Depósitos a Plazo Fijo en Depósitos Privados ($)", unit: "%", isRate: true },
-      { key: "prestamos_sobre_depositos_privados", label: "Ratio Préstamos / Depósitos Privados en Pesos (%)", unit: "%", isRate: true },
-
-      // Tasas, actividad, salarios y tipo de cambio
-      { key: "tasa_plazo_fijo_prom", label: "Tasa Pasiva TAMAR · Promedio mensual (% TNA)", unit: "% TNA", isRate: true },
-      { key: "tamar_real_exante_12m", label: "Tasa Real Ex Ante TAMAR 12m (TEA vs. REM 12m)", unit: "% EA", isRate: true },
-      { key: "tamar_real_exante_1m_tea", label: "Tasa Real Ex Ante TAMAR 1m (i_m vs. REM próx. mes, TEA)", unit: "% TEA", isRate: true },
-      { key: "tamar_real_interanual", label: "Tasa Real Ex Post Interanual TAMAR (% EA)", unit: "% EA", isRate: true },
-      { key: "emae_se", label: "EMAE Desestacionalizado (INDEC)", unit: "Índice", isRate: false },
-      { key: "salario_real_priv_reg", label: "Salario Real Sector Privado Registrado (INDEC)", unit: "Índice", isRate: false },
-      { key: "itcrm_prom", label: "Índice de Tipo de Cambio Real Multilateral (ITCRM)", unit: "Índice", isRate: false },
-      { key: "brecha_ccl", label: "Brecha Cambiaria Dólar CCL vs. Mayorista (%)", unit: "%", isRate: true },
+      { key: "ipc_mensual", label: "Inflación Mensual IPC Nivel General (% m/m)", unit: "% m/m", isRate: true },
+      { key: "ipc_nucleo_mensual", label: "Inflación Mensual IPC Núcleo (% m/m)", unit: "% m/m", isRate: true },
+      { key: "ipc_interanual", label: "Inflación Interanual IPC Nivel General (% i.a.)", unit: "% i.a.", isRate: true },
+      { key: "rem_inflacion_12m_prom", label: "Expectativa REM Inflación 12 Meses (Mediana)", unit: "% i.a.", isRate: true },
       { key: "reservas_brutas_fin", label: "Reservas Internacionales Brutas · Fin de mes (USD)", unit: "Millones de USD", isRate: false },
-    ];
-
-    const GLOSARIO_OPM = [
-      {
-        termino: "Factor Monetario BCRA vs. Stock de Instrumentos (LEFI / Pases)",
-        definicion:
-          "El factor monetario del BCRA registra exclusivamente flujos mensuales netos de expansión (+) o absorción (-) de Base Monetaria por operaciones con el sistema financiero. Los saldos de instrumentos como las LEFI o Pases Pasivos son variables de stock y nunca se suman como flujos de variación de Base Monetaria.",
-        formula: "ΔBM_fin(t) = Factor Externo + Adelantos + Utilidades + Factor Sistema Financiero + Otros",
-      },
-      {
-        termino: "Conciliación Contable de la Base Monetaria sin Imputación por Cero",
-        definicion:
-          "La variación mensual punta a punta de la Base Monetaria se concilia en millones de pesos corrientes con signo homogéneo (+ expansión / - absorción). Si falta cualquiera de los factores primarios en un mes, el residual 'Otros' permanece vacío (null) para evitar distorsiones contables.",
-        formula: "Otros(t) = ΔBM_fin(t) - Σ Factores_Identificados(t)  [solo si cobertura completa]",
-      },
-      {
-        termino: "Tasa Real Ex Ante (Horizonte Homogéneo REM 12m y REM 1m)",
-        definicion:
-          "Calculada exclusivamente en los meses con publicación efectiva del REM y emparejando horizontes idénticos: TEA nominal (12m) contra mediana REM 12 meses, y tasa mensual efectiva contra mediana REM próximo mes. Nunca se sustituye por inflación pasada.",
-        formula: "r_exante_12m = ((1 + TEA) / (1 + REM_12m) - 1) × 100",
-      },
-      {
-        termino: "Ratio Préstamos / Depósitos Privados en Períodos Comunes",
-        definicion:
-          "Cociente entre préstamos y depósitos del sector privado no financiero en pesos bajo idéntica convención temporal (promedio mensual), restringido estrictamente a los meses en que ambas series cuentan con dato observado simultáneo.",
-        formula: "Ratio(t) = (Préstamos_Priv_Prom(t) / Depósitos_Priv_Prom(t)) × 100",
-      },
-      {
-        termino: "Canal Fiscal, Depósitos Públicos y Financiamiento Neto del Tesoro",
-        definicion:
-          "Integra el resultado primario y financiero del SPN (base caja), la variación de depósitos del Gobierno Nacional y otros entes públicos en el BCRA y el financiamiento neto en licitaciones de deuda en pesos (colocaciones valor efectivo menos vencimientos).",
-        formula: "Financiamiento_Neto(t) = Colocaciones_ARS(t) - Vencimientos_ARS(t)",
-      },
-      {
-        termino: "Demanda de Dinero Real (M2, M3) y Velocidad de Circulación",
-        definicion:
-          "M2 privado real mide los saldos transaccionales del sector privado deflactados por IPC; M3 privado incorpora los depósitos a plazo fijo en pesos. La velocidad proxy relaciona el nivel de actividad (EMAE desestacionalizado) con los saldos monetarios reales.",
-        formula: "Velocidad_M2(t) = Índice_Base_100( EMAE_se(t) / M2_Priv_Real(t) )",
-      },
+      { key: "itcrm_prom", label: "Índice de Tipo de Cambio Real Multilateral (ITCRM)", unit: "Índice", isRate: false },
+      { key: "brecha_ccl", label: "Brecha Cambiaria Dólar CCL vs. Mayorista Com. A 3500 (%)", unit: "%", isRate: true },
+      { key: "brecha_mep", label: "Brecha Cambiaria Dólar MEP vs. Mayorista Com. A 3500 (%)", unit: "%", isRate: true },
+      { key: "base_monetaria_fin", label: "Base Monetaria · Fin de mes ($)", unit: "Millones de $", isRate: false },
+      { key: "variacion_bm_mes", label: "Variación Mensual Base Monetaria ($)", unit: "Millones de $", isRate: false },
+      { key: "factor_bm_externo_mes", label: "Factor BM · Sector Externo (BCRA id=47)", unit: "Millones de $", isRate: false },
+      { key: "factor_bm_adelantos_tesoro_mes", label: "Factor BM · Adelantos Transitorios al Tesoro ($)", unit: "Millones de $", isRate: false },
+      { key: "factor_bm_utilidades_tesoro_mes", label: "Factor BM · Transferencias de Utilidades al Tesoro ($)", unit: "Millones de $", isRate: false },
+      { key: "stock_reg_monetaria_fin", label: "Stock Pasivos Remunerados / LEFI Consolidado ($)", unit: "Millones de $", isRate: false },
+      { key: "depositos_gob_nac_bcra_fin", label: "Depósitos Gobierno Nacional y otros en BCRA ($)", unit: "Millones de $", isRate: false },
+      { key: "m2_priv_real", label: "M2 Privado Real (Deflactado IPC Nacional)", unit: "Índice", isRate: false },
+      { key: "m3_priv_real", label: "M3 Privado Real (Deflactado IPC Nacional)", unit: "Índice", isRate: false },
+      { key: "velocidad_pib_m2", label: "Velocidad Circulación Trimestral (PIB Nominal Anualizado / M2)", unit: "Rotación anual", isRate: false },
+      { key: "salario_real_total", label: "Salario Real Total (INDEC · incluye no registrado)", unit: "Índice", isRate: false },
+      { key: "tasa_badlar_prom", label: "Tasa BADLAR Bancos Privados (% TNA)", unit: "% TNA", isRate: true },
+      { key: "tasa_tamar_prom", label: "Tasa TAMAR Bancos Privados (% TNA)", unit: "% TNA", isRate: true },
+      { key: "tamar_real_ma3_tea", label: "TAMAR Real Ex Post Mensual Anualizada · MA3m (% TEA)", unit: "% TEA", isRate: true },
+      { key: "badlar_real_ma3_tea", label: "BADLAR Real Ex Post Mensual Anualizada · MA3m (% TEA)", unit: "% TEA", isRate: true },
+      { key: "adelantos_real_ma3_tea", label: "Tasa Adelantos Real Ex Post · MA3m (% TEA)", unit: "% TEA", isRate: true },
+      { key: "tamar_real_exante_12m", label: "TAMAR Real Ex Ante 12m (TEA vs. REM 12m mes t)", unit: "% EA", isRate: true },
     ];
 
     const chartsInstances = {};
@@ -410,7 +409,11 @@
       for (let i = rows.length - 1; i >= 0; i--) {
         const v = rows[i][key];
         if (v !== null && v !== undefined && !Number.isNaN(Number(v))) {
-          return { fecha: rows[i].fecha, valor: Number(v) };
+          return {
+            fecha: rows[i].fecha,
+            valor: Number(v),
+            corteDiario: rows[i].corte_diario_obs || null,
+          };
         }
       }
       return null;
@@ -457,17 +460,37 @@
       };
     }
 
-    function dibujarChart(canvasId, config, footerId = null, footerText = "") {
-      const canvas = document.getElementById(canvasId);
-      if (!canvas) return;
+    function dibujarChartOPlaceholder(wrapId, canvasId, config, footerId, footerText, causaPendiente) {
+      const wrap = document.getElementById(wrapId);
+      const footerEl = document.getElementById(footerId);
+      if (!wrap) return;
+
+      const tieneDatos = (config.data?.datasets || []).some((ds) =>
+        (ds.data || []).some((v) => v !== null && v !== undefined && !Number.isNaN(Number(v)))
+      );
+
       if (chartsInstances[canvasId]) {
         chartsInstances[canvasId].destroy();
+        delete chartsInstances[canvasId];
       }
+
+      if (!tieneDatos) {
+        wrap.innerHTML = `
+          <div class="pendiente-box">
+            <strong>Pendiente de fuente</strong>
+            <div>${causaPendiente || "Sin observaciones válidas en el período seleccionado."}</div>
+          </div>
+        `;
+        if (footerEl) footerEl.textContent = causaPendiente || "";
+        return;
+      }
+
+      if (!document.getElementById(canvasId)) {
+        wrap.innerHTML = `<canvas id="${canvasId}"></canvas>`;
+      }
+      const canvas = document.getElementById(canvasId);
       chartsInstances[canvasId] = new Chart(canvas.getContext("2d"), config);
-      if (footerId) {
-        const el = document.getElementById(footerId);
-        if (el) el.textContent = footerText;
-      }
+      if (footerEl) footerEl.textContent = footerText;
     }
 
     function renderAlertas(alertas) {
@@ -479,7 +502,7 @@
       }
       box.innerHTML = `
         <details class="alertas-box" open>
-          <summary>Controles de calidad y cobertura activos (${alertas.length})</summary>
+          <summary>Controles de calidad, revisiones vintage y notas contables (${alertas.length})</summary>
           <ul>${alertas.map((a) => `<li>${a}</li>`).join("")}</ul>
         </details>
       `;
@@ -487,24 +510,27 @@
 
     function renderKPIs(rows) {
       const kpis = [
-        { label: "Base Monetaria (fin de mes)", key: "base_monetaria_fin", unit: "mill. $", dec: 0 },
-        { label: "Stock Reg. Monetaria (LEFI / Pases)", key: "stock_reg_monetaria_fin", unit: "mill. $", dec: 0 },
-        { label: "M2 Privado Real (Índice)", key: "m2_priv_real", unit: "pts", dec: 1 },
-        { label: "Préstamos / Depósitos Privados ($)", key: "prestamos_sobre_depositos_privados", unit: "%", dec: 1 },
-        { label: "TAMAR Real Ex Ante (12m REM)", key: "tamar_real_exante_12m", unit: "% EA", dec: 2 },
-        { label: "Resultado Primario SPN", key: "resultado_primario_spn_mes", unit: "mill. $", dec: 0 },
-        { label: "Rollover Deuda Tesoro ($)", key: "rollover_deuda_pesos_pct", unit: "%", dec: 1 },
+        { label: "IPC Mensual (Nivel General)", key: "ipc_mensual", unit: "% m/m", dec: 2 },
+        { label: "Expectativa REM 12 Meses", key: "rem_inflacion_12m_prom", unit: "% i.a.", dec: 1 },
         { label: "Reservas Internacionales Brutas", key: "reservas_brutas_fin", unit: "mill. USD", dec: 0 },
+        { label: "ITCRM (Índice Oficial BCRA)", key: "itcrm_prom", unit: "pts", dec: 1 },
+        { label: "Brecha Dólar CCL vs. Mayorista", key: "brecha_ccl", unit: "%", dec: 1 },
+        { label: "Base Monetaria (fin de mes)", key: "base_monetaria_fin", unit: "mill. $", dec: 0 },
+        { label: "TAMAR Nominal (% TNA)", key: "tasa_tamar_prom", unit: "% TNA", dec: 1 },
+        { label: "TAMAR Real MA3m (% TEA)", key: "tamar_real_ma3_tea", unit: "% TEA", dec: 1 },
       ];
       const grid = document.getElementById("kpi-grid");
       grid.innerHTML = kpis
         .map((k) => {
           const ult = ultimoValorValido(rows, k.key);
+          const sub = ult
+            ? `Último dato: ${fmtFecha(ult.fecha)}${ult.corteDiario ? ` (parcial al ${ult.corteDiario})` : ""}`
+            : "Pendiente de fuente";
           return `
             <div class="kpi-card">
               <div class="kpi-title">${k.label}</div>
               <div class="kpi-value">${ult ? `${fmtNum(ult.valor, k.dec)} ${k.unit}` : "N/D"}</div>
-              <div class="kpi-sub">Último dato: ${ult ? fmtFecha(ult.fecha) : "Sin publicación"}</div>
+              <div class="kpi-sub">${sub}</div>
             </div>
           `;
         })
@@ -534,36 +560,270 @@
         statsEl.innerHTML = `<span>Sin observaciones disponibles en el rango seleccionado (serie en null sin imputación).</span>`;
       }
 
-      dibujarChart(
-        "chart-explorer",
+      const canvas = document.getElementById("chart-explorer");
+      if (chartsInstances["chart-explorer"]) chartsInstances["chart-explorer"].destroy();
+      chartsInstances["chart-explorer"] = new Chart(canvas.getContext("2d"), {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: varCfg.label,
+              data: vals,
+              borderColor: "#1b4332",
+              backgroundColor: "rgba(27, 67, 50, 0.10)",
+              borderWidth: 2.3,
+              pointRadius: 2,
+              spanGaps: false,
+            },
+          ],
+        },
+        options: baseOpts(varCfg.isRate),
+      });
+      document.getElementById("footer-explorer").textContent =
+        `Unidad: ${varCfg.unit} · Cortes explícitos en meses sin publicación oficial.`;
+    }
+
+    function causaFuente(clave) {
+      const f = globalPayload?.fuentes_detalle?.[clave];
+      return f?.nota || `Serie '${clave}' sin datos publicados en catálogo oficial.`;
+    }
+
+    function renderCharts(rawData, subSerie, baseFecha) {
+      const labels = subSerie.map((r) => fmtFecha(r.fecha));
+      const tieneRem1m = subSerie.some((r) => r.rem_inflacion_1m_prom !== null && r.rem_inflacion_1m_prom !== undefined);
+
+      // 1A. Inflación Mensual (solo promete REM 1m si la serie realmente tiene datos)
+      document.getElementById("title-inf-mensual").textContent = tieneRem1m
+        ? "Inflación Mensual: IPC General, Núcleo, Regulados y Expectativa REM 1m (% m/m)"
+        : "Inflación Mensual: IPC Nivel General, Núcleo y Regulados (% m/m)";
+
+      const dsInfMensual = [
+        {
+          label: "IPC Nivel General (% m/m)",
+          data: subSerie.map((r) => r.ipc_mensual ?? null),
+          borderColor: "#111827",
+          borderWidth: 2.4,
+          pointRadius: 2,
+          spanGaps: false,
+        },
+        {
+          label: "IPC Núcleo (% m/m)",
+          data: subSerie.map((r) => r.ipc_nucleo_mensual ?? null),
+          borderColor: "#1b4332",
+          borderWidth: 2.1,
+          pointRadius: 1.5,
+          spanGaps: false,
+        },
+        {
+          label: "IPC Regulados (% m/m)",
+          data: subSerie.map((r) => r.ipc_regulados_mensual ?? null),
+          borderColor: "#bc6c25",
+          borderWidth: 1.8,
+          pointRadius: 1.5,
+          spanGaps: false,
+        },
+      ];
+      if (tieneRem1m) {
+        dsInfMensual.push({
+          label: "Expectativa REM Próx. Mes (% m/m)",
+          data: subSerie.map((r) => r.rem_inflacion_1m_prom ?? null),
+          borderColor: "#2563eb",
+          borderDash: [5, 3],
+          borderWidth: 2,
+          spanGaps: false,
+        });
+      }
+
+      dibujarChartOPlaceholder(
+        "wrap-chart-inflacion-mensual",
+        "chart-inflacion-mensual",
+        { type: "line", data: { labels, datasets: dsInfMensual }, options: baseOpts(true) },
+        "footer-chart-inflacion-mensual",
+        tieneRem1m
+          ? "Fuente: INDEC (IPC Nacional) y BCRA (REM mediana 1m)."
+          : `Fuente: INDEC (IPC Nacional). ${causaFuente("rem_inflacion_1m")}`,
+        causaFuente("ipc_general")
+      );
+
+      // 1B. Inflación Interanual vs REM 12m
+      dibujarChartOPlaceholder(
+        "wrap-chart-inflacion-ia",
+        "chart-inflacion-ia",
         {
           type: "line",
           data: {
             labels,
             datasets: [
               {
-                label: varCfg.label,
-                data: vals,
+                label: "IPC Nivel General (% i.a.)",
+                data: subSerie.map((r) => r.ipc_interanual ?? null),
+                borderColor: "#111827",
+                borderWidth: 2.4,
+                spanGaps: false,
+              },
+              {
+                label: "IPC Núcleo (% i.a.)",
+                data: subSerie.map((r) => r.ipc_nucleo_interanual ?? null),
                 borderColor: "#1b4332",
-                backgroundColor: "rgba(27, 67, 50, 0.10)",
-                borderWidth: 2.3,
-                pointRadius: 2,
+                borderWidth: 2.1,
+                spanGaps: false,
+              },
+              {
+                label: "IPC Regulados (% i.a.)",
+                data: subSerie.map((r) => r.ipc_regulados_interanual ?? null),
+                borderColor: "#bc6c25",
+                borderWidth: 1.8,
+                spanGaps: false,
+              },
+              {
+                label: "Expectativa REM 12 Meses (% i.a.)",
+                data: subSerie.map((r) => r.rem_inflacion_12m_prom ?? null),
+                borderColor: "#9b2226",
+                borderDash: [5, 3],
+                borderWidth: 2.2,
                 spanGaps: false,
               },
             ],
           },
-          options: baseOpts(varCfg.isRate),
+          options: baseOpts(true),
         },
-        "footer-explorer",
-        `Unidad: ${varCfg.unit} · Los meses sin dato oficial se muestran como cortes explícitos sin interpolación.`
+        "footer-chart-inflacion-ia",
+        `Fuente: INDEC y ${globalPayload?.fuentes_detalle?.rem_inflacion_12m?.fuente || "BCRA REM"}.`,
+        causaFuente("ipc_general")
       );
-    }
 
-    function renderCharts(rawData, subSerie, baseFecha) {
-      const labels = subSerie.map((r) => fmtFecha(r.fecha));
+      // 2A. Reservas Brutas vs Netas de encajes
+      dibujarChartOPlaceholder(
+        "wrap-chart-reservas",
+        "chart-reservas",
+        {
+          type: "line",
+          data: {
+            labels,
+            datasets: [
+              {
+                label: "Reservas Internacionales Brutas (USD)",
+                data: subSerie.map((r) => r.reservas_brutas_fin ?? null),
+                borderColor: "#1d3557",
+                borderWidth: 2.4,
+                spanGaps: false,
+              },
+              {
+                label: "Reservas Brutas menos Encajes USD",
+                data: subSerie.map((r) => r.reservas_netas_sin_encajes_fin ?? null),
+                borderColor: "#2a9d8f",
+                borderDash: [4, 3],
+                borderWidth: 2.1,
+                spanGaps: false,
+              },
+              {
+                label: "Encajes en Moneda Extranjera BCRA (USD)",
+                data: subSerie.map((r) => r.encajes_usd_bcra_fin ?? null),
+                borderColor: "#bc6c25",
+                borderWidth: 1.8,
+                spanGaps: false,
+              },
+            ],
+          },
+          options: baseOpts(false),
+        },
+        "footer-chart-reservas",
+        "Reservas brutas incluyen encajes USD y swaps. No se imputan ceros cuando falta desglose de pasivos.",
+        causaFuente("reservas_brutas")
+      );
 
-      // 1A. Conciliación Base Monetaria
-      dibujarChart(
+      // 2B. Flujos externos (Compras BCRA MULC y Vencimientos deuda USD)
+      dibujarChartOPlaceholder(
+        "wrap-chart-flujos-usd",
+        "chart-flujos-usd",
+        {
+          data: {
+            labels,
+            datasets: [
+              {
+                type: "bar",
+                label: "Compras Netas BCRA en MULC (USD)",
+                data: subSerie.map((r) => r.compras_divisas_bcra_mes ?? null),
+                backgroundColor: "#2d6a4f",
+              },
+              {
+                type: "bar",
+                label: "Vencimientos Deuda Tesoro en USD",
+                data: subSerie.map((r) => r.vencimientos_deuda_dolares_mes ?? null),
+                backgroundColor: "#e63946",
+              },
+            ],
+          },
+          options: baseOpts(false),
+        },
+        "footer-chart-flujos-usd",
+        "Flujos mensuales en millones de USD.",
+        `${causaFuente("compras_divisas_bcra")} | ${causaFuente("vencimientos_deuda_dolares")}`
+      );
+
+      // 2C. Panel separado: ITCRM (Índice)
+      const regMetodo = [...subSerie].reverse().find((r) => r.itcrm_metodo);
+      dibujarChartOPlaceholder(
+        "wrap-chart-itcrm",
+        "chart-itcrm",
+        {
+          type: "line",
+          data: {
+            labels,
+            datasets: [
+              {
+                label: "ITCRM (Índice · sube = depreciación real)",
+                data: subSerie.map((r) => r.itcrm_prom ?? null),
+                borderColor: "#1d3557",
+                borderWidth: 2.3,
+                spanGaps: false,
+              },
+            ],
+          },
+          options: baseOpts(false),
+        },
+        "footer-chart-itcrm",
+        `Fuente: ${regMetodo ? regMetodo.itcrm_metodo : "BCRA"} (escala en índice; los meses sin publicación figuran en blanco).`,
+        causaFuente("itcrm")
+      );
+
+      // 2D. Panel separado: Brechas cambiarias CCL y MEP (%)
+      dibujarChartOPlaceholder(
+        "wrap-chart-brechas-fx",
+        "chart-brechas-fx",
+        {
+          type: "line",
+          data: {
+            labels,
+            datasets: [
+              {
+                label: "Brecha Dólar CCL vs. Mayorista Com. A 3500 (%)",
+                data: subSerie.map((r) => r.brecha_ccl ?? null),
+                borderColor: "#9b2226",
+                borderWidth: 2.3,
+                spanGaps: false,
+              },
+              {
+                label: "Brecha Dólar MEP vs. Mayorista Com. A 3500 (%)",
+                data: subSerie.map((r) => r.brecha_mep ?? null),
+                borderColor: "#e76f51",
+                borderDash: [4, 3],
+                borderWidth: 2.0,
+                spanGaps: false,
+              },
+            ],
+          },
+          options: baseOpts(true),
+        },
+        "footer-chart-brechas-fx",
+        "Fórmula: ((Promedio mensual CCL o MEP / Promedio mensual TC Mayorista BCRA Com. A 3500) - 1) × 100 (no usa TC minorista). Fuente CCL/MEP: ArgentinaDatos API v1.",
+        causaFuente("brecha_cambiaria")
+      );
+
+      // 3A. Conciliación Base Monetaria (Utilidades separadas de Adelantos + Residual)
+      dibujarChartOPlaceholder(
+        "wrap-chart-bm-factores",
         "chart-bm-factores",
         {
           data: {
@@ -571,40 +831,47 @@
             datasets: [
               {
                 type: "line",
-                label: "Variación BM (fin vs. fin)",
+                label: "Variación BM Observada (ΔBM fin vs. fin)",
                 data: subSerie.map((r) => r.variacion_bm_mes ?? null),
                 borderColor: "#111827",
-                borderWidth: 2.2,
+                borderWidth: 2.3,
                 pointRadius: 2,
                 spanGaps: false,
                 order: 0,
               },
               {
                 type: "bar",
-                label: "Sector Externo",
+                label: "Sector Externo (BCRA id=47)",
                 data: subSerie.map((r) => r.factor_bm_externo_mes ?? null),
                 backgroundColor: "#2d6a4f",
                 stack: "factores",
               },
               {
                 type: "bar",
-                label: "Adelantos Tesoro",
+                label: "Adelantos Transitorios al Tesoro",
                 data: subSerie.map((r) => r.factor_bm_adelantos_tesoro_mes ?? null),
                 backgroundColor: "#bc6c25",
                 stack: "factores",
               },
               {
                 type: "bar",
-                label: "Operaciones Sist. Financiero (flujo)",
+                label: "Transferencia de Utilidades al Tesoro (serie separada)",
+                data: subSerie.map((r) => r.factor_bm_utilidades_tesoro_mes ?? null),
+                backgroundColor: "#7209b7",
+                stack: "factores",
+              },
+              {
+                type: "bar",
+                label: "Operaciones Sistema Financiero (flujo neto)",
                 data: subSerie.map((r) => r.factor_bm_bcra_mes ?? null),
                 backgroundColor: "#1d3557",
                 stack: "factores",
               },
               {
                 type: "bar",
-                label: "Otros (solo conciliación completa)",
+                label: "Residual / Otros (ΔBM - Σ Factores)",
                 data: subSerie.map((r) => r.factor_bm_otros_mes ?? null),
-                backgroundColor: "#adb5bd",
+                backgroundColor: "#e63946",
                 stack: "factores",
               },
             ],
@@ -612,11 +879,46 @@
           options: baseOpts(false, true),
         },
         "footer-chart-bm-factores",
-        "Signo homogéneo: (+) expansión de Base Monetaria / (-) absorción. Si falta un factor primario, Otros = null."
+        "Transferencias de Utilidades (abr-2025 y may-2026) graficadas por separado de Adelantos Transitorios por tratarse de asientos patrimoniales contrapesados por absorción/depósitos del Tesoro.",
+        causaFuente("factor_bm_externo")
       );
 
-      // 1B. Stocks de Regulación Monetaria (LEFI/Pases) vs Depósitos Gob Nacional en BCRA
-      dibujarChart(
+      // 3B. Verificación contable de Base Monetaria
+      dibujarChartOPlaceholder(
+        "wrap-chart-bm-verificacion",
+        "chart-bm-verificacion",
+        {
+          type: "line",
+          data: {
+            labels,
+            datasets: [
+              {
+                label: "ΔBM Observada (fin vs. fin)",
+                data: subSerie.map((r) => r.variacion_bm_mes ?? null),
+                borderColor: "#111827",
+                borderWidth: 2.4,
+                spanGaps: false,
+              },
+              {
+                label: "Suma Factores Identificados + Residual",
+                data: subSerie.map((r) => r.verificacion_suma_bm_mes ?? null),
+                borderColor: "#2a9d8f",
+                borderDash: [5, 4],
+                borderWidth: 2.2,
+                spanGaps: false,
+              },
+            ],
+          },
+          options: baseOpts(false),
+        },
+        "footer-chart-bm-verificacion",
+        "Verificación contable: en meses con los 4 factores primarios observados, la suma total coincide exactamente con ΔBM.",
+        "Pendiente de fuente: falta alguno de los factores primarios de BM (externo, adelantos o sistema financiero) para cerrar la identidad sin imputar ceros."
+      );
+
+      // 3C. Ciclo de Pasivos Remunerados / LEFI vs Depósitos Gob Nacional
+      dibujarChartOPlaceholder(
+        "wrap-chart-stocks-bcra",
         "chart-stocks-bcra",
         {
           type: "line",
@@ -624,17 +926,17 @@
             labels,
             datasets: [
               {
-                label: "Stock Regulación Monetaria (LEFI / Pases · Saldo)",
+                label: "Stock Consolidado LEBAC / LELIQ / Pases / LEFI ($)",
                 data: subSerie.map((r) => r.stock_reg_monetaria_fin ?? null),
                 borderColor: "#9b2226",
-                borderWidth: 2.2,
+                borderWidth: 2.3,
                 spanGaps: false,
               },
               {
-                label: "Depósitos Gob. Nacional y otros en BCRA (Saldo)",
+                label: "Depósitos Gob. Nacional y otros en BCRA ($)",
                 data: subSerie.map((r) => r.depositos_gob_nac_bcra_fin ?? null),
                 borderColor: "#1d3557",
-                borderWidth: 2.2,
+                borderWidth: 2.3,
                 spanGaps: false,
               },
             ],
@@ -642,38 +944,46 @@
           options: baseOpts(false),
         },
         "footer-chart-stocks-bcra",
-        "Series de stock a fin de mes en millones de pesos corrientes."
+        "Tras la liquidación de LEFI en jul-2025, su saldo cae a $0 (instrumento extinguido, no dato faltante).",
+        causaFuente("depositos_gob_nac_bcra")
       );
 
-      // 2A. Canal Fiscal SPN
-      dibujarChart(
-        "chart-fiscal-spn",
+      // 4A. Bloque Fiscal Acumulado 12m
+      dibujarChartOPlaceholder(
+        "wrap-chart-fiscal-12m",
+        "chart-fiscal-12m",
         {
-          type: "bar",
+          type: "line",
           data: {
             labels,
             datasets: [
               {
-                label: "Resultado Primario SPN ($)",
-                data: subSerie.map((r) => r.resultado_primario_spn_mes ?? null),
-                backgroundColor: "#2d6a4f",
+                label: "Resultado Primario SPN · Acumulado 12m ($)",
+                data: subSerie.map((r) => r.resultado_primario_spn_12m ?? null),
+                borderColor: "#1b4332",
+                borderWidth: 2.4,
+                spanGaps: false,
               },
               {
-                label: "Resultado Financiero SPN ($)",
-                data: subSerie.map((r) => r.resultado_financiero_spn_mes ?? null),
-                backgroundColor: "#e76f51",
+                label: "Resultado Financiero SPN · Acumulado 12m ($)",
+                data: subSerie.map((r) => r.resultado_financiero_spn_12m ?? null),
+                borderColor: "#e76f51",
+                borderWidth: 2.2,
+                spanGaps: false,
               },
             ],
           },
           options: baseOpts(false),
         },
-        "footer-chart-fiscal-spn",
-        "Fuente: MECON · Secretaría de Hacienda (base caja, millones de pesos)."
+        "footer-chart-fiscal-12m",
+        "Suma móvil de 12 meses (base caja MECON · Secretaría de Hacienda).",
+        `${causaFuente("resultado_primario_spn")} | ${causaFuente("resultado_financiero_spn")}`
       );
 
-      // 2B. Deuda Tesoro en Pesos
-      dibujarChart(
-        "chart-deuda-tesoro",
+      // 4B. Deuda Tesoro y Rollover
+      dibujarChartOPlaceholder(
+        "wrap-chart-deuda-rollover",
+        "chart-deuda-rollover",
         {
           data: {
             labels,
@@ -690,27 +1000,21 @@
                 data: subSerie.map((r) => r.vencimientos_deuda_pesos_mes ?? null),
                 backgroundColor: "#e63946",
               },
-              {
-                type: "line",
-                label: "Financiamiento Neto ($)",
-                data: subSerie.map((r) => r.financiamiento_neto_tesoro_mes ?? null),
-                borderColor: "#1b4332",
-                borderWidth: 2.2,
-                spanGaps: false,
-              },
             ],
           },
           options: baseOpts(false),
         },
-        "footer-chart-deuda-tesoro",
-        "Fuente: MECON · Secretaría de Finanzas. Financiamiento neto calculado solo cuando colocaciones y vencimientos coexisten."
+        "footer-chart-deuda-rollover",
+        "Fuente: MECON · Secretaría de Finanzas.",
+        `${causaFuente("colocaciones_deuda_pesos")} | ${causaFuente("vencimientos_deuda_pesos")}`
       );
 
-      // 3A. Demanda de dinero real y actividad económica
+      // 5A. Demanda de dinero real y salario real total
       document.getElementById("title-demanda-dinero").textContent =
-        `Demanda de Dinero Real y Actividad Económica (Base ${fmtFecha(baseFecha)} = 100)`;
+        `Demanda de Dinero Real (M2 y M3 Privado) y Salario Real Total (Base ${fmtFecha(baseFecha)} = 100)`;
 
-      dibujarChart(
+      dibujarChartOPlaceholder(
+        "wrap-chart-demanda-dinero",
         "chart-demanda-dinero",
         {
           type: "line",
@@ -718,32 +1022,25 @@
             labels,
             datasets: [
               {
-                label: "M2 Privado Real",
+                label: "M2 Privado Real (Índice)",
                 data: getSerieRebased(rawData, subSerie, "m2_priv_real", baseFecha),
                 borderColor: "#1b4332",
-                borderWidth: 2.3,
+                borderWidth: 2.4,
                 spanGaps: false,
               },
               {
-                label: "M3 Privado Real",
+                label: "M3 Privado Real (Índice)",
                 data: getSerieRebased(rawData, subSerie, "m3_priv_real", baseFecha),
                 borderColor: "#2d6a4f",
                 borderDash: [5, 3],
-                borderWidth: 2,
+                borderWidth: 2.1,
                 spanGaps: false,
               },
               {
-                label: "EMAE Desestacionalizado",
-                data: getSerieRebased(rawData, subSerie, "emae_se", baseFecha),
+                label: "Salario Real Total (INDEC · incluye sector no registrado)",
+                data: getSerieRebased(rawData, subSerie, "salario_real_total", baseFecha),
                 borderColor: "#bc6c25",
-                borderWidth: 2,
-                spanGaps: false,
-              },
-              {
-                label: "Velocidad Circulación M2 (EMAE/M2)",
-                data: getSerieRebased(rawData, subSerie, "velocidad_circulacion_m2", baseFecha),
-                borderColor: "#9b2226",
-                borderWidth: 1.8,
+                borderWidth: 2.0,
                 spanGaps: false,
               },
             ],
@@ -751,11 +1048,152 @@
           options: baseOpts(false),
         },
         "footer-chart-demanda-dinero",
-        "Saldos promedio mensuales deflactados por IPC Nacional (INDEC) y reescalados al mes base seleccionado."
+        "Deflactado por IPC Nacional (INDEC). El Índice de Salarios Total corresponde al nivel general INDEC (incluye sector no registrado).",
+        causaFuente("m2_privado_gob")
       );
 
-      // 3B. Composición de depósitos privados y ratio préstamos / depósitos
-      dibujarChart(
+      // 5B. Velocidad de circulación (PIB Nominal / M2 y Proxy EMAE/M2)
+      dibujarChartOPlaceholder(
+        "wrap-chart-velocidad",
+        "chart-velocidad",
+        {
+          type: "line",
+          data: {
+            labels,
+            datasets: [
+              {
+                label: "Velocidad Trimestral Genuina (PIB Nominal Anualizado / M2 Privado)",
+                data: subSerie.map((r) => r.velocidad_pib_m2 ?? null),
+                borderColor: "#9b2226",
+                backgroundColor: "#9b2226",
+                borderWidth: 2.3,
+                pointRadius: 4,
+                spanGaps: true,
+                yAxisID: "y",
+              },
+              {
+                label: `Proxy Mensual EMAE / M2 Real (Índice Base ${fmtFecha(baseFecha)}=100)`,
+                data: getSerieRebased(rawData, subSerie, "velocidad_circulacion_m2", baseFecha),
+                borderColor: "#1d3557",
+                borderDash: [4, 3],
+                borderWidth: 2.0,
+                pointRadius: 1.5,
+                spanGaps: false,
+                yAxisID: "y1",
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: "index", intersect: false },
+            plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+            scales: {
+              x: { ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 14, font: { size: 10 } } },
+              y: {
+                type: "linear",
+                position: "left",
+                title: { display: true, text: "Rotación anual (PIB / M2)", font: { size: 10 } },
+                ticks: { font: { size: 10 } },
+              },
+              y1: {
+                type: "linear",
+                position: "right",
+                grid: { drawOnChartArea: false },
+                title: { display: true, text: "Proxy mensual (Base 100)", font: { size: 10 } },
+                ticks: { font: { size: 10 } },
+              },
+            },
+          },
+        },
+        "footer-chart-velocidad",
+        "Eje izquierdo: veces al año que rota M2 frente al PIB a precios corrientes (INDEC). Eje derecho: proxy mensual EMAE/M2 real.",
+        causaFuente("pib_nominal_trimestral")
+      );
+
+      // 5C. Tasas Nominales Separadas (BADLAR 2018+ y TAMAR desde oct-2024)
+      dibujarChartOPlaceholder(
+        "wrap-chart-tasas-nominales",
+        "chart-tasas-nominales",
+        {
+          type: "line",
+          data: {
+            labels,
+            datasets: [
+              {
+                label: "BADLAR Bancos Privados (% TNA · 2018–presente)",
+                data: subSerie.map((r) => r.tasa_badlar_prom ?? null),
+                borderColor: "#1d3557",
+                borderWidth: 2.2,
+                spanGaps: false,
+              },
+              {
+                label: "TAMAR Bancos Privados (% TNA · desde oct-2024)",
+                data: subSerie.map((r) => r.tasa_tamar_prom ?? null),
+                borderColor: "#9b2226",
+                borderWidth: 2.4,
+                spanGaps: false,
+              },
+            ],
+          },
+          options: baseOpts(true),
+        },
+        "footer-chart-tasas-nominales",
+        "Series presentadas por separado sin empalme artificial: BADLAR cubre todo el período y TAMAR inicia en oct-2024.",
+        causaFuente("tasa_badlar")
+      );
+
+      // 5D. Tasas Reales (% TEA compuesta)
+      dibujarChartOPlaceholder(
+        "wrap-chart-tasas-reales",
+        "chart-tasas-reales",
+        {
+          type: "line",
+          data: {
+            labels,
+            datasets: [
+              {
+                label: "BADLAR Real Ex Post · Media Móvil 3m (% TEA)",
+                data: subSerie.map((r) => r.badlar_real_ma3_tea ?? null),
+                borderColor: "#1d3557",
+                borderWidth: 2.2,
+                spanGaps: false,
+              },
+              {
+                label: "TAMAR Real Ex Post · Media Móvil 3m (% TEA)",
+                data: subSerie.map((r) => r.tamar_real_ma3_tea ?? null),
+                borderColor: "#1b4332",
+                borderWidth: 2.5,
+                spanGaps: false,
+              },
+              {
+                label: "BADLAR Real Ex Post Interanual (% EA · arrastre 12m)",
+                data: subSerie.map((r) => r.badlar_real_interanual ?? null),
+                borderColor: "#bc6c25",
+                borderDash: [5, 3],
+                borderWidth: 1.9,
+                spanGaps: false,
+              },
+              {
+                label: "TAMAR Real Ex Ante 12m (TEA vs. REM 12m mes t, % EA)",
+                data: subSerie.map((r) => r.tamar_real_exante_12m ?? null),
+                borderColor: "#9b2226",
+                borderDash: [3, 3],
+                borderWidth: 2.1,
+                spanGaps: false,
+              },
+            ],
+          },
+          options: baseOpts(true),
+        },
+        "footer-chart-tasas-reales",
+        "Convención compuesta única (% TEA, base 30/365). El REM se alinea estrictamente al mes t sin encuestas posteriores.",
+        causaFuente("tasa_badlar")
+      );
+
+      // 5E. Composición de depósitos privados y Ratio Préstamos / Depósitos
+      dibujarChartOPlaceholder(
+        "wrap-chart-composicion-depositos",
         "chart-composicion-depositos",
         {
           type: "line",
@@ -789,83 +1227,8 @@
           options: baseOpts(true),
         },
         "footer-chart-composicion-depositos",
-        "Calculado exclusivamente en meses con observaciones simultáneas entre series del sector privado en pesos."
-      );
-
-      // 4A. Tasas reales ex ante y ex post
-      dibujarChart(
-        "chart-tasas-reales",
-        {
-          type: "line",
-          data: {
-            labels,
-            datasets: [
-              {
-                label: "TAMAR Real Ex Ante 12m (TEA vs. REM 12m)",
-                data: subSerie.map((r) => r.tamar_real_exante_12m ?? null),
-                borderColor: "#1b4332",
-                borderWidth: 2.3,
-                spanGaps: false,
-              },
-              {
-                label: "TAMAR Real Ex Ante 1m (i_m vs. REM 1m, TEA)",
-                data: subSerie.map((r) => r.tamar_real_exante_1m_tea ?? null),
-                borderColor: "#457b9d",
-                borderWidth: 2,
-                spanGaps: false,
-              },
-              {
-                label: "TAMAR Real Ex Post Interanual (% EA)",
-                data: subSerie.map((r) => r.tamar_real_interanual ?? null),
-                borderColor: "#bc6c25",
-                borderDash: [5, 3],
-                borderWidth: 1.9,
-                spanGaps: false,
-              },
-            ],
-          },
-          options: baseOpts(true),
-        },
-        "footer-chart-tasas-reales",
-        "Sin sustitución por inflación observada cuando el REM no está disponible."
-      );
-
-      // 4B. ITCRM y Brechas cambiarias
-      dibujarChart(
-        "chart-cambiario",
-        {
-          type: "line",
-          data: {
-            labels,
-            datasets: [
-              {
-                label: "ITCRM (Índice)",
-                data: subSerie.map((r) => r.itcrm_prom ?? null),
-                borderColor: "#1d3557",
-                borderWidth: 2.2,
-                spanGaps: false,
-              },
-              {
-                label: "Brecha CCL vs. Mayorista (%)",
-                data: subSerie.map((r) => r.brecha_ccl ?? null),
-                borderColor: "#9b2226",
-                borderWidth: 2,
-                spanGaps: false,
-              },
-              {
-                label: "Brecha MEP vs. Mayorista (%)",
-                data: subSerie.map((r) => r.brecha_mep ?? null),
-                borderColor: "#e76f51",
-                borderDash: [4, 3],
-                borderWidth: 1.9,
-                spanGaps: false,
-              },
-            ],
-          },
-          options: baseOpts(false),
-        },
-        "footer-chart-cambiario",
-        "ITCRM oficial BCRA (17-dic-2015=100) y brechas cambiarias implícitas (% sobre TC Com. A 3500)."
+        "Calculado exclusivamente en meses con observaciones simultáneas entre series del sector privado en pesos.",
+        `${causaFuente("depositos_privados_pesos")} | ${causaFuente("prestamos_privado_pesos")}`
       );
     }
 
@@ -876,42 +1239,44 @@
       contenedor.innerHTML = regimenes
         .slice()
         .reverse()
-        .map(
-          (r) => `
-          <article class="regimen-card" style="border-left: 4px solid #1b4332; padding: 14px 16px; margin-bottom: 12px; background: #fff; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.06);">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-              <strong style="font-size:1.02rem; color:#1b4332;">${r.titulo}</strong>
-              <span style="font-size:0.82rem; background:#e9f5ef; color:#1b4332; padding:2px 8px; border-radius:4px; font-weight:600;">
-                ${r.inicio} → ${r.fin}
-              </span>
-            </div>
-            <ul style="margin:10px 0 6px 18px; padding:0; font-size:0.9rem; line-height:1.45; color:#2b2d42;">
-              <li><strong>Instrumento principal:</strong> ${r.instrumento_principal}</li>
-              <li><strong>Tasa de referencia:</strong> ${r.tasa_referencia}</li>
-              <li><strong>Encajes:</strong> ${r.encajes}</li>
-              <li><strong>Régimen cambiario:</strong> ${r.regimen_cambiario}</li>
-              <li><strong>Esterilización:</strong> ${r.mecanismo_esterilizacion}</li>
-            </ul>
-            <div style="font-size:0.78rem; color:#5c677d; margin-top:6px;">
-              <strong>Fuente oficial:</strong> ${r.fuente_oficial}
-            </div>
-          </article>
-        `
-        )
-        .join("");
-    }
+        .map((r) => {
+          const finLabel = r.fin ? r.fin : "Vigente";
+          const hitosHtml = Array.isArray(r.hitos_puntuales)
+            ? `
+              <div style="margin-top:10px; padding:10px 12px; background:#f8fafc; border-radius:6px; border:1px solid #e2e8f0;">
+                <strong style="font-size:0.84rem; color:#1d3557; display:block; margin-bottom:6px;">Hitos puntuales y cambios regulatorios dentro del régimen:</strong>
+                <ul style="margin:0 0 0 18px; padding:0; font-size:0.84rem; color:#334e68;">
+                  ${r.hitos_puntuales
+                    .map((h) => `<li><strong>${h.fecha}:</strong> ${h.evento} <em>(${h.norma})</em></li>`)
+                    .join("")}
+                </ul>
+              </div>
+            `
+            : "";
 
-    function renderGlosario() {
-      const grid = document.getElementById("glosario-grid");
-      grid.innerHTML = GLOSARIO_OPM.map(
-        (g) => `
-          <div class="glosario-item">
-            <strong>${g.termino}</strong>
-            <div>${g.definicion}</div>
-            <div class="glosario-formula">${g.formula}</div>
-          </div>
-        `
-      ).join("");
+          return `
+            <article style="border-left: 4px solid #1b4332; padding: 14px 16px; margin-bottom: 12px; background: #fff; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.06);">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <strong style="font-size:1.02rem; color:#1b4332;">${r.titulo}</strong>
+                <span style="font-size:0.82rem; background:#e9f5ef; color:#1b4332; padding:2px 8px; border-radius:4px; font-weight:600;">
+                  ${r.inicio} → ${finLabel}
+                </span>
+              </div>
+              <ul style="margin:10px 0 6px 18px; padding:0; font-size:0.9rem; line-height:1.45; color:#2b2d42;">
+                <li><strong>Instrumento principal:</strong> ${r.instrumento_principal}</li>
+                <li><strong>Tasa de referencia:</strong> ${r.tasa_referencia}</li>
+                <li><strong>Encajes:</strong> ${r.encajes}</li>
+                <li><strong>Régimen cambiario:</strong> ${r.regimen_cambiario}</li>
+                <li><strong>Esterilización:</strong> ${r.mecanismo_esterilizacion}</li>
+              </ul>
+              ${hitosHtml}
+              <div style="font-size:0.78rem; color:#5c677d; margin-top:8px;">
+                <strong>Fuente oficial:</strong> ${r.fuente_oficial}
+              </div>
+            </article>
+          `;
+        })
+        .join("");
     }
 
     function renderFuentes(fuentesDetalle) {
@@ -923,18 +1288,18 @@
             info.estado === "ok" ? "pill-ok" : info.estado === "advertencia" ? "pill-adv" : "pill-pend";
           const cob =
             info.primera_obs && info.ultima_obs
-              ? `${fmtFecha(info.primera_obs)} → ${fmtFecha(info.ultima_obs)} (${info.n_obs})`
+              ? `${fmtFecha(info.primera_obs)} → ${fmtFecha(info.ultima_obs)} (${info.n_obs} obs)`
               : "Sin datos";
+          const diarioTxt = info.ultima_fecha_diaria ? `<br/><span style="color:#52606d;font-size:0.74rem;">Corte diario: ${info.ultima_fecha_diaria}</span>` : "";
           return `
             <tr>
               <td><strong>${clave}</strong><br/><span style="color:#52606d;font-size:0.76rem;">${info.nombre_completo || ""}</span></td>
               <td>${info.organismo || "-"}</td>
               <td><code>${info.id || "N/D"}</code></td>
-              <td>${info.clasificacion || "-"}</td>
               <td>${info.unidad || "-"}</td>
-              <td>${cob}</td>
+              <td>${cob}${diarioTxt}</td>
               <td>${info.ultimo_valor !== null && info.ultimo_valor !== undefined ? fmtNum(info.ultimo_valor, 2) : "N/D"}</td>
-              <td><span class="${pillClass}">${info.estado || "pendiente"}</span></td>
+              <td><span class="${pillClass}">${info.estado || "pendiente"}</span><br/><span style="color:#52606d;font-size:0.75rem;">${info.nota || ""}</span></td>
             </tr>
           `;
         })
@@ -954,13 +1319,16 @@
     }
 
     async function initDashboard() {
-      renderGlosario();
       try {
         const resp = await fetch("opm_tablero.json", { cache: "no-store" });
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         globalPayload = await resp.json();
 
         document.getElementById("meta-version").textContent = `Metodología: ${globalPayload.version_metodologia || "N/D"}`;
+        const cov = globalPayload.cobertura_resumen;
+        document.getElementById("meta-cobertura").textContent = cov
+          ? `Cobertura: ${cov.activas}/${cov.total} series activas`
+          : "Cobertura: N/D";
         document.getElementById("meta-updated").textContent = `Actualizado: ${globalPayload.updated_at || "N/D"}`;
         document.getElementById("meta-completo").textContent = `Último mes completo: ${fmtFecha(globalPayload.ultimo_mes_completo)}`;
 
