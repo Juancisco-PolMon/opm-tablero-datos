@@ -16,12 +16,12 @@ from requests.adapters import HTTPAdapter
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-VERSION_METODOLOGIA = "OPM-3.0.0"
+VERSION_METODOLOGIA = "OPM-3.0.1"
 VINTAGES_DIR = Path("vintages")
 
 
 # ==============================================================================
-# 0. SESIÓN HTTP CON SOPORTE TLS LEGACY PARA ORGANISMOS PÚBLICOS
+# 0. SESIÓN HTTP CON SOPORTE TLS LEGACY Y HELPERS DE SERIES
 # ==============================================================================
 
 
@@ -53,6 +53,13 @@ def crear_sesion_http() -> requests.Session:
 
 
 SESSION = crear_sesion_http()
+
+
+def _get_serie_num(df: pd.DataFrame, col: str) -> pd.Series:
+    """Devuelve siempre una pd.Series numérica alineada a df.index, incluso si la columna no existe."""
+    if col in df.columns:
+        return pd.to_numeric(df[col], errors="coerce")
+    return pd.Series(np.nan, index=df.index, dtype="float64")
 
 
 # ==============================================================================
@@ -784,7 +791,6 @@ def obtener_ipc_eeuu_fred(start_date: str = "2018-01-01") -> tuple[pd.Series, di
 def obtener_itcrm_oficial(
     catalogo_bcra: list[dict], start_date: str = "2018-01-01", hoy: str = ""
 ) -> tuple[pd.Series, pd.Series, dict]:
-    # 1. API BCRA catálogo
     s_bcra, vid, desc, ult_d, nota = resolver_variable_bcra(
         catalogo_bcra,
         ids_preferidos=[],
@@ -812,7 +818,6 @@ def obtener_itcrm_oficial(
             "nota": f"{nota} · Último diario: {ult_d}",
         }
 
-    # 2. Planilla oficial BCRA ITCRMSerie.xls / .xlsx
     for url_xls in [
         "https://www.bcra.gob.ar/Pdfs/PublicacionesEstadisticas/ITCRMSerie.xls",
         "https://www.bcra.gob.ar/Pdfs/PublicacionesEstadisticas/ITCRMSerie.xlsx",
@@ -858,7 +863,6 @@ def obtener_itcrm_oficial(
         except Exception:
             continue
 
-    # 3. Fallback Datos Argentina
     s_gob, sid, titulo, unidad, nota_gob = buscar_y_resolver_datos_gob(
         "itcrm",
         {
@@ -1222,19 +1226,12 @@ def calcular_inflacion_y_expectativas(df: pd.DataFrame) -> pd.DataFrame:
         ("ipc_nucleo", "ipc_nucleo"),
         ("ipc_regulados", "ipc_regulados"),
     ]:
-        if col_idx in df.columns:
-            s = pd.to_numeric(df[col_idx], errors="coerce")
-            df[f"{pref}_mensual"] = s.pct_change(1, fill_method=None) * 100.0
-            df[f"{pref}_interanual"] = s.pct_change(12, fill_method=None) * 100.0
-        else:
-            df[f"{pref}_mensual"] = np.nan
-            df[f"{pref}_interanual"] = np.nan
+        s = _get_serie_num(df, col_idx)
+        df[f"{pref}_mensual"] = s.pct_change(1, fill_method=None) * 100.0
+        df[f"{pref}_interanual"] = s.pct_change(12, fill_method=None) * 100.0
 
     for col_rem in ["rem_inflacion_1m_prom", "rem_inflacion_12m_prom"]:
-        if col_rem in df.columns:
-            df[col_rem] = pd.to_numeric(df[col_rem], errors="coerce").reindex(df.index)
-        else:
-            df[col_rem] = np.nan
+        df[col_rem] = _get_serie_num(df, col_rem)
 
     rem_1m_dec = df["rem_inflacion_1m_prom"] / 100.0
     df["rem_inflacion_1m_tea"] = np.where(
@@ -1325,14 +1322,14 @@ def calcular_tasas_reales_tea(
 
 
 def conciliar_base_monetaria(df: pd.DataFrame, alertas: list[str]) -> pd.DataFrame:
-    df["variacion_bm_mes"] = df["base_monetaria_fin"].diff(1)
+    bm_fin = _get_serie_num(df, "base_monetaria_fin")
+    df["variacion_bm_mes"] = bm_fin.diff(1)
 
-    f_ext = df["factor_bm_externo_mes"]
-    f_adel = df["factor_bm_adelantos_tesoro_mes"]
-    f_util = df["factor_bm_utilidades_tesoro_mes"]
-    f_bcra = df["factor_bm_bcra_mes"]
+    f_ext = _get_serie_num(df, "factor_bm_externo_mes")
+    f_adel = _get_serie_num(df, "factor_bm_adelantos_tesoro_mes")
+    f_util = _get_serie_num(df, "factor_bm_utilidades_tesoro_mes")
+    f_bcra = _get_serie_num(df, "factor_bm_bcra_mes")
 
-    util_eff = f_util.copy()
     if f_util.notna().any():
         p_u, u_u = f_util.dropna().index.min(), f_util.dropna().index.max()
         en_rango_u = (df.index >= p_u) & (df.index <= u_u)
@@ -1362,8 +1359,8 @@ def conciliar_base_monetaria(df: pd.DataFrame, alertas: list[str]) -> pd.DataFra
             "ADVERTENCIA conciliación BM: 0 meses con los 4 factores primarios simultáneos (se muestra factor externo activo y el cierre completo queda en null sin imputar ceros)."
         )
 
-    if f_util.notna().any() and df["base_monetaria_fin"].notna().any():
-        ratio_u = (f_util.abs() / df["base_monetaria_fin"]) * 100.0
+    if f_util.notna().any() and bm_fin.notna().any():
+        ratio_u = (f_util.abs() / bm_fin) * 100.0
         for dt_out, pct_bm in ratio_u[ratio_u > 25.0].items():
             val_b = f_util.loc[dt_out] / 1e6
             alertas.append(
@@ -1374,13 +1371,8 @@ def conciliar_base_monetaria(df: pd.DataFrame, alertas: list[str]) -> pd.DataFra
     return df
 
 
-# 1. Resultado fiscal acumulado 12 meses (siempre sobre pd.Series)
-    for col_f, col_12m in [
-        ("resultado_primario_spn_mes", "resultado_primario_spn_12m"),
-        ("resultado_financiero_spn_mes", "resultado_financiero_spn_12m"),
-    ]:
-        s_f = _get_serie_num(df, col_f)
-        df[col_12m] = s_f.rolling(12, min_periods=12).sum()
+def calcular_canal_fiscal_ampliado(df: pd.DataFrame) -> pd.DataFrame:
+    ruta_csv_fin = "licitaciones_finanzas_detalle.csv"
     if os.path.exists(ruta_csv_fin):
         try:
             df_man = pd.read_csv(ruta_csv_fin)
@@ -1399,7 +1391,7 @@ def conciliar_base_monetaria(df: pd.DataFrame, alertas: list[str]) -> pd.DataFra
                 ]:
                     if col_m in df_man.columns:
                         s_man = pd.to_numeric(df_man[col_m], errors="coerce").reindex(df.index)
-                        df[col_m] = df[col_m].combine_first(s_man) if col_m in df.columns else s_man
+                        df[col_m] = _get_serie_num(df, col_m).combine_first(s_man)
         except Exception:
             pass
 
@@ -1407,21 +1399,25 @@ def conciliar_base_monetaria(df: pd.DataFrame, alertas: list[str]) -> pd.DataFra
         ("resultado_primario_spn_mes", "resultado_primario_spn_12m"),
         ("resultado_financiero_spn_mes", "resultado_financiero_spn_12m"),
     ]:
-        df[col_12m] = pd.to_numeric(df.get(col_f, np.nan), errors="coerce").rolling(12, min_periods=12).sum()
+        s_f = _get_serie_num(df, col_f)
+        df[col_12m] = s_f.rolling(12, min_periods=12).sum()
 
     df["resultado_primario_pib_trim_pct"] = np.nan
     df["resultado_financiero_pib_trim_pct"] = np.nan
     df["resultado_primario_pib_mensual_pct"] = np.nan
 
-    if "pib_nominal_trimestral" in df.columns and df["pib_nominal_trimestral"].notna().any():
-        pib_q = pd.to_numeric(df["pib_nominal_trimestral"], errors="coerce").dropna()
+    pib_s = _get_serie_num(df, "pib_nominal_trimestral")
+    if pib_s.notna().any():
+        pib_q = pib_s.dropna()
         pib_4q = pib_q.rolling(4, min_periods=4).sum().reindex(df.index)
         df["resultado_primario_pib_trim_pct"] = (df["resultado_primario_spn_12m"] / pib_4q) * 100.0
         df["resultado_financiero_pib_trim_pct"] = (df["resultado_financiero_spn_12m"] / pib_4q) * 100.0
 
-        emae_col = "emae_original" if "emae_original" in df.columns else "emae_se"
-        if emae_col in df.columns and "ipc_general" in df.columns:
-            idx_nom = pd.to_numeric(df[emae_col], errors="coerce") * pd.to_numeric(df["ipc_general"], errors="coerce")
+        emae_col = "emae_original" if ("emae_original" in df.columns and df["emae_original"].notna().any()) else "emae_se"
+        s_emae = _get_serie_num(df, emae_col)
+        s_ipc = _get_serie_num(df, "ipc_general")
+        if s_emae.notna().any() and s_ipc.notna().any():
+            idx_nom = s_emae * s_ipc
             trim_id = df.index.to_period("Q")
             suma_q = idx_nom.groupby(trim_id).transform("sum")
             cnt_q = idx_nom.groupby(trim_id).transform("count")
@@ -1430,27 +1426,23 @@ def conciliar_base_monetaria(df: pd.DataFrame, alertas: list[str]) -> pd.DataFra
             pib_m_12m = pd.Series(pib_m_est, index=df.index).rolling(12, min_periods=12).sum()
             df["resultado_primario_pib_mensual_pct"] = (df["resultado_primario_spn_12m"] / pib_m_12m) * 100.0
 
-    coloc = pd.to_numeric(df.get("colocaciones_deuda_pesos_mes", np.nan), errors="coerce")
-    venc = pd.to_numeric(df.get("vencimientos_deuda_pesos_mes", np.nan), errors="coerce")
+    coloc = _get_serie_num(df, "colocaciones_deuda_pesos_mes")
+    venc = _get_serie_num(df, "vencimientos_deuda_pesos_mes")
     df["financiamiento_neto_tesoro_mes"] = np.where(coloc.notna() & venc.notna(), coloc - venc, np.nan)
     df["rollover_deuda_pesos_pct"] = np.where(coloc.notna() & venc.notna() & (venc > 0), (coloc / venc) * 100.0, np.nan)
 
-    for c_i in [
-        "coloc_tasa_fija_mes", "coloc_cer_mes", "coloc_dollar_linked_mes",
-        "deuda_pesos_tasa_fija_prom", "deuda_pesos_cer_prom", "deuda_pesos_dollar_linked_prom",
-    ]:
-        if c_i not in df.columns:
-            df[c_i] = np.nan
+    c_tf = _get_serie_num(df, "coloc_tasa_fija_mes")
+    c_cer = _get_serie_num(df, "coloc_cer_mes")
+    c_dl = _get_serie_num(df, "coloc_dollar_linked_mes")
+    s_tf = _get_serie_num(df, "deuda_pesos_tasa_fija_prom")
+    s_cer = _get_serie_num(df, "deuda_pesos_cer_prom")
+    s_dl = _get_serie_num(df, "deuda_pesos_dollar_linked_prom")
 
-    tiene_coloc = df["coloc_tasa_fija_mes"].notna() & df["coloc_cer_mes"].notna() & df["coloc_dollar_linked_mes"].notna()
-    tiene_stock = (
-        df["deuda_pesos_tasa_fija_prom"].notna()
-        & df["deuda_pesos_cer_prom"].notna()
-        & df["deuda_pesos_dollar_linked_prom"].notna()
-    )
-    tf = np.where(tiene_coloc, df["coloc_tasa_fija_mes"], np.where(tiene_stock, df["deuda_pesos_tasa_fija_prom"], np.nan))
-    cer = np.where(tiene_coloc, df["coloc_cer_mes"], np.where(tiene_stock, df["deuda_pesos_cer_prom"], np.nan))
-    dl = np.where(tiene_coloc, df["coloc_dollar_linked_mes"], np.where(tiene_stock, df["deuda_pesos_dollar_linked_prom"], np.nan))
+    tiene_coloc = c_tf.notna() & c_cer.notna() & c_dl.notna()
+    tiene_stock = s_tf.notna() & s_cer.notna() & s_dl.notna()
+    tf = np.where(tiene_coloc, c_tf, np.where(tiene_stock, s_tf, np.nan))
+    cer = np.where(tiene_coloc, c_cer, np.where(tiene_stock, s_cer, np.nan))
+    dl = np.where(tiene_coloc, c_dl, np.where(tiene_stock, s_dl, np.nan))
     tot_i = tf + cer + dl
     val_i = np.isfinite(tot_i) & (tot_i > 0)
 
@@ -1458,28 +1450,25 @@ def conciliar_base_monetaria(df: pd.DataFrame, alertas: list[str]) -> pd.DataFra
     df["share_deuda_cer"] = np.where(val_i, (cer / tot_i) * 100.0, np.nan)
     df["share_deuda_dollar_linked"] = np.where(val_i, (dl / tot_i) * 100.0, np.nan)
 
-    for c_t in [
-        "titulos_publicos_bancos_fin", "titulos_publicos_bcra_fin", "deuda_tenedores_privados_fin",
-        "absorcion_bancos_mes", "absorcion_bcra_mes", "absorcion_privados_mes",
-    ]:
-        if c_t not in df.columns:
-            df[c_t] = np.nan
+    abs_bancos = _get_serie_num(df, "absorcion_bancos_mes").combine_first(_get_serie_num(df, "titulos_publicos_bancos_fin").diff(1))
+    abs_bcra = _get_serie_num(df, "absorcion_bcra_mes").combine_first(_get_serie_num(df, "titulos_publicos_bcra_fin").diff(1))
+    df["absorcion_bancos_neta_mes"] = abs_bancos
+    df["absorcion_bcra_neta_mes"] = abs_bcra
 
-    df["absorcion_bancos_neta_mes"] = df["absorcion_bancos_mes"].combine_first(df["titulos_publicos_bancos_fin"].diff(1))
-    df["absorcion_bcra_neta_mes"] = df["absorcion_bcra_mes"].combine_first(df["titulos_publicos_bcra_fin"].diff(1))
-    res_priv = np.where(
-        df["financiamiento_neto_tesoro_mes"].notna()
-        & df["absorcion_bancos_neta_mes"].notna()
-        & df["absorcion_bcra_neta_mes"].notna(),
-        df["financiamiento_neto_tesoro_mes"] - (df["absorcion_bancos_neta_mes"] + df["absorcion_bcra_neta_mes"]),
-        np.nan,
+    res_priv = pd.Series(
+        np.where(
+            df["financiamiento_neto_tesoro_mes"].notna() & abs_bancos.notna() & abs_bcra.notna(),
+            df["financiamiento_neto_tesoro_mes"] - (abs_bancos + abs_bcra),
+            np.nan,
+        ),
+        index=df.index,
     )
     df["absorcion_privados_neta_mes"] = (
-        df["absorcion_privados_mes"]
-        .combine_first(df["deuda_tenedores_privados_fin"].diff(1))
-        .combine_first(pd.Series(res_priv, index=df.index))
+        _get_serie_num(df, "absorcion_privados_mes")
+        .combine_first(_get_serie_num(df, "deuda_tenedores_privados_fin").diff(1))
+        .combine_first(res_priv)
     )
-    df["esterilizacion_fiscal_bcra_mes"] = df["depositos_gob_nac_bcra_fin"].diff(1)
+    df["esterilizacion_fiscal_bcra_mes"] = _get_serie_num(df, "depositos_gob_nac_bcra_fin").diff(1)
     return df
 
 
@@ -1505,7 +1494,8 @@ def guardar_vintage_y_auditar_revisiones(df: pd.DataFrame) -> list[str]:
             revisiones = []
             for col in cols_mon:
                 if col in df.columns and col in df_prev.columns:
-                    s_new, s_old = df.loc[comunes, col], df_prev.loc[comunes, col]
+                    s_new = pd.to_numeric(df.loc[comunes, col], errors="coerce")
+                    s_old = pd.to_numeric(df_prev.loc[comunes, col], errors="coerce")
                     mask = s_new.notna() & s_old.notna() & (s_old != 0)
                     diff_pct = ((s_new[mask] - s_old[mask]) / s_old[mask]).abs() * 100.0
                     for dt_c in diff_pct[diff_pct > 0.05].index[-3:]:
@@ -1958,8 +1948,14 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
     df.index.name = "fecha"
 
     # Eliminar _fin idéntico a _prom en series mensuales de Datos Argentina
-    for col_m3 in ["m3_privado_fin", "prestamos_privado_pesos_fin", "depositos_privados_pesos_fin", "depositos_vista_privados_fin", "depositos_plazo_privados_fin"]:
-        df = df.drop(columns=[col_m3], errors="ignore")
+    for col_dup in [
+        "m3_privado_fin",
+        "prestamos_privado_pesos_fin",
+        "depositos_privados_pesos_fin",
+        "depositos_vista_privados_fin",
+        "depositos_plazo_privados_fin",
+    ]:
+        df = df.drop(columns=[col_dup], errors="ignore")
 
     cols_reg = [c for c in ["stock_lebac_fin", "stock_leliq_fin", "stock_pases_pasivos_fin", "stock_lefi_fin"] if c in df.columns]
     df["stock_reg_monetaria_fin"] = df[cols_reg].sum(axis=1, min_count=1) if cols_reg else np.nan
@@ -1967,124 +1963,100 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
     df = calcular_inflacion_y_expectativas(df)
 
     # Demanda de dinero real (M2, M3), Velocidad (PIB/M2 trimestral + EMAE/M2 mensual) y Salario real total
+    s_ipc_gen = _get_serie_num(df, "ipc_general")
     for col_agg, col_out in [("m2_privado_prom", "m2_priv_real"), ("m3_privado_prom", "m3_priv_real")]:
-        if col_agg in df.columns and "ipc_general" in df.columns:
-            raw_r = pd.to_numeric(df[col_agg], errors="coerce") / pd.to_numeric(df["ipc_general"], errors="coerce")
-            df[col_out] = (raw_r / raw_r.dropna().iloc[0]) * 100.0 if not raw_r.dropna().empty else np.nan
-        else:
-            df[col_out] = np.nan
+        s_agg = _get_serie_num(df, col_agg)
+        raw_r = s_agg / s_ipc_gen
+        df[col_out] = (raw_r / raw_r.dropna().iloc[0]) * 100.0 if raw_r.notna().any() else np.nan
 
-    if "emae_se" in df.columns and df["m2_priv_real"].notna().any():
-        vel_m = pd.to_numeric(df["emae_se"], errors="coerce") / df["m2_priv_real"]
-        df["velocidad_circulacion_m2"] = (vel_m / vel_m.dropna().iloc[0]) * 100.0 if not vel_m.dropna().empty else np.nan
+    s_emae_se = _get_serie_num(df, "emae_se")
+    if s_emae_se.notna().any() and df["m2_priv_real"].notna().any():
+        vel_m = s_emae_se / df["m2_priv_real"]
+        df["velocidad_circulacion_m2"] = (vel_m / vel_m.dropna().iloc[0]) * 100.0 if vel_m.notna().any() else np.nan
     else:
         df["velocidad_circulacion_m2"] = np.nan
 
-    if "pib_nominal_trimestral" in df.columns and df["pib_nominal_trimestral"].notna().any() and "m2_privado_prom" in df.columns:
-        pib_q = pd.to_numeric(df["pib_nominal_trimestral"], errors="coerce").dropna()
-        m2_q = pd.to_numeric(df["m2_privado_prom"], errors="coerce").resample("QS").mean().reindex(pib_q.index)
+    s_pib_trim = _get_serie_num(df, "pib_nominal_trimestral")
+    s_m2_prom = _get_serie_num(df, "m2_privado_prom")
+    if s_pib_trim.notna().any() and s_m2_prom.notna().any():
+        pib_q = s_pib_trim.dropna()
+        m2_q = s_m2_prom.resample("QS").mean().reindex(pib_q.index)
         df["velocidad_pib_m2"] = ((pib_q * 4.0) / m2_q).reindex(df.index)
     else:
         df["velocidad_pib_m2"] = np.nan
 
-    if "indice_salarios_total" in df.columns and "ipc_general" in df.columns:
-        sal_r = pd.to_numeric(df["indice_salarios_total"], errors="coerce") / pd.to_numeric(df["ipc_general"], errors="coerce")
-        df["salario_real_total"] = (sal_r / sal_r.dropna().iloc[0]) * 100.0 if not sal_r.dropna().empty else np.nan
+    s_sal_tot = _get_serie_num(df, "indice_salarios_total")
+    if s_sal_tot.notna().any() and s_ipc_gen.notna().any():
+        sal_r = s_sal_tot / s_ipc_gen
+        df["salario_real_total"] = (sal_r / sal_r.dropna().iloc[0]) * 100.0 if sal_r.notna().any() else np.nan
     else:
         df["salario_real_total"] = np.nan
 
     # Composición de depósitos privados y Ratio Préstamos / Depósitos en períodos comunes
-    for c_dep in ["depositos_privados_pesos_prom", "depositos_vista_privados_prom", "depositos_plazo_privados_prom", "prestamos_privado_pesos_prom"]:
-        if c_dep not in df.columns:
-            df[c_dep] = np.nan
+    dep_tot = _get_serie_num(df, "depositos_privados_pesos_prom")
+    dep_vis = _get_serie_num(df, "depositos_vista_privados_prom")
+    dep_plz = _get_serie_num(df, "depositos_plazo_privados_prom")
+    prest_priv = _get_serie_num(df, "prestamos_privado_pesos_prom")
 
-    comunes_comp = (
-        df["depositos_privados_pesos_prom"].notna()
-        & df["depositos_vista_privados_prom"].notna()
-        & df["depositos_plazo_privados_prom"].notna()
-        & (df["depositos_privados_pesos_prom"] > 0)
-    )
-    df["share_vista_dep_privados"] = np.where(
-        comunes_comp, (df["depositos_vista_privados_prom"] / df["depositos_privados_pesos_prom"]) * 100.0, np.nan
-    )
-    df["share_plazo_dep_privados"] = np.where(
-        comunes_comp, (df["depositos_plazo_privados_prom"] / df["depositos_privados_pesos_prom"]) * 100.0, np.nan
-    )
+    comunes_comp = dep_tot.notna() & dep_vis.notna() & dep_plz.notna() & (dep_tot > 0)
+    df["share_vista_dep_privados"] = np.where(comunes_comp, (dep_vis / dep_tot) * 100.0, np.nan)
+    df["share_plazo_dep_privados"] = np.where(comunes_comp, (dep_plz / dep_tot) * 100.0, np.nan)
 
-    comunes_pd = (
-        df["prestamos_privado_pesos_prom"].notna()
-        & df["depositos_privados_pesos_prom"].notna()
-        & (df["depositos_privados_pesos_prom"] > 0)
-    )
-    df["prestamos_sobre_depositos_privados"] = np.where(
-        comunes_pd, (df["prestamos_privado_pesos_prom"] / df["depositos_privados_pesos_prom"]) * 100.0, np.nan
-    )
+    comunes_pd = prest_priv.notna() & dep_tot.notna() & (dep_tot > 0)
+    df["prestamos_sobre_depositos_privados"] = np.where(comunes_pd, (prest_priv / dep_tot) * 100.0, np.nan)
 
-    # 1. Resultado fiscal acumulado 12 meses (siempre sobre pd.Series)
-    for col_f, col_12m in [
-        ("resultado_primario_spn_mes", "resultado_primario_spn_12m"),
-        ("resultado_financiero_spn_mes", "resultado_financiero_spn_12m"),
-    ]:
-        s_f = _get_serie_num(df, col_f)
-        df[col_12m] = s_f.rolling(12, min_periods=12).sum()
+    # Canal fiscal ampliado (12m, % PIB, Rollover, Instrumentos y Absorción por sector)
+    df = calcular_canal_fiscal_ampliado(df)
 
     # Tasas reales compuestas (% TEA)
-    rem12_s = df["rem_inflacion_12m_prom"] if "rem_inflacion_12m_prom" in df.columns else None
-    rem1_s = df["rem_inflacion_1m_prom"] if "rem_inflacion_1m_prom" in df.columns else None
+    rem12_s = _get_serie_num(df, "rem_inflacion_12m_prom")
+    rem1_s = _get_serie_num(df, "rem_inflacion_1m_prom")
 
     for pref_t, col_tna in [
         ("badlar", "tasa_badlar_prom"),
         ("tamar", "tasa_tamar_prom"),
         ("adelantos", "tasa_adelantos_prom"),
     ]:
-        if col_tna in df.columns:
-            df_r = calcular_tasas_reales_tea(df[col_tna], df["ipc_general"], pref_t, rem12_s, rem1_s)
+        s_tna = _get_serie_num(df, col_tna)
+        if s_tna.notna().any():
+            df_r = calcular_tasas_reales_tea(s_tna, s_ipc_gen, pref_t, rem12_s, rem1_s)
             for c_r in df_r.columns:
                 df[c_r] = df_r[c_r]
 
     # Brechas cambiarias CCL y MEP vs TC Mayorista Com. A 3500
-    for c_fx in ["tc_ccl_prom", "tc_mep_prom", "tc_mayorista_prom"]:
-        if c_fx not in df.columns:
-            df[c_fx] = np.nan
-    df["brecha_ccl"] = ((df["tc_ccl_prom"] / df["tc_mayorista_prom"]) - 1.0) * 100.0
-    df["brecha_mep"] = ((df["tc_mep_prom"] / df["tc_mayorista_prom"]) - 1.0) * 100.0
+    s_ccl = _get_serie_num(df, "tc_ccl_prom")
+    s_mep = _get_serie_num(df, "tc_mep_prom")
+    s_may = _get_serie_num(df, "tc_mayorista_prom")
+    df["brecha_ccl"] = ((s_ccl / s_may) - 1.0) * 100.0
+    df["brecha_mep"] = ((s_mep / s_may) - 1.0) * 100.0
 
     # ITCRM oficial etiquetado solo cuando existe dato
-    if "itcrm_prom" not in df.columns:
-        df["itcrm_prom"] = np.nan
-    df["itcrm_metodo"] = np.where(df["itcrm_prom"].notna(), "ITCRM oficial BCRA", None)
+    s_itcrm = _get_serie_num(df, "itcrm_prom")
+    df["itcrm_metodo"] = np.where(s_itcrm.notna(), "ITCRM oficial BCRA", None)
 
-    if "ipc_eeuu" in df.columns and df["ipc_eeuu"].notna().any():
-        tcr_us = (df["tc_mayorista_prom"] * df["ipc_eeuu"]) / df["ipc_general"]
-        df["tcr_bilateral_eeuu"] = (tcr_us / tcr_us.dropna().iloc[0]) * 100.0 if not tcr_us.dropna().empty else np.nan
+    s_ipc_us_col = _get_serie_num(df, "ipc_eeuu")
+    if s_ipc_us_col.notna().any() and s_may.notna().any() and s_ipc_gen.notna().any():
+        tcr_us = (s_may * s_ipc_us_col) / s_ipc_gen
+        df["tcr_bilateral_eeuu"] = (tcr_us / tcr_us.dropna().iloc[0]) * 100.0 if tcr_us.notna().any() else np.nan
     else:
         df["tcr_bilateral_eeuu"] = np.nan
 
     # Reservas netas de encajes USD (sin imputar ceros si falta encajes_usd_bcra_fin)
-    if "reservas_brutas_fin" in df.columns and "encajes_usd_bcra_fin" in df.columns:
-        df["reservas_netas_sin_encajes_fin"] = np.where(
-            df["reservas_brutas_fin"].notna() & df["encajes_usd_bcra_fin"].notna(),
-            df["reservas_brutas_fin"] - df["encajes_usd_bcra_fin"],
-            np.nan,
-        )
-    else:
-        df["reservas_netas_sin_encajes_fin"] = np.nan
-
-    for c_bm in [
-        "base_monetaria_fin",
-        "factor_bm_externo_mes",
-        "factor_bm_adelantos_tesoro_mes",
-        "factor_bm_utilidades_tesoro_mes",
-        "factor_bm_bcra_mes",
-    ]:
-        if c_bm not in df.columns:
-            df[c_bm] = np.nan
+    s_res_br = _get_serie_num(df, "reservas_brutas_fin")
+    s_enc_usd = _get_serie_num(df, "encajes_usd_bcra_fin")
+    df["reservas_netas_sin_encajes_fin"] = np.where(
+        s_res_br.notna() & s_enc_usd.notna(),
+        s_res_br - s_enc_usd,
+        np.nan,
+    )
 
     df = conciliar_base_monetaria(df, alertas)
 
     # Mes parcial y fecha de corte diario exacta
     insumos_clave = ["base_monetaria_fin", "m2_privado_fin", "ipc_general", "reservas_brutas_fin"]
-    df["mes_parcial"] = df[insumos_clave].isna().any(axis=1)
+    df_insumos = pd.DataFrame({c: _get_serie_num(df, c) for c in insumos_clave}, index=df.index)
+    df["mes_parcial"] = df_insumos.isna().any(axis=1)
+
     ult_diaria_global = max(
         (m.get("ultima_fecha_diaria") for m in fuentes_detalle.values() if m.get("ultima_fecha_diaria")),
         default=hoy,
