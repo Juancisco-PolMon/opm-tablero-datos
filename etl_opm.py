@@ -1354,6 +1354,92 @@ def calcular_tasas_reales_tea(
 
 
 def conciliar_base_monetaria(df: pd.DataFrame, alertas: list[str]) -> pd.DataFrame:
+    def calcular_estado_contable_reservas(df: pd.DataFrame, alertas: list[str]) -> pd.DataFrame:
+    """
+    Descompone las Reservas Internacionales Brutas (BCRA id=1) en sus pasivos
+    en moneda extranjera de corto plazo para estimar las Reservas Netas (criterio FMI).
+    Permite complementar la API con el archivo opcional 'balance_bcra_pasivos_usd.csv'.
+    """
+    ruta_bal = "balance_bcra_pasivos_usd.csv"
+    if os.path.exists(ruta_bal):
+        try:
+            df_b = pd.read_csv(ruta_bal)
+            if "fecha" in df_b.columns:
+                df_b["fecha"] = pd.to_datetime(df_b["fecha"]).dt.to_period("M").dt.to_timestamp()
+                df_b = df_b.set_index("fecha")
+                for col_b in [
+                    "encajes_usd_bcra_fin",
+                    "swap_china_usd_fin",
+                    "otros_pasivos_usd_cp_fin",
+                    "obligaciones_fmi_oos_12m_fin",
+                    "bopreal_servicios_12m_fin",
+                    "depositos_tesoro_usd_fin",
+                ]:
+                    if col_b in df_b.columns:
+                        s_b = pd.to_numeric(df_b[col_b], errors="coerce").reindex(df.index)
+                        df[col_b] = _get_serie_num(df, col_b).combine_first(s_b)
+        except Exception as exc:
+            alertas.append(f"ADVERTENCIA lectura {ruta_bal}: {exc}")
+
+    brutas = _get_serie_num(df, "reservas_brutas_fin")
+    encajes = _get_serie_num(df, "encajes_usd_bcra_fin")
+    swap = _get_serie_num(df, "swap_china_usd_fin")
+    otros_cp = _get_serie_num(df, "otros_pasivos_usd_cp_fin")
+    dep_tes_usd = _get_serie_num(df, "depositos_tesoro_usd_fin")
+    fmi_12m = _get_serie_num(df, "obligaciones_fmi_oos_12m_fin")
+    bopreal_12m = _get_serie_num(df, "bopreal_servicios_12m_fin")
+
+    # 1. Reservas Netas de Encajes (calculable 100% desde API cuando están encajes_usd_bcra_fin)
+    df["reservas_netas_sin_encajes_fin"] = np.where(
+        brutas.notna() & encajes.notna(),
+        brutas - encajes,
+        np.nan,
+    )
+
+    # 2. Pasivos contables de corto plazo en Balance BCRA (Encajes + Swap PBOC + Dep. Tesoro USD + Otros CP)
+    # Solo se computa en meses donde al menos encajes y swap están cargados para no subestimar pasivos
+    tiene_pasivos_bal = brutas.notna() & encajes.notna() & swap.notna()
+    pasivos_bal = (
+        encajes.fillna(0.0)
+        + swap.fillna(0.0)
+        + dep_tes_usd.fillna(0.0)
+        + otros_cp.fillna(0.0)
+    )
+    df["pasivos_cp_balance_usd_fin"] = np.where(tiene_pasivos_bal, pasivos_bal, np.nan)
+
+    # Reservas Netas Contables (Brutas - Pasivos de corto plazo del Balance BCRA)
+    df["reservas_netas_contables_fin"] = np.where(
+        tiene_pasivos_bal,
+        brutas - pasivos_bal,
+        np.nan,
+    )
+
+    # 3. Reservas Netas criterio FMI (descuenta además vencimientos a 12m de FMI/OOII y BOPREAL)
+    oblig_12m = fmi_12m.fillna(0.0) + bopreal_12m.fillna(0.0)
+    df["obligaciones_usd_12m_fin"] = np.where(tiene_pasivos_bal, oblig_12m, np.nan)
+    df["reservas_netas_fmi_fin"] = np.where(
+        tiene_pasivos_bal,
+        brutas - pasivos_bal - oblig_12m,
+        np.nan,
+    )
+
+    # Componentes en negativo para graficar la descomposición apilada bajo las Reservas Brutas
+    df["comp_neg_encajes_usd"] = np.where(encajes.notna(), -encajes.abs(), np.nan)
+    df["comp_neg_swap_usd"] = np.where(swap.notna(), -swap.abs(), np.nan)
+    df["comp_neg_otros_pasivos_usd"] = np.where(
+        tiene_pasivos_bal,
+        -(dep_tes_usd.fillna(0.0) + otros_cp.fillna(0.0) + oblig_12m),
+        np.nan,
+    )
+
+    if int(tiene_pasivos_bal.sum()) == 0:
+        alertas.append(
+            "NOTA CONTABLE RESERVAS: Reservas Brutas conectadas vía API BCRA (id=1). "
+            "Para activar las Reservas Netas completas (descontando Swap PBOC y obligaciones a 12m del Balance Semanal), "
+            "agregá el archivo 'balance_bcra_pasivos_usd.csv'."
+        )
+
+    return df
     bm_fin = _get_serie_num(df, "base_monetaria_fin")
     df["variacion_bm_mes"] = bm_fin.diff(1)
 
