@@ -16,7 +16,7 @@ from requests.adapters import HTTPAdapter
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-VERSION_METODOLOGIA = "OPM-3.0.1"
+VERSION_METODOLOGIA = "OPM-3.0.2"
 VINTAGES_DIR = Path("vintages")
 
 
@@ -42,8 +42,9 @@ def crear_sesion_http() -> requests.Session:
     s = requests.Session()
     s.headers.update(
         {
-            "User-Agent": "Mozilla/5.0 (OPM-ObservatorioPoliticaMonetaria/3.0)",
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
             "Accept": "application/json, text/csv, */*",
+            "Accept-Language": "es-AR,es;q=0.9,en;q=0.8",
         }
     )
     adapter = LegacyTLSAdapter(max_retries=2)
@@ -122,12 +123,12 @@ def es_frecuencia_mensual_valida(sid: str, freq_meta: str, titulo: str) -> bool:
     if f_norm:
         if any(x in f_norm for x in ["trimestral", "anual", "semestral", "quarterly", "annual"]):
             return False
-        if any(x in f_norm for x in ["mensual", "monthly", "p1m"]):
+        if any(x in f_norm for x in ["mensual", "monthly", "diaria", "daily", "p1m", "p1d"]):
             return True
     t_norm = normalizar_texto(titulo)
     if "trimestral" in t_norm or "anual" in t_norm:
         return False
-    return "_M_" in sid_up or "_0_M_" in sid_up or "_0_0_" in sid_up
+    return "_M_" in sid_up or "_D_" in sid_up or "_0_M_" in sid_up or "_0_0_" in sid_up
 
 
 def descargar_serie_datos_gob(sid: str, start_date: str = "2018-01-01") -> tuple[pd.Series, dict, str]:
@@ -175,14 +176,16 @@ def buscar_y_resolver_datos_gob(
     preferir = [normalizar_texto(w) for w in cfg.get("preferir", [])]
     unidad_req = [normalizar_texto(u) for u in cfg.get("unidad_requerida", [])]
 
-    candidatos_ids = list(cfg.get("ids_conocidos", []))
+    ids_conocidos = list(cfg.get("ids_conocidos", []))
+    candidatos_ids = list(ids_conocidos)
+    scores_map = {sid: 10 for sid in ids_conocidos}
     query = cfg.get("query", "")
 
     if query:
         try:
             r = SESSION.get(
                 "https://apis.datos.gob.ar/series/api/search/",
-                params={"q": query, "limit": 35},
+                params={"q": query, "limit": 45},
                 timeout=20,
                 verify=False,
             )
@@ -217,9 +220,10 @@ def buscar_y_resolver_datos_gob(
                     scored.append((score, sid))
 
                 scored.sort(key=lambda x: x[0], reverse=True)
-                for _, sid in scored:
+                for sc, sid in scored:
                     if sid not in candidatos_ids:
                         candidatos_ids.append(sid)
+                        scores_map[sid] = sc
         except Exception:
             pass
 
@@ -232,8 +236,11 @@ def buscar_y_resolver_datos_gob(
             f"Sin candidatos compatibles en catálogo Datos Argentina para '{query}'",
         )
 
+    hoy_dt = pd.Timestamp.today()
+    validos = []
     ultimo_motivo = "Sin datos"
-    for sid in candidatos_ids[:8]:
+
+    for sid in candidatos_ids[:10]:
         s, meta, status = descargar_serie_datos_gob(sid, start_date=start_date)
         if s.empty:
             ultimo_motivo = status
@@ -263,14 +270,29 @@ def buscar_y_resolver_datos_gob(
             s_m = s.resample("QS").last()
         elif cfg.get("tipo") == "flujo":
             s_m = s.resample("MS").sum(min_count=1)
+        elif cfg.get("agg") == "mean":
+            s_m = s.resample("MS").mean()
         else:
             s_m = s.resample("MS").last()
 
-        if int(s_m.notna().sum()) < min_obs:
-            ultimo_motivo = f"Descartado {sid}: observaciones insuficientes ({int(s_m.notna().sum())} < {min_obs})"
+        n_valid = int(s_m.notna().sum())
+        if n_valid < min_obs:
+            ultimo_motivo = f"Descartado {sid}: observaciones insuficientes ({n_valid} < {min_obs})"
             continue
 
-        return s_m, sid, titulo, unidad, "Validado en catálogo Datos Argentina"
+        ult_fecha = s_m.dropna().index.max()
+        sc = scores_map.get(sid, 0) + sum(2 for p in preferir if p and p in blob)
+        validos.append((ult_fecha, sc, n_valid, s_m, sid, titulo, unidad))
+
+        # Si ya encontramos una serie vigente (rezago <= 90 días), cortamos sin descargar el resto
+        if (hoy_dt - ult_fecha).days <= 90:
+            break
+
+    if validos:
+        # Prioriza la serie con última fecha más reciente; desempata por relevancia y longitud
+        validos.sort(key=lambda x: (x[0], x[1], x[2]), reverse=True)
+        _, _, _, s_best, sid_best, tit_best, uni_best = validos[0]
+        return s_best, sid_best, tit_best, uni_best, "Validado en catálogo Datos Argentina"
 
     return (
         pd.Series(dtype=float),
@@ -288,11 +310,12 @@ def buscar_y_resolver_datos_gob(
 
 def obtener_catalogo_bcra() -> list[dict]:
     for u in [
+        "https://api.bcra.gob.ar/estadisticas/v4.0/monetarias",
         "https://api.bcra.gob.ar/estadisticas/v3.0/monetarias",
         "https://api.bcra.gob.ar/estadisticas/v2.0/principalesvariables",
     ]:
         try:
-            r = SESSION.get(u, timeout=20, verify=False)
+            r = SESSION.get(u, timeout=15, verify=False)
             if r.status_code == 200:
                 res = r.json().get("results", [])
                 if isinstance(res, list) and res:
@@ -311,36 +334,48 @@ def descargar_variable_bcra_por_id(
         hasta = pd.Timestamp.today().strftime("%Y-%m-%d")
 
     fechas, valores = [], []
-    offset, limit = 0, 3000
-    exito_v3 = False
+    exito_api = False
 
-    while True:
-        url = f"https://api.bcra.gob.ar/estadisticas/v3.0/monetarias/{id_var}"
-        params = {"desde": desde, "hasta": hasta, "limit": limit, "offset": offset}
-        try:
-            r = SESSION.get(url, params=params, timeout=25, verify=False)
-            if r.status_code != 200:
+    for ver in ["v4.0", "v3.0"]:
+        fechas, valores = [], []
+        offset, limit = 0, 1000
+        while True:
+            url = f"https://api.bcra.gob.ar/estadisticas/{ver}/monetarias/{id_var}"
+            params = {"desde": desde, "hasta": hasta, "limit": limit, "offset": offset}
+            try:
+                r = SESSION.get(url, params=params, timeout=20, verify=False)
+                if r.status_code != 200:
+                    break
+                res = r.json().get("results", [])
+                if not res:
+                    exito_api = len(fechas) > 0
+                    break
+                exito_api = True
+                for item in res:
+                    # En v4.0 puede venir anidado en item["detalle"] o directo en item
+                    if "detalle" in item and isinstance(item["detalle"], list):
+                        for d_it in item["detalle"]:
+                            f, v = d_it.get("fecha"), d_it.get("valor")
+                            if f is not None and v is not None:
+                                fechas.append(f)
+                                valores.append(float(v))
+                    else:
+                        f, v = item.get("fecha"), item.get("valor")
+                        if f is not None and v is not None:
+                            fechas.append(f)
+                            valores.append(float(v))
+                if len(res) < limit:
+                    break
+                offset += limit
+            except Exception:
                 break
-            res = r.json().get("results", [])
-            if not res:
-                exito_v3 = len(fechas) > 0
-                break
-            exito_v3 = True
-            for item in res:
-                f, v = item.get("fecha"), item.get("valor")
-                if f is not None and v is not None:
-                    fechas.append(f)
-                    valores.append(float(v))
-            if len(res) < limit:
-                break
-            offset += limit
-        except Exception:
+        if exito_api and fechas:
             break
 
-    if not exito_v3:
+    if not fechas:
         url_v2 = f"https://api.bcra.gob.ar/estadisticas/v2.0/DatosVariable/{id_var}/{desde}/{hasta}"
         try:
-            r = SESSION.get(url_v2, timeout=25, verify=False)
+            r = SESSION.get(url_v2, timeout=20, verify=False)
             if r.status_code == 200:
                 for item in r.json().get("results", []):
                     f, v = item.get("fecha"), item.get("valor")
@@ -369,16 +404,13 @@ def resolver_variable_bcra(
     evitar_norm = [normalizar_texto(w) for w in (evitar_kw or [])]
     cat_by_id = {int(item["idVariable"]): item for item in catalogo if "idVariable" in item}
 
+    # Para IDs explícitos conocidos, solo aplicamos evitar_kw para no descartar por ligeras variaciones de redacción
     for vid in ids_preferidos:
         item = cat_by_id.get(int(vid))
         desc = item.get("descripcion", f"Variable BCRA {vid}") if item else f"Variable BCRA {vid}"
         desc_norm = normalizar_texto(desc)
         if item and evitar_norm and any(bad in desc_norm for bad in evitar_norm if bad):
             continue
-        if item and grupos_kw:
-            coincide = any(all(normalizar_texto(k) in desc_norm for k in grp) for grp in grupos_kw)
-            if not coincide:
-                continue
         s, ult_d, _ = descargar_variable_bcra_por_id(int(vid), desde=desde, hasta=hasta)
         if not s.empty:
             return s, str(vid), desc, ult_d, f"BCRA API directa (id={vid})"
@@ -401,7 +433,7 @@ def resolver_variable_bcra(
         "",
         " / ".join(" ".join(g) for g in grupos_kw),
         None,
-        "No disponible en catálogo BCRA vigente",
+        "Sin respuesta de API BCRA directa",
     )
 
 
@@ -498,10 +530,10 @@ SERIES_INDEC_CONFIG = {
     },
     "indice_salarios_total": {
         "ids_conocidos": ["149.1_TL_INDIIOS_OCTU_0_21"],
-        "query": "indice salarios total octubre 2016",
+        "query": "indice salarios total nivel general",
         "requerir": ["salarios"],
-        "evitar": ["variacion", "publico"],
-        "preferir": ["total", "octubre 2016"],
+        "evitar": ["variacion", "publico", "privado registrado"],
+        "preferir": ["total", "nivel general", "salarios"],
         "organismo": "INDEC",
         "universo": "Índice de Salarios Total (INDEC · incluye sector no registrado)",
         "unidad": "Índice (Oct 2016=100)",
@@ -616,7 +648,7 @@ SERIES_DATOS_GOB_MON_FISCAL = {
     },
     "resultado_primario_spn": {
         "ids_conocidos": ["452.3_RESULTADO_RIO_0_M_18", "379.9_RESULTADO_RIO_0_M_20"],
-        "query": "resultado primario sector publico nacional base caja millones",
+        "query": "resultado primario sector publico nacional millones",
         "requerir": ["resultado", "primario"],
         "evitar": ["pib", "porcentaje", "provincial", "acumulado"],
         "preferir": ["resultado primario", "sector publico nacional"],
@@ -629,7 +661,7 @@ SERIES_DATOS_GOB_MON_FISCAL = {
     },
     "resultado_financiero_spn": {
         "ids_conocidos": ["452.3_RESULTADO_ERO_0_M_20", "379.9_RESULTADO_ERO_0_M_22"],
-        "query": "resultado financiero sector publico nacional base caja millones",
+        "query": "resultado financiero sector publico nacional millones",
         "requerir": ["resultado", "financiero"],
         "evitar": ["pib", "porcentaje", "provincial", "acumulado"],
         "preferir": ["resultado financiero", "sector publico nacional"],
@@ -823,7 +855,7 @@ def obtener_itcrm_oficial(
         "https://www.bcra.gob.ar/Pdfs/PublicacionesEstadisticas/ITCRMSerie.xlsx",
     ]:
         try:
-            r = SESSION.get(url_xls, timeout=25, verify=False)
+            r = SESSION.get(url_xls, timeout=20, verify=False)
             if r.status_code == 200 and len(r.content) > 2000:
                 df_x = pd.read_excel(io.BytesIO(r.content), sheet_name=0)
                 header_row = None
@@ -1573,18 +1605,27 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
             }
         time.sleep(0.08)
 
-    # 2. Catálogo BCRA directo (paginado)
+    # 2. Catálogo BCRA directo (con fallback automático a Datos Argentina)
     catalogo_bcra = obtener_catalogo_bcra()
 
     SERIES_BCRA_DIRECTAS = {
         "base_monetaria": {
             "ids": [15],
-            "kw": [["base", "monetaria", "total"]],
+            "kw": [["base", "monetaria"]],
             "evitar": ["variacion", "externo", "adelantos", "utilidades", "pases"],
             "universo": "BCRA — Base Monetaria Total (Circulación monetaria + Cuentas corrientes en pesos)",
             "unidad": "Millones de $",
             "clasificacion": "Stock",
             "tipo": "stock",
+            "fallback_gob": {
+                "ids_conocidos": ["331.2_SALDO_BA_MO_0_M_16", "91.1_BM_0_0_16", "174.1_BASE_MONET_0_0_16"],
+                "query": "base monetaria millones pesos bcra",
+                "requerir": ["base", "monetaria"],
+                "evitar": ["variacion", "externo", "adelantos", "utilidades", "pases", "dolares"],
+                "preferir": ["base monetaria", "total", "millones"],
+                "frecuencia": "Mensual",
+                "unidad": "Millones de $",
+            },
         },
         "reservas_brutas": {
             "ids": [1],
@@ -1594,15 +1635,33 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
             "unidad": "Millones de USD",
             "clasificacion": "Stock",
             "tipo": "stock",
+            "fallback_gob": {
+                "ids_conocidos": ["174.1_RR_II_0_0_16", "92.1_RRI_0_0_12"],
+                "query": "reservas internacionales millones dolares bcra",
+                "requerir": ["reservas", "internacionales"],
+                "evitar": ["variacion", "oro", "pesos"],
+                "preferir": ["reservas internacionales", "millones"],
+                "frecuencia": "Mensual",
+                "unidad": "Millones de USD",
+            },
         },
         "tc_mayorista": {
-            "ids": [5, 4],
+            "ids": [5],
             "kw": [["tipo", "cambio", "mayorista"], ["com", "3500"]],
             "evitar": ["minorista", "real", "multilateral"],
             "universo": "BCRA — Tipo de Cambio Mayorista de Referencia (Com. A 3500)",
             "unidad": "$ por USD",
             "clasificacion": "Cotización",
             "tipo": "stock",
+            "fallback_gob": {
+                "ids_conocidos": ["168.1_T_CAMBIOR_D_0_0_26"],
+                "query": "tipo de cambio referencia comunicacion 3500 dolar",
+                "requerir": ["cambio"],
+                "evitar": ["minorista", "real", "multilateral", "variacion"],
+                "preferir": ["3500", "referencia", "mayorista"],
+                "frecuencia": "Mensual",
+                "unidad": "$ por USD",
+            },
         },
         "tasa_badlar": {
             "ids": [7],
@@ -1612,6 +1671,15 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
             "unidad": "% TNA",
             "clasificacion": "Tasa de interés",
             "tipo": "stock",
+            "fallback_gob": {
+                "ids_conocidos": ["89.1_TIB_0_0_20", "174.1_TASA_BADLAR_0_0_19"],
+                "query": "tasa badlar bancos privados pesos tna",
+                "requerir": ["badlar"],
+                "evitar": ["tea", "dolares", "variacion"],
+                "preferir": ["badlar", "privados"],
+                "frecuencia": "Mensual",
+                "unidad": "% TNA",
+            },
         },
         "tasa_tamar": {
             "ids": [44],
@@ -1621,6 +1689,15 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
             "unidad": "% TNA",
             "clasificacion": "Tasa de interés",
             "tipo": "stock",
+            "fallback_gob": {
+                "ids_conocidos": [],
+                "query": "tasa tamar bancos privados tna",
+                "requerir": ["tamar"],
+                "evitar": ["tea", "dolares"],
+                "preferir": ["tamar", "privados"],
+                "frecuencia": "Mensual",
+                "unidad": "% TNA",
+            },
         },
         "tasa_adelantos": {
             "ids": [],
@@ -1630,6 +1707,15 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
             "unidad": "% TNA",
             "clasificacion": "Tasa de interés",
             "tipo": "stock",
+            "fallback_gob": {
+                "ids_conocidos": [],
+                "query": "tasa adelantos cuenta corriente pesos tna",
+                "requerir": ["adelantos"],
+                "evitar": ["transitorios", "tesoro", "tea", "dolares"],
+                "preferir": ["adelantos", "cuenta corriente"],
+                "frecuencia": "Mensual",
+                "unidad": "% TNA",
+            },
         },
         "factor_bm_externo": {
             "ids": [47],
@@ -1639,6 +1725,16 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
             "unidad": "Millones de $",
             "clasificacion": "Flujo",
             "tipo": "flujo",
+            "fallback_gob": {
+                "ids_conocidos": [],
+                "query": "sector externo base monetaria millones",
+                "requerir": ["externo", "base", "monetaria"],
+                "evitar": ["reservas", "deuda"],
+                "preferir": ["sector externo", "base monetaria"],
+                "frecuencia": "Mensual",
+                "tipo": "flujo",
+                "unidad": "Millones de $",
+            },
         },
         "factor_bm_adelantos_tesoro": {
             "ids": [48],
@@ -1648,6 +1744,16 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
             "unidad": "Millones de $",
             "clasificacion": "Flujo",
             "tipo": "flujo",
+            "fallback_gob": {
+                "ids_conocidos": [],
+                "query": "adelantos transitorios base monetaria millones",
+                "requerir": ["adelantos", "transitorios"],
+                "evitar": ["tasa", "saldo"],
+                "preferir": ["adelantos transitorios", "base monetaria"],
+                "frecuencia": "Mensual",
+                "tipo": "flujo",
+                "unidad": "Millones de $",
+            },
         },
         "factor_bm_utilidades_tesoro": {
             "ids": [49],
@@ -1657,6 +1763,16 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
             "unidad": "Millones de $",
             "clasificacion": "Flujo",
             "tipo": "flujo",
+            "fallback_gob": {
+                "ids_conocidos": [],
+                "query": "transferencia utilidades base monetaria millones",
+                "requerir": ["utilidades", "base", "monetaria"],
+                "evitar": ["tasa"],
+                "preferir": ["utilidades", "tesoro"],
+                "frecuencia": "Mensual",
+                "tipo": "flujo",
+                "unidad": "Millones de $",
+            },
         },
         "factor_bm_bcra": {
             "ids": [50, 51],
@@ -1666,6 +1782,16 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
             "unidad": "Millones de $",
             "clasificacion": "Flujo",
             "tipo": "flujo",
+            "fallback_gob": {
+                "ids_conocidos": [],
+                "query": "pases leliq base monetaria millones",
+                "requerir": ["base", "monetaria"],
+                "evitar": ["saldo", "stock", "externo", "adelantos"],
+                "preferir": ["pases", "leliq", "sistema financiero"],
+                "frecuencia": "Mensual",
+                "tipo": "flujo",
+                "unidad": "Millones de $",
+            },
         },
         "compras_divisas_bcra": {
             "ids": [],
@@ -1749,22 +1875,59 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
                 "nota": f"{nota} · Último dato diario: {ult_d}",
             }
         else:
-            fuentes_detalle[nombre] = {
-                "id": "",
-                "nombre_completo": cfg["universo"],
-                "organismo": "BCRA",
-                "fuente": "BCRA API directa",
-                "universo": cfg["universo"],
-                "unidad": cfg["unidad"],
-                "clasificacion": cfg["clasificacion"],
-                "estado": "error" if nombre in SERIES_CRITICAS else "pendiente",
-                "n_obs": 0,
-                "primera_obs": None,
-                "ultima_obs": None,
-                "ultima_fecha_diaria": None,
-                "ultimo_valor": None,
-                "nota": f"Pendiente de fuente: {nota}",
-            }
+            # Fallback oficial en Datos Argentina (espejo BCRA)
+            s_gob = pd.Series(dtype=float)
+            sid_g, tit_g, nota_g = "", "", nota
+            if "fallback_gob" in cfg:
+                fb_cfg = dict(cfg["fallback_gob"])
+                s_gob, sid_g, tit_g, _, nota_g = buscar_y_resolver_datos_gob(nombre, fb_cfg, start_date=start_date)
+                if not s_gob.empty and cfg["tipo"] == "stock":
+                    fb_mean = dict(fb_cfg, agg="mean")
+                    s_gob_mean, _, _, _, _ = buscar_y_resolver_datos_gob(nombre, fb_mean, start_date=start_date)
+                    s_gob_prom = s_gob_mean if not s_gob_mean.empty else s_gob
+                else:
+                    s_gob_prom = s_gob
+
+            if not s_gob.empty:
+                if cfg["tipo"] == "flujo":
+                    series_dict[f"{nombre}_mes"] = s_gob
+                else:
+                    series_dict[f"{nombre}_prom"] = s_gob_prom
+                    series_dict[f"{nombre}_fin"] = s_gob
+                ult_m = s_gob.dropna().index.max().strftime("%Y-%m-%d")
+                fuentes_detalle[nombre] = {
+                    "id": sid_g,
+                    "nombre_completo": tit_g,
+                    "organismo": "BCRA / Datos Argentina",
+                    "fuente": "Datos Argentina (espejo BCRA)",
+                    "universo": cfg["universo"],
+                    "unidad": cfg["unidad"],
+                    "clasificacion": cfg["clasificacion"],
+                    "estado": "ok",
+                    "n_obs": int(s_gob.notna().sum()),
+                    "primera_obs": s_gob.dropna().index.min().strftime("%Y-%m-%d"),
+                    "ultima_obs": ult_m,
+                    "ultima_fecha_diaria": ult_m,
+                    "ultimo_valor": round(float(s_gob.dropna().iloc[-1]), 3),
+                    "nota": f"{nota_g} (fallback oficial Datos Argentina)",
+                }
+            else:
+                fuentes_detalle[nombre] = {
+                    "id": "",
+                    "nombre_completo": cfg["universo"],
+                    "organismo": "BCRA",
+                    "fuente": "BCRA API / Datos Argentina",
+                    "universo": cfg["universo"],
+                    "unidad": cfg["unidad"],
+                    "clasificacion": cfg["clasificacion"],
+                    "estado": "error" if nombre in SERIES_CRITICAS else "pendiente",
+                    "n_obs": 0,
+                    "primera_obs": None,
+                    "ultima_obs": None,
+                    "ultima_fecha_diaria": None,
+                    "ultimo_valor": None,
+                    "nota": f"Pendiente de fuente: {nota_g}",
+                }
         time.sleep(0.08)
 
     # 3. Instrumentos de Regulación Monetaria (LEBAC, LELIQ, Pases, LEFI) con cierre = 0 tras extinción
@@ -1947,7 +2110,6 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
     df = df_raw.reindex(idx_cont)
     df.index.name = "fecha"
 
-    # Eliminar _fin idéntico a _prom en series mensuales de Datos Argentina
     for col_dup in [
         "m3_privado_fin",
         "prestamos_privado_pesos_fin",
@@ -2005,7 +2167,7 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
     comunes_pd = prest_priv.notna() & dep_tot.notna() & (dep_tot > 0)
     df["prestamos_sobre_depositos_privados"] = np.where(comunes_pd, (prest_priv / dep_tot) * 100.0, np.nan)
 
-    # Canal fiscal ampliado (12m, % PIB, Rollover, Instrumentos y Absorción por sector)
+    # Canal fiscal ampliado
     df = calcular_canal_fiscal_ampliado(df)
 
     # Tasas reales compuestas (% TEA)
@@ -2041,7 +2203,7 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
     else:
         df["tcr_bilateral_eeuu"] = np.nan
 
-    # Reservas netas de encajes USD (sin imputar ceros si falta encajes_usd_bcra_fin)
+    # Reservas netas de encajes USD
     s_res_br = _get_serie_num(df, "reservas_brutas_fin")
     s_enc_usd = _get_serie_num(df, "encajes_usd_bcra_fin")
     df["reservas_netas_sin_encajes_fin"] = np.where(
