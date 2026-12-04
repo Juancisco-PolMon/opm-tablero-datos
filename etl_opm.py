@@ -174,6 +174,10 @@ def resolver_datos_gob(
             s, meta = descargar_serie_datos_gob(sid, start_date=start_date)
             titulo_oficial = str(meta.get("title", "")).strip()
             titulo_norm = normalizar_texto(f"{titulo_oficial} {meta.get('description', '')}")
+            unidad_oficial = normalizar_texto(meta.get("units", ""))
+if "miles de pesos" in unidad_oficial:
+    s = s / 1000.0
+    etiqueta = f"{etiqueta} [convertido explícitamente de miles a millones de $]"
 
             if titulo_oficial:
                 if evit_norm and any(contiene_palabra(titulo_norm, e) for e in evit_norm):
