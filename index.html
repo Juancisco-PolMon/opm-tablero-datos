@@ -3,152 +3,495 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Observatorio de Política Monetaria (OPM) · Tablero Analítico</title>
+  <title>Observatorio de Política Monetaria (OPM) · Tablero Analítico y Didáctico</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <style>
     :root {
-      --bg: #f4f6f8;
-      --surface: #ffffff;
-      --primary: #1b4332;
-      --primary-light: #e9f5ef;
-      --secondary: #1d3557;
-      --accent: #bc6c25;
-      --danger: #9b2226;
-      --text: #1f2933;
-      --muted: #52606d;
-      --border: #d9e2ec;
+      /* Paleta inspirada en papel moneda y Billetes de Fauna Autóctona Argentina */
+      --paper-bg: #f7f4ec;
+      --paper-card: #fffdf9;
+      --paper-tint: #f1ece0;
+      --ink: #1c242b;
+      --ink-muted: #52606d;
+      --border-engraved: #d8cfc0;
+
+      /* Colores oficiales de denominaciones Fauna Argentina */
+      --yaguarete: #1b4332;      /* $500 - Selva / NE */
+      --yaguarete-soft: #e8f3ee;
+      --ballena: #1d4e89;        /* $200 - Mar Argentino */
+      --ballena-soft: #e8f0f9;
+      --hornero: #b8621b;        /* $1000 - Región Pampeana */
+      --hornero-soft: #fbf0e4;
+      --taruca: #6b4c7a;         /* $100 - Región Noroeste */
+      --taruca-soft: #f3edf6;
+      --condor: #3d5a80;         /* $50 - Región Andina */
+      --condor-soft: #ebf1f6;
+      --guanaco: #9e2a2b;        /* $20 - Estepa Patagónica */
+      --guanaco-soft: #f9ebeb;
     }
+
     * { box-sizing: border-box; }
+
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--paper-bg);
+      background-image:
+        radial-gradient(rgba(27, 67, 50, 0.035) 1px, transparent 0),
+        linear-gradient(to bottom, rgba(255,255,255,0.4), rgba(241,236,224,0.4));
+      background-size: 22px 22px, 100% 100%;
+      color: var(--ink);
+      line-height: 1.52;
+      font-variant-numeric: tabular-nums;
     }
-    header {
-      background: linear-gradient(135deg, #1b4332 0%, #081c15 100%);
-      color: #fff;
-      padding: 24px 32px;
-      border-bottom: 4px solid #40916c;
+
+    /* ========================================================================
+       ENCABEZADO CALCOGRÁFICO Y TIRA DE BILLETES DE FAUNA ARGENTINA
+       ======================================================================== */
+    header.opm-hero {
+      background:
+        repeating-linear-gradient(
+          -45deg,
+          rgba(255, 255, 255, 0.025) 0px,
+          rgba(255, 255, 255, 0.025) 2px,
+          transparent 2px,
+          transparent 8px
+        ),
+        linear-gradient(135deg, #132a20 0%, #1b4332 52%, #102538 100%);
+      color: #fdfbf7;
+      padding: 26px 28px 22px;
+      border-bottom: 4px solid var(--hornero);
+      position: relative;
+      overflow: hidden;
     }
-    header h1 { margin: 0 0 6px 0; font-size: 1.55rem; letter-spacing: -0.01em; }
-    header p { margin: 0; color: #d8f3dc; font-size: 0.92rem; }
+
+    .hero-inner {
+      max-width: 1380px;
+      margin: 0 auto;
+    }
+
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .opm-seal {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.74rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #f3d5b5;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .opm-seal::before {
+      content: "◈";
+      color: #e09f3e;
+      font-size: 0.95rem;
+    }
+
+    header.opm-hero h1 {
+      margin: 0 0 6px 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 1.78rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: #ffffff;
+    }
+
+    header.opm-hero p.hero-sub {
+      margin: 0;
+      color: #dcebe3;
+      font-size: 0.94rem;
+      max-width: 860px;
+    }
+
     .meta-bar {
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 8px;
       margin-top: 14px;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
     }
+
     .badge {
-      background: rgba(255, 255, 255, 0.14);
-      padding: 4px 10px;
-      border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(255, 253, 249, 0.11);
+      padding: 4px 11px;
+      border-radius: 4px;
+      border: 1px solid rgba(255, 253, 249, 0.24);
+      color: #f4f1ea;
     }
+
     .badge-cov {
-      background: #fef3c7;
-      color: #78350f;
+      background: #f3d5b5;
+      color: #3d2108;
       font-weight: 700;
-      border-color: #f59e0b;
+      border-color: #e09f3e;
     }
-    main { max-width: 1380px; margin: 0 auto; padding: 24px 20px 56px; }
+
+    /* Tira de billetes de fauna argentina */
+    .fauna-strip-wrapper {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(255, 253, 249, 0.18);
+    }
+
+    .fauna-strip-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #d8e8df;
+      margin-bottom: 10px;
+      font-weight: 600;
+    }
+
+    .fauna-strip {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 10px;
+    }
+
+    @media (max-width: 1120px) {
+      .fauna-strip { grid-template-columns: repeat(3, 1fr); }
+    }
+    @media (max-width: 620px) {
+      .fauna-strip { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .banknote-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      text-decoration: none;
+      background: var(--paper-card);
+      color: var(--ink);
+      border-radius: 6px;
+      padding: 10px 11px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-left: 6px solid var(--note-color, #1b4332);
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.22);
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .banknote-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.3);
+    }
+
+    .banknote-card::after {
+      content: "";
+      position: absolute;
+      inset: 3px;
+      border: 1px dashed rgba(0, 0, 0, 0.12);
+      border-radius: 4px;
+      pointer-events: none;
+    }
+
+    .bn-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .bn-denom {
+      font-family: Georgia, serif;
+      font-weight: 800;
+      font-size: 1.05rem;
+      color: var(--note-color);
+      letter-spacing: -0.02em;
+    }
+
+    .bn-region {
+      font-size: 0.66rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 2px 5px;
+      border-radius: 3px;
+      background: var(--note-soft);
+      color: var(--note-color);
+    }
+
+    .bn-mid {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 7px 0 5px;
+    }
+
+    .bn-icon {
+      width: 34px;
+      height: 34px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      background: var(--note-soft);
+      border: 1px solid var(--note-color);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--note-color);
+    }
+
+    .bn-animal {
+      font-weight: 700;
+      font-size: 0.85rem;
+      line-height: 1.15;
+      color: var(--ink);
+    }
+
+    .bn-axis {
+      font-size: 0.72rem;
+      color: var(--ink-muted);
+      line-height: 1.25;
+      border-top: 1px solid #ece6d8;
+      padding-top: 5px;
+    }
+
+    /* ========================================================================
+       CONTENEDOR PRINCIPAL Y RUTA DIDÁCTICA DE TRANSMISIÓN MONETARIA
+       ======================================================================== */
+    main {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 22px 20px 60px;
+    }
+
     .alertas-box {
       background: #fffbeb;
       border: 1px solid #f59e0b;
       border-left: 5px solid #d97706;
       border-radius: 6px;
-      padding: 12px 16px;
-      margin-bottom: 20px;
-      font-size: 0.86rem;
+      padding: 11px 16px;
+      margin-bottom: 18px;
+      font-size: 0.85rem;
     }
-    .alertas-box summary { cursor: pointer; font-weight: 600; color: #92400e; }
+    .alertas-box summary { cursor: pointer; font-weight: 700; color: #92400e; }
     .alertas-box ul { margin: 8px 0 0 18px; padding: 0; color: #78350f; }
 
-    .controls-panel {
-      background: var(--surface);
-      border: 1px solid var(--border);
+    .didactic-roadmap {
+      background: var(--paper-card);
+      border: 1px solid var(--border-engraved);
+      border-top: 3px solid var(--yaguarete);
       border-radius: 8px;
-      padding: 16px 20px;
-      margin-bottom: 22px;
+      padding: 14px 18px;
+      margin-bottom: 20px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+
+    .didactic-roadmap summary {
+      cursor: pointer;
+      font-weight: 700;
+      color: var(--yaguarete);
+      font-size: 0.94rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .roadmap-steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .roadmap-step {
+      background: var(--paper-tint);
+      border: 1px solid var(--border-engraved);
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-size: 0.82rem;
+    }
+
+    .roadmap-step strong {
+      display: block;
+      color: var(--ink);
+      margin-bottom: 3px;
+      font-size: 0.85rem;
+    }
+
+    /* ========================================================================
+       CONTROLES Y TARJETAS KPI
+       ======================================================================== */
+    .controls-panel {
+      background: var(--paper-card);
+      border: 1px solid var(--border-engraved);
+      border-radius: 8px;
+      padding: 15px 18px;
+      margin-bottom: 20px;
       display: flex;
       flex-wrap: wrap;
-      gap: 18px;
+      gap: 16px;
       align-items: flex-end;
-      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
     }
-    .control-group { display: flex; flex-direction: column; gap: 4px; min-width: 200px; }
-    .control-group label { font-size: 0.78rem; font-weight: 600; color: var(--muted); text-transform: uppercase; }
+
+    .control-group { display: flex; flex-direction: column; gap: 4px; min-width: 195px; }
+    .control-group label {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--ink-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
     .control-group select, .btn-export {
       padding: 8px 10px;
-      border: 1px solid var(--border);
+      border: 1px solid var(--border-engraved);
       border-radius: 6px;
-      font-size: 0.9rem;
-      background: #fff;
-      color: var(--text);
+      font-size: 0.89rem;
+      background: #ffffff;
+      color: var(--ink);
     }
     .btn-export {
-      background: var(--primary);
+      background: var(--yaguarete);
       color: #fff;
-      border-color: var(--primary);
+      border-color: var(--yaguarete);
       font-weight: 600;
       cursor: pointer;
     }
-    .btn-export:hover { background: #143627; }
+    .btn-export:hover { background: #133124; }
 
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
-      gap: 14px;
-      margin-bottom: 26px;
+      grid-template-columns: repeat(auto-fit, minmax(225px, 1fr));
+      gap: 13px;
+      margin-bottom: 24px;
     }
+
     .kpi-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-top: 3px solid var(--primary);
+      background: var(--paper-card);
+      border: 1px solid var(--border-engraved);
+      border-top: 4px solid var(--kpi-accent, var(--yaguarete));
       border-radius: 8px;
-      padding: 14px 16px;
-      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+      padding: 13px 15px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+      position: relative;
     }
-    .kpi-title { font-size: 0.78rem; font-weight: 600; color: var(--muted); text-transform: uppercase; }
-    .kpi-value { font-size: 1.4rem; font-weight: 700; color: var(--text); margin: 6px 0 2px; }
-    .kpi-sub { font-size: 0.78rem; color: var(--muted); }
 
-    .section-title {
-      font-size: 1.15rem;
+    .kpi-tag {
+      display: inline-block;
+      font-size: 0.68rem;
       font-weight: 700;
-      color: var(--secondary);
-      margin: 30px 0 12px;
-      padding-bottom: 6px;
-      border-bottom: 2px solid var(--border);
-    }
-    .section-note {
-      background: #f0f4f8;
-      border-left: 4px solid var(--secondary);
-      padding: 10px 14px;
-      border-radius: 4px;
-      font-size: 0.85rem;
-      color: #243b53;
-      margin-bottom: 14px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--kpi-accent, var(--yaguarete));
+      margin-bottom: 3px;
     }
 
+    .kpi-title { font-size: 0.78rem; font-weight: 600; color: var(--ink-muted); }
+    .kpi-value { font-size: 1.38rem; font-weight: 800; color: var(--ink); margin: 4px 0 2px; }
+    .kpi-sub { font-size: 0.75rem; color: var(--ink-muted); }
+
+    /* ========================================================================
+       ENCABEZADOS DE SECCIÓN CON SELLO NUMISMÁTICO Y FICHA DIDÁCTICA
+       ======================================================================== */
+    .section-header-fauna {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 34px 0 10px;
+      padding: 10px 14px;
+      background: var(--paper-card);
+      border: 1px solid var(--border-engraved);
+      border-left: 6px solid var(--sec-color, var(--yaguarete));
+      border-radius: 6px;
+    }
+
+    .section-header-fauna h2 {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 1.18rem;
+      color: var(--ink);
+    }
+
+    .fauna-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      background: var(--sec-soft, var(--yaguarete-soft));
+      color: var(--sec-color, var(--yaguarete));
+      border: 1px solid var(--sec-color, var(--yaguarete));
+    }
+
+    .didactic-guide {
+      background: var(--sec-soft, #f0f4f8);
+      border: 1px solid var(--border-engraved);
+      border-left: 4px solid var(--sec-color, var(--condor));
+      padding: 11px 15px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      color: #1f2933;
+      margin-bottom: 16px;
+    }
+
+    .didactic-guide strong { color: var(--sec-color, var(--ink)); }
+
+    /* ========================================================================
+       TARJETAS DE GRÁFICOS Y LECTURA DIDÁCTICA AL PIE
+       ======================================================================== */
     .charts-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(560px, 1fr));
       gap: 20px;
     }
     @media (max-width: 640px) { .charts-grid { grid-template-columns: 1fr; } }
+
     .chart-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
+      background: var(--paper-card);
+      border: 1px solid var(--border-engraved);
       border-radius: 8px;
       padding: 16px 18px;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+      display: flex;
+      flex-direction: column;
     }
-    .chart-card h3 { margin: 0 0 10px 0; font-size: 0.98rem; color: var(--text); }
+
+    .chart-card h3 {
+      margin: 0 0 10px 0;
+      font-size: 0.98rem;
+      color: var(--ink);
+      font-weight: 700;
+    }
+
     .chart-wrap { position: relative; height: 315px; width: 100%; }
-    .chart-footer { margin-top: 8px; font-size: 0.77rem; color: var(--muted); }
+
+    .chart-didactic {
+      margin-top: 10px;
+      padding: 8px 11px;
+      background: var(--paper-tint);
+      border-left: 3px solid var(--card-accent, var(--yaguarete));
+      border-radius: 4px;
+      font-size: 0.8rem;
+      color: #2d3748;
+    }
+
+    .chart-didactic strong { color: var(--card-accent, var(--yaguarete)); }
+
+    .chart-footer {
+      margin-top: 6px;
+      font-size: 0.74rem;
+      color: var(--ink-muted);
+    }
 
     .pendiente-box {
       height: 100%;
@@ -158,31 +501,37 @@
       justify-content: center;
       align-items: center;
       text-align: center;
-      background: #f8fafc;
-      border: 1px dashed #cbd5e1;
+      background: var(--paper-tint);
+      border: 1px dashed #b8ae9c;
       border-radius: 6px;
       padding: 20px;
       color: #475569;
-      font-size: 0.88rem;
+      font-size: 0.86rem;
     }
-    .pendiente-box strong { color: #92400e; font-size: 0.95rem; margin-bottom: 6px; }
+    .pendiente-box strong { color: #92400e; font-size: 0.94rem; margin-bottom: 6px; }
 
+    /* ========================================================================
+       EXPLORADOR, GLOSARIO Y TABLA DE AUDITORÍA
+       ======================================================================== */
     .explorer-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
+      background: var(--paper-card);
+      border: 1px solid var(--border-engraved);
+      border-left: 5px solid var(--condor);
       border-radius: 8px;
       padding: 18px 20px;
       margin-bottom: 24px;
     }
+
     .explorer-stats {
       display: flex;
       flex-wrap: wrap;
       gap: 18px;
       margin: 12px 0;
       padding: 10px 14px;
-      background: var(--primary-light);
+      background: var(--yaguarete-soft);
+      border: 1px solid #c6dfd3;
       border-radius: 6px;
-      font-size: 0.86rem;
+      font-size: 0.85rem;
     }
 
     .glosario-grid {
@@ -190,57 +539,221 @@
       grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
       gap: 14px;
     }
+
     .glosario-item {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-left: 4px solid var(--primary);
+      background: var(--paper-card);
+      border: 1px solid var(--border-engraved);
+      border-left: 4px solid var(--yaguarete);
       border-radius: 6px;
       padding: 14px 16px;
     }
-    .glosario-item h4 { margin: 0 0 6px 0; color: var(--primary); font-size: 0.95rem; }
-    .glosario-item p { margin: 0 0 8px 0; font-size: 0.85rem; color: #334155; }
+
+    .glosario-item h4 { margin: 0 0 6px 0; color: var(--yaguarete); font-size: 0.95rem; }
+    .glosario-item p { margin: 0 0 8px 0; font-size: 0.84rem; color: #334155; }
     .glosario-item code {
       display: block;
-      background: #f1f5f9;
+      background: var(--paper-tint);
+      border: 1px solid var(--border-engraved);
       padding: 6px 8px;
       border-radius: 4px;
-      font-size: 0.79rem;
+      font-size: 0.78rem;
       color: #0f172a;
     }
 
     table.fuentes-table {
       width: 100%;
       border-collapse: collapse;
-      background: var(--surface);
-      font-size: 0.82rem;
-      border: 1px solid var(--border);
+      background: var(--paper-card);
+      font-size: 0.81rem;
+      border: 1px solid var(--border-engraved);
     }
+
     table.fuentes-table th, table.fuentes-table td {
       padding: 8px 10px;
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1px solid var(--border-engraved);
       text-align: left;
       vertical-align: top;
     }
-    table.fuentes-table th { background: #f0f4f8; font-weight: 700; color: var(--secondary); }
-    .pill-ok { background: #d1fae5; color: #065f46; padding: 2px 7px; border-radius: 4px; font-weight: 600; }
-    .pill-adv { background: #fef3c7; color: #92400e; padding: 2px 7px; border-radius: 4px; font-weight: 600; }
-    .pill-pend { background: #e2e8f0; color: #334155; padding: 2px 7px; border-radius: 4px; font-weight: 600; }
+
+    table.fuentes-table th {
+      background: var(--paper-tint);
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .pill-ok { background: #d1fae5; color: #065f46; padding: 2px 7px; border-radius: 4px; font-weight: 700; }
+    .pill-adv { background: #fef3c7; color: #92400e; padding: 2px 7px; border-radius: 4px; font-weight: 700; }
+    .pill-pend { background: #e2e8f0; color: #334155; padding: 2px 7px; border-radius: 4px; font-weight: 700; }
   </style>
 </head>
 <body>
-  <header>
-    <h1>Observatorio de Política Monetaria (OPM)</h1>
-    <p>Inflación y expectativas REM, reservas y frente externo, conciliación de Base Monetaria, esterilización y tasas reales (% TEA)</p>
-    <div class="meta-bar">
-      <span class="badge" id="meta-version">Metodología: cargando...</span>
-      <span class="badge badge-cov" id="meta-cobertura">Cobertura: cargando...</span>
-      <span class="badge" id="meta-updated">Actualizado: cargando...</span>
-      <span class="badge" id="meta-completo">Último mes completo: cargando...</span>
+  <header class="opm-hero">
+    <div class="hero-inner">
+      <div class="hero-top">
+        <div>
+          <div class="opm-seal">Observatorio de Política Monetaria · Identidad Numismática Argentina</div>
+          <h1>Observatorio de Política Monetaria (OPM)</h1>
+          <p class="hero-sub">
+            Seguimiento empírico y didáctico del dinero en Argentina: inflación, reservas, conciliación de Base Monetaria, esterilización fiscal y tasas reales (% TEA).
+          </p>
+        </div>
+      </div>
+
+      <div class="meta-bar">
+        <span class="badge" id="meta-version">Metodología: cargando...</span>
+        <span class="badge badge-cov" id="meta-cobertura">Cobertura: cargando...</span>
+        <span class="badge" id="meta-updated">Actualizado: cargando...</span>
+        <span class="badge" id="meta-completo">Último mes completo: cargando...</span>
+      </div>
+
+      <!-- Tira de Billetes Nacionales de Fauna Autóctona (2016–2023+) -->
+      <div class="fauna-strip-wrapper">
+        <div class="fauna-strip-label">
+          <span>Familia de Billetes · Animales Autóctonos de Argentina (2016–2023+)</span>
+          <span>Clic en cada denominación para navegar a su bloque analítico</span>
+        </div>
+        <div class="fauna-strip">
+          <!-- $1000 Hornero -->
+          <a href="#sec-1" class="banknote-card" style="--note-color:#b8621b; --note-soft:#fbf0e4;">
+            <div class="bn-top">
+              <span class="bn-denom">$ 1.000</span>
+              <span class="bn-region">Reg. Pampeana</span>
+            </div>
+            <div class="bn-mid">
+              <div class="bn-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M4 16c2-5 6-8 11-7 2 .4 3.5 1.8 5 2l-2.5 2c.2 2.5-1.5 4.8-4.5 5.2l-2 2.8H8l1-3C6.5 17.5 5 17 4 16z"/>
+                  <circle cx="15.5" cy="10.8" r="0.8" fill="currentColor"/>
+                </svg>
+              </div>
+              <div class="bn-animal">Hornero<br/><small style="font-weight:500;color:#64748b;">Ave Nacional</small></div>
+            </div>
+            <div class="bn-axis">1. Inflación y Anclaje REM</div>
+          </a>
+
+          <!-- $200 Ballena Franca Austral -->
+          <a href="#sec-2" class="banknote-card" style="--note-color:#1d4e89; --note-soft:#e8f0f9;">
+            <div class="bn-top">
+              <span class="bn-denom">$ 200</span>
+              <span class="bn-region">Mar Argentino</span>
+            </div>
+            <div class="bn-mid">
+              <div class="bn-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M3 14c2.5-4 8-5.5 13-3.5 2.2.9 3.5 2.5 5 3.5-1.5 2.2-4.5 3.5-8.5 3.5-4.5 0-7.5-1.2-9.5-3.5z"/>
+                  <path d="M4 14l-2-3m2 3l-2 2.5"/>
+                  <circle cx="16.5" cy="13.2" r="0.8" fill="currentColor"/>
+                </svg>
+              </div>
+              <div class="bn-animal">Ballena Franca<br/><small style="font-weight:500;color:#64748b;">Atlántico Sur</small></div>
+            </div>
+            <div class="bn-axis">2. Reservas y Frente Cambiario</div>
+          </a>
+
+          <!-- $500 Yaguareté -->
+          <a href="#sec-3" class="banknote-card" style="--note-color:#1b4332; --note-soft:#e8f3ee;">
+            <div class="bn-top">
+              <span class="bn-denom">$ 500</span>
+              <span class="bn-region">Reg. Noreste</span>
+            </div>
+            <div class="bn-mid">
+              <div class="bn-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M6 8l-1.5-3L8 6.5c2.5-.7 5.5-.7 8 0L19.5 5 18 8c1.5 2 1.8 4.8.5 7.2-1.4 2.5-4 3.8-6.5 3.8s-5.1-1.3-6.5-3.8C4.2 12.8 4.5 10 6 8z"/>
+                  <circle cx="9.5" cy="11.5" r="0.8" fill="currentColor"/>
+                  <circle cx="14.5" cy="11.5" r="0.8" fill="currentColor"/>
+                  <path d="M10.5 14.5h3l-1.5 1.5z"/>
+                </svg>
+              </div>
+              <div class="bn-animal">Yaguareté<br/><small style="font-weight:500;color:#64748b;">Selva Paranaense</small></div>
+            </div>
+            <div class="bn-axis">3. Base Monetaria y Pasivos</div>
+          </a>
+
+          <!-- $100 Taruca -->
+          <a href="#sec-4" class="banknote-card" style="--note-color:#6b4c7a; --note-soft:#f3edf6;">
+            <div class="bn-top">
+              <span class="bn-denom">$ 100</span>
+              <span class="bn-region">Reg. Noroeste</span>
+            </div>
+            <div class="bn-mid">
+              <div class="bn-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M9 9L7 4m2 5l1.5-3.5M15 9l2-5m-2 5l-1.5-3.5"/>
+                  <path d="M8 11c0-2 1.8-3 4-3s4 1 4 3v3c0 2.5-1.8 4.5-4 4.5S8 16.5 8 14v-3z"/>
+                  <circle cx="10.2" cy="12" r="0.7" fill="currentColor"/>
+                  <circle cx="13.8" cy="12" r="0.7" fill="currentColor"/>
+                </svg>
+              </div>
+              <div class="bn-animal">Taruca<br/><small style="font-weight:500;color:#64748b;">Ciervo Andino</small></div>
+            </div>
+            <div class="bn-axis">4. Bloque Fiscal y Rollover</div>
+          </a>
+
+          <!-- $50 Cóndor Andino -->
+          <a href="#sec-5" class="banknote-card" style="--note-color:#3d5a80; --note-soft:#ebf1f6;">
+            <div class="bn-top">
+              <span class="bn-denom">$ 50</span>
+              <span class="bn-region">Reg. Andina</span>
+            </div>
+            <div class="bn-mid">
+              <div class="bn-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M2 11c4-3 7-3 10 0 3-3 6-3 10 0-3 2-6 2.5-10 1-4 1.5-7 1-10-1z"/>
+                  <path d="M12 11v6m-2 2l2-2 2 2"/>
+                </svg>
+              </div>
+              <div class="bn-animal">Cóndor Andino<br/><small style="font-weight:500;color:#64748b;">Cordillera</small></div>
+            </div>
+            <div class="bn-axis">5. Demanda de Dinero y TEA</div>
+          </a>
+
+          <!-- $20 Guanaco -->
+          <a href="#sec-6" class="banknote-card" style="--note-color:#9e2a2b; --note-soft:#f9ebeb;">
+            <div class="bn-top">
+              <span class="bn-denom">$ 20</span>
+              <span class="bn-region">Patagonia</span>
+            </div>
+            <div class="bn-mid">
+              <div class="bn-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M9 4v4m3-4v4M8 8h5l1 5 4 1v5h-2v-3h-5v3H9v-6L8 8z"/>
+                </svg>
+              </div>
+              <div class="bn-animal">Guanaco<br/><small style="font-weight:500;color:#64748b;">Estepa Austral</small></div>
+            </div>
+            <div class="bn-axis">6. Regímenes e Hitos BCRA</div>
+          </a>
+        </div>
+      </div>
     </div>
   </header>
 
   <main>
     <div id="alertas-container"></div>
+
+    <!-- Guía didáctica de lectura del tablero -->
+    <details class="didactic-roadmap" open>
+      <summary>Ruta Didáctica: ¿Cómo se conectan los bloques de este tablero?</summary>
+      <div class="roadmap-steps">
+        <div class="roadmap-step">
+          <strong>1. Fuentes de creación de dinero (Bloques $500, $200 y $100)</strong>
+          La Base Monetaria varía cuando el BCRA compra divisas en el MULC, asiste al Tesoro (Adelantos/Utilidades) o opera con bancos. El superávit fiscal y el rollover de deuda &gt;100% permiten absorber liquidez.
+        </div>
+        <div class="roadmap-step">
+          <strong>2. Precio del dinero y demanda de saldos reales (Bloque $50)</strong>
+          Cuando la tasa de interés efectiva anual (% TEA) supera a la inflación esperada, las familias y empresas demandan más pesos (sube M2/M3 real y baja la velocidad de circulación).
+        </div>
+        <div class="roadmap-step">
+          <strong>3. Anclaje nominal y brecha cambiaria (Bloques $1.000 y $200)</strong>
+          La consistencia entre emisión, tasas reales positivas y acumulación de reservas reduce la brecha entre los dólares financieros (CCL/MEP) y el oficial, guiando las expectativas REM y la inflación núcleo.
+        </div>
+        <div class="roadmap-step">
+          <strong>4. Reglas del juego e historia institucional (Bloque $20)</strong>
+          La serie de billetes de Fauna Autóctona acompañó el salto nominal de 2016–2023. Cada régimen monetario cambió el instrumento principal de esterilización: LEBAC → LELIQ → Pases → LEFI → Encajes y Tesoro.
+        </div>
+      </div>
+    </details>
 
     <section class="controls-panel">
       <div class="control-group">
@@ -269,134 +782,213 @@
       <div class="chart-footer" id="footer-explorer"></div>
     </section>
 
-    <h2 class="section-title">1. Inflación y Expectativas (Objetivo Nominal y Anclaje REM)</h2>
+    <!-- ======================================================================
+         SECCIÓN 1 · $1.000 HORNERO
+         ====================================================================== -->
+    <div id="sec-1" class="section-header-fauna" style="--sec-color:#b8621b; --sec-soft:#fbf0e4;">
+      <h2>1. Inflación y Expectativas (Objetivo Nominal y Anclaje REM)</h2>
+      <span class="fauna-pill">$1.000 · Hornero · Región Pampeana</span>
+    </div>
+    <div class="didactic-guide" style="--sec-color:#b8621b; --sec-soft:#fbf0e4;">
+      <strong>¿Qué mirar en este bloque?</strong> El <strong>IPC Núcleo</strong> mide la tendencia inflacionaria subyacente sin precios estacionales ni tarifas reguladas. Comparar la inflación observada contra la mediana del <strong>Relevamiento de Expectativas de Mercado (REM)</strong> muestra si las expectativas están ancladas o si el mercado anticipa aceleración.
+    </div>
     <div class="charts-grid">
-      <div class="chart-card">
+      <div class="chart-card" style="--card-accent:#b8621b;">
         <h3 id="title-inf-mensual">Inflación Mensual: IPC General, Núcleo y Regulados (% m/m)</h3>
         <div class="chart-wrap" id="wrap-chart-inflacion-mensual"><canvas id="chart-inflacion-mensual"></canvas></div>
+        <div class="chart-didactic"><strong>Lectura didáctica:</strong> Cuando la línea verde (Núcleo) perfora hacia abajo al Nivel General, la desinflación tiene sustento estructural y no depende solo de postergar tarifas reguladas.</div>
         <div class="chart-footer" id="footer-chart-inflacion-mensual"></div>
       </div>
-      <div class="chart-card">
+      <div class="chart-card" style="--card-accent:#b8621b;">
         <h3>Inflación Interanual (General, Núcleo, Regulados) vs. Expectativa REM 12m (% i.a.)</h3>
         <div class="chart-wrap" id="wrap-chart-inflacion-ia"><canvas id="chart-inflacion-ia"></canvas></div>
+        <div class="chart-didactic"><strong>Lectura didáctica:</strong> La curva roja punteada (REM 12m) es prospectiva (mira los próximos 12 meses). En procesos de desinflación, cae antes que la inflación interanual observada, que arrastra el pasado reciente.</div>
         <div class="chart-footer" id="footer-chart-inflacion-ia"></div>
       </div>
     </div>
 
-    <h2 class="section-title">2. Reservas Internacionales y Frente Cambiario (Paneles Separados por Unidad)</h2>
+    <!-- ======================================================================
+         SECCIÓN 2 · $200 BALLENA FRANCA AUSTRAL
+         ====================================================================== -->
+    <div id="sec-2" class="section-header-fauna" style="--sec-color:#1d4e89; --sec-soft:#e8f0f9;">
+      <h2>2. Reservas Internacionales y Frente Cambiario (Paneles Separados por Unidad)</h2>
+      <span class="fauna-pill">$200 · Ballena Franca Austral · Mar Argentino</span>
+    </div>
+    <div class="didactic-guide" style="--sec-color:#1d4e89; --sec-soft:#e8f0f9;">
+      <strong>¿Qué mirar en este bloque?</strong> Separamos las series en <strong>índices (ITCRM)</strong> y <strong>porcentajes (Brechas)</strong> para no mezclar escalas. Un <strong>ITCRM más alto</strong> indica un peso más depreciado (mayor competitividad-precio externa); una <strong>brecha cambiaria</strong> cercana a 0% refleja convergencia entre los dólares financieros y el tipo de cambio mayorista oficial.
+    </div>
     <div class="charts-grid">
-      <div class="chart-card">
+      <div class="chart-card" style="--card-accent:#1d4e89;">
         <h3>Reservas Internacionales Brutas vs. Netas de Encajes USD (Millones de USD)</h3>
         <div class="chart-wrap" id="wrap-chart-reservas"><canvas id="chart-reservas"></canvas></div>
+        <div class="chart-didactic"><strong>Lectura didáctica:</strong> Las reservas brutas incluyen encajes de depósitos privados en dólares y swaps. Descontar los encajes permite dimensionar la liquidez propia disponible para respaldo monetario.</div>
         <div class="chart-footer" id="footer-chart-reservas"></div>
       </div>
-      <div class="chart-card">
+      <div class="chart-card" style="--card-accent:#1d4e89;">
         <h3>Compras Netas BCRA en MULC vs. Vencimientos de Deuda en USD (Millones de USD)</h3>
         <div class="chart-wrap" id="wrap-chart-flujos-usd"><canvas id="chart-flujos-usd"></canvas></div>
+        <div class="chart-didactic"><strong>Lectura didáctica:</strong> Muestra la tensión entre acumulación de divisas en el mercado oficial (barras verdes) y salida de dólares por pagos de deuda soberana (barras rojas).</div>
         <div class="chart-footer" id="footer-chart-flujos-usd"></div>
       </div>
-      <div class="chart-card">
+      <div class="chart-card" style="--card-accent:#1d4e89;">
         <h3>Tipo de Cambio Real Multilateral (ITCRM · Índice Base 17-dic-2015 = 100)</h3>
         <div class="chart-wrap" id="wrap-chart-itcrm"><canvas id="chart-itcrm"></canvas></div>
+        <div class="chart-didactic"><strong>Lectura didáctica:</strong> Compara el peso frente a la canasta de socios comerciales ajustado por inflación. Si la inflación local supera el ritmo de depreciación nominal, el ITCRM desciende (apreciación real).</div>
         <div class="chart-footer" id="footer-chart-itcrm"></div>
       </div>
-      <div class="chart-card">
+      <div class="chart-card" style="--card-accent:#1d4e89;">
         <h3>Brechas Cambiarias: Dólar CCL y MEP vs. TC Mayorista Com. A 3500 (%)</h3>
         <div class="chart-wrap" id="wrap-chart-brechas-fx"><canvas id="chart-brechas-fx"></canvas></div>
+        <div class="chart-didactic"><strong>Lectura didáctica:</strong> Una brecha elevada incentiva a postergar exportaciones y adelantar importaciones, presionando sobre las reservas; su compresión indica normalización cambiaria.</div>
         <div class="chart-footer" id="footer-chart-brechas-fx"></div>
       </div>
     </div>
 
-    <h2 class="section-title">3. Base Monetaria: Conciliación de Factores, Utilidades y Pasivos Remunerados</h2>
+    <!-- ======================================================================
+         SECCIÓN 3 · $500 YAGUARETÉ
+         ====================================================================== -->
+    <div id="sec-3" class="section-header-fauna" style="--sec-color:#1b4332; --sec-soft:#e8f3ee;">
+      <h2>3. Base Monetaria: Conciliación de Factores, Utilidades y Pasivos Remunerados</h2>
+      <span class="fauna-pill">$500 · Yaguareté · Región Noreste</span>
+    </div>
+    <div class="didactic-guide" style="--sec-color:#1b4332; --sec-soft:#e8f3ee;">
+      <strong>¿Qué mirar en este bloque?</strong> Toda variación mensual de la Base Monetaria (billetes en poder del público + encajes bancarios en pesos) responde a factores de expansión o contracción. Aquí auditamos el cierre contable exacto y seguimos la migración histórica de pasivos remunerados del BCRA hacia depósitos del Tesoro.
+    </div>
     <div class="charts-grid">
-      <div class="chart-card">
+      <div class="chart-card" style="--card-accent:#1b4332;">
         <h3>Descomposición Mensual de ΔBM: Factores Primarios, Utilidades Separadas y Residual ($)</h3>
         <div class="chart-wrap" id="wrap-chart-bm-factores"><canvas id="chart-bm-factores"></canvas></div>
+        <div class="chart-didactic"><strong>Lectura didáctica:</strong> Las barras por encima de cero expanden la Base Monetaria (ej. compras de dólares); las barras negativas absorben pesos. La línea negra muestra el cambio neto observado.</div>
         <div class="chart-footer" id="footer-chart-bm-factores"></div>
       </div>
-      <div class="chart-card">
+      <div class="chart-card" style="--card-accent:#1b4332;">
         <h3>Verificación de Cierre Contable de ΔBM vs. Suma de Factores + Residual ($)</h3>
         <div class="chart-wrap" id="wrap-chart-bm-verificacion"><canvas id="chart-bm-verificacion"></canvas></div>
+        <div class="chart-didactic"><strong>Lectura didáctica:</strong> Control de consistencia contable: cuando se publican los 4 factores primarios, la suma reconstruye exactamente ΔBM y el error de cierre (línea roja) es igual a cero.</div>
         <div class="chart-footer" id="footer-chart-bm-verificacion"></div>
       </div>
-      <div class="chart-card">
+      <div class="chart-card" style="--card-accent:#1b4332;">
         <h3>Ciclo de Esterilización (LEBAC, LELIQ, Pases, LEFI) vs. Depósitos Gob. Nacional ($)</h3>
         <div class="chart-wrap" id="wrap-chart-stocks-bcra"><canvas id="chart-stocks-bcra"></canvas></div>
+        <div class="chart-didactic"><strong>Lectura didáctica:</strong> Muestra el saneamiento de la hoja de balance del BCRA: la caída a $0 de los pasivos remunerados (tras la extinción de LEFI en jul-2025) y el rol de los depósitos del Tesoro como ancla de liquidez.</div>
         <div class="chart-footer" id="footer-chart-stocks-bcra"></div>
       </div>
     </div>
 
-    <h2 class="section-title">4. Bloque Fiscal, Deuda en Pesos y Esterilización</h2>
-    <div class="section-note">
-      <strong>Desestacionalización y conexión monetaria:</strong> para neutralizar aguinaldos y estacionalidad de caja, el resultado primario y financiero se presenta en <strong>acumulado móvil de 12 meses</strong> y como <strong>% del PIB nominal</strong>. En deuda, un <strong>rollover superior al 100%</strong> absorbe liquidez (esterilización fiscal cuando se deposita en el BCRA), mientras que la composición por instrumento y la absorción por sector permiten evaluar la migración de pasivos hacia el Tesoro.
+    <!-- ======================================================================
+         SECCIÓN 4 · $100 TARUCA
+         ====================================================================== -->
+    <div id="sec-4" class="section-header-fauna" style="--sec-color:#6b4c7a; --sec-soft:#f3edf6;">
+      <h2>4. Bloque Fiscal, Deuda en Pesos y Esterilización</h2>
+      <span class="fauna-pill">$100 · Taruca · Región Noroeste</span>
+    </div>
+    <div class="didactic-guide" style="--sec-color:#6b4c7a; --sec-soft:#f3edf6;">
+      <strong>¿Qué mirar en este bloque?</strong> Para neutralizar aguinaldos y estacionalidad de caja, el resultado primario y financiero se presenta en <strong>acumulado móvil de 12 meses</strong> y como <strong>% del PIB</strong>. Un <strong>rollover &gt; 100%</strong> en licitaciones del Tesoro absorbe liquidez del mercado sin necesidad de emitir moneda.
     </div>
     <div class="charts-grid">
-      <div class="chart-card">
+      <div class="chart-card" style="--card-accent:#6b4c7a;">
         <h3>Resultado Primario y Financiero del SPN · Acumulado 12 Meses (Millones de $)</h3>
         <div class="chart-wrap" id="wrap-chart-fiscal-12m"><canvas id="chart-fiscal-12m"></canvas></div>
+        <div class="chart-didactic"><strong>Lectura didáctica:</strong> El Resultado Primario mide ingresos menos gastos antes de intereses; el Financiero incluye el pago de intereses de deuda. Cuando ambos son positivos, el Tesoro no necesita asistencia monetaria.</div>
         <div class="chart-footer" id="footer-chart-fiscal-12m"></div>
       </div>
-      <div class="chart-card">
+      <div class="chart-card" style="--card-accent:#6b4c7a;">
         <h3>Resultado Primario y Financiero Acumulado 12 Meses (% del PIB)</h3>
         <div class="chart-wrap" id="wrap-chart-fiscal-pib"><canvas id="chart-fiscal-pib"></canvas></div>
+        <div class="chart-didactic"><strong>Lectura didáctica:</strong> Expresar el resultado fiscal en términos del PIB permite comparar el esfuerzo fiscal entre años de distinta inflación nominal.</div>
         <div class="chart-footer" id="footer-chart-fiscal-pib"></div>
       </div>
-      <div class="chart-card">
+      <div class="chart-card" style="--card-accent:#6b4c7a;">
         <h3>Deuda en Pesos: Colocaciones, Vencimientos ($) y Ratio de Refinanciamiento (Rollover %)</h3>
         <div class="chart-wrap" id="wrap-chart-deuda-rollover"><canvas id="chart-deuda-rollover"></canvas></div>
+        <div class="chart-didactic"><strong>Lectura didáctica:</strong> Si la línea verde supera la línea punteada del 100%, el Tesoro coloca más deuda de la que vence y retira pesos excedentes de la economía.</div>
         <div class="chart-footer" id="footer-chart-deuda-rollover"></div>
       </div>
-      <div class="chart-card">
+      <div class="chart-card" style="--card-accent:#6b4c7a;">
         <h3>Composición de la Deuda / Colocaciones en Pesos por Instrumento (%)</h3>
         <div class="chart-wrap" id="wrap-chart-deuda-instrumentos"><canvas id="chart-deuda-instrumentos"></canvas></div>
+        <div class="chart-didactic"><strong>Lectura didáctica:</strong> Refleja el apetito del mercado por moneda y plazo: el paso de deuda indexada (CER / Dollar Linked) hacia instrumentos a tasa fija (LECAPs/BONCAPs) expresa confianza en la desinflación.</div>
         <div class="chart-footer" id="footer-chart-deuda-instrumentos"></div>
       </div>
-      <div class="chart-card">
+      <div class="chart-card" style="--card-accent:#6b4c7a;">
         <h3>Absorción del Financiamiento (Bancos, BCRA, Privados) vs. Depósitos Tesoro en BCRA ($)</h3>
         <div class="chart-wrap" id="wrap-chart-deuda-tenedores"><canvas id="chart-deuda-tenedores"></canvas></div>
+        <div class="chart-didactic"><strong>Lectura didáctica:</strong> Distingue si los títulos del Tesoro son absorbidos por ahorro privado genuino, por cartera de bancos comerciales o por compras del BCRA.</div>
         <div class="chart-footer" id="footer-chart-deuda-tenedores"></div>
       </div>
     </div>
 
-    <h2 class="section-title">5. Demanda de Dinero, Velocidad (PIB/M2), Salarios y Tasas Reales (% TEA)</h2>
-    <div class="section-note">
-      <strong>Por qué difieren la tasa real interanual y la mensual en desinflaciones rápidas:</strong> todas las tasas reales usan convención compuesta anual (<strong>% TEA</strong>, base 30/365). En meses como oct-2024, la tasa real interanual arrastra los 12 meses previos de alta inflación (marcando –47,7% EA), mientras que la tasa mensual anualizada (+10,8% TEA) y su media móvil de 3 meses (MA3m) reflejan el rendimiento real marginal contemporáneo.
+    <!-- ======================================================================
+         SECCIÓN 5 · $50 CÓNDOR ANDINO
+         ====================================================================== -->
+    <div id="sec-5" class="section-header-fauna" style="--sec-color:#3d5a80; --sec-soft:#ebf1f6;">
+      <h2>5. Demanda de Dinero, Velocidad (PIB/M2), Salarios y Tasas Reales (% TEA)</h2>
+      <span class="fauna-pill">$50 · Cóndor Andino · Región Andina</span>
+    </div>
+    <div class="didactic-guide" style="--sec-color:#3d5a80; --sec-soft:#ebf1f6;">
+      <strong>¿Qué mirar en este bloque?</strong> Todas las tasas reales usan convención compuesta anual (<strong>% TEA</strong>, base 30/365). En desinflaciones rápidas, la tasa real interanual arrastra la inflación pasada de 12 meses, mientras que la <strong>media móvil de 3 meses (MA3m)</strong> captura el rendimiento real marginal contemporáneo.
     </div>
     <div class="charts-grid">
-      <div class="chart-card">
+      <div class="chart-card" style="--card-accent:#3d5a80;">
         <h3 id="title-demanda-dinero">Demanda de Dinero Real (M2 y M3 Privado Deflactados) y Salario Real Total</h3>
         <div class="chart-wrap" id="wrap-chart-demanda-dinero"><canvas id="chart-demanda-dinero"></canvas></div>
+        <div class="chart-didactic"><strong>Lectura didáctica:</strong> Muestra el poder de compra de los pesos en manos del público (M2 y M3) junto al Salario Real Total INDEC. La remonetización ocurre cuando el público vuelve a demandar saldos reales.</div>
         <div class="chart-footer" id="footer-chart-demanda-dinero"></div>
       </div>
-      <div class="chart-card">
+      <div class="chart-card" style="--card-accent:#3d5a80;">
         <h3>Velocidad de Circulación: Ratio Trimestral PIB Nominal / M2 y Proxy Mensual EMAE/M2</h3>
         <div class="chart-wrap" id="wrap-chart-velocidad"><canvas id="chart-velocidad"></canvas></div>
+        <div class="chart-didactic"><strong>Lectura didáctica:</strong> Cuando hay alta inflación, la gente se desprende rápido de los pesos y la velocidad sube; cuando baja la inflación, la velocidad desciende.</div>
         <div class="chart-footer" id="footer-chart-velocidad"></div>
       </div>
-      <div class="chart-card">
+      <div class="chart-card" style="--card-accent:#3d5a80;">
         <h3>Tasas Pasivas Nominales (% TNA): BADLAR (2018–presente) y TAMAR (desde oct-2024)</h3>
         <div class="chart-wrap" id="wrap-chart-tasas-nominales"><canvas id="chart-tasas-nominales"></canvas></div>
+        <div class="chart-didactic"><strong>Lectura didáctica:</strong> BADLAR releva depósitos mayoristas mayores a $1 millón; TAMAR (vigente desde oct-2024) releva depósitos superiores a $1.000 millones. Se grafican sin empalme artificial.</div>
         <div class="chart-footer" id="footer-chart-tasas-nominales"></div>
       </div>
-      <div class="chart-card">
+      <div class="chart-card" style="--card-accent:#3d5a80;">
         <h3>Tasas Reales (% TEA): Ex Post MA3m vs. Ex Post Interanual y Ex Ante REM</h3>
         <div class="chart-wrap" id="wrap-chart-tasas-reales"><canvas id="chart-tasas-reales"></canvas></div>
+        <div class="chart-didactic"><strong>Lectura didáctica:</strong> Por encima de 0%, el plazo fijo le gana a la inflación; por debajo de 0%, hay tasa real negativa.</div>
         <div class="chart-footer" id="footer-chart-tasas-reales"></div>
       </div>
-      <div class="chart-card">
+      <div class="chart-card" style="--card-accent:#3d5a80;">
         <h3>Composición de Depósitos Privados (%) y Ratio Préstamos / Depósitos Privados (%)</h3>
         <div class="chart-wrap" id="wrap-chart-composicion-depositos"><canvas id="chart-composicion-depositos"></canvas></div>
+        <div class="chart-didactic"><strong>Lectura didáctica:</strong> Mide cuánto del ahorro bancario se inmoviliza a plazo fijo frente a cuentas a la vista, y qué proporción de los depósitos vuelve como crédito al sector privado.</div>
         <div class="chart-footer" id="footer-chart-composicion-depositos"></div>
       </div>
     </div>
 
-    <h2 class="section-title">6. Cronología Institucional de Regímenes Monetarios y Hitos Regulatorios</h2>
+    <!-- ======================================================================
+         SECCIÓN 6 · $20 GUANACO
+         ====================================================================== -->
+    <div id="sec-6" class="section-header-fauna" style="--sec-color:#9e2a2b; --sec-soft:#f9ebeb;">
+      <h2>6. Cronología Institucional de Regímenes Monetarios y Hitos Regulatorios</h2>
+      <span class="fauna-pill">$20 · Guanaco · Estepa Patagónica</span>
+    </div>
+    <div class="didactic-guide" style="--sec-color:#9e2a2b; --sec-soft:#f9ebeb;">
+      <strong>Contexto histórico:</strong> Una serie estadística cobra sentido económico cuando se lee junto a las normas del BCRA que definieron cada etapa: metas de inflación, agregados monetarios, dominancia fiscal, saneamiento de hoja de balance y flotación entre bandas.
+    </div>
     <div id="timeline-regimenes"></div>
 
-    <h2 class="section-title">7. Glosario Metodológico y Definiciones Institucionales</h2>
+    <!-- ======================================================================
+         SECCIÓN 7 · GLOSARIO METODOLÓGICO
+         ====================================================================== -->
+    <div class="section-header-fauna" style="--sec-color:#1b4332; --sec-soft:#e8f3ee;">
+      <h2>7. Glosario Metodológico y Definiciones Institucionales</h2>
+      <span class="fauna-pill">Nota Técnica OPM</span>
+    </div>
     <div class="glosario-grid" id="glosario-grid"></div>
 
-    <h2 class="section-title">8. Auditoría de Fuentes Oficiales, Cobertura y Diagnóstico</h2>
+    <!-- ======================================================================
+         SECCIÓN 8 · AUDITORÍA DE FUENTES
+         ====================================================================== -->
+    <div class="section-header-fauna" style="--sec-color:#3d5a80; --sec-soft:#ebf1f6;">
+      <h2>8. Auditoría de Fuentes Oficiales, Cobertura y Diagnóstico</h2>
+      <span class="fauna-pill">Trazabilidad · INDEC / BCRA / MECON / FRED</span>
+    </div>
     <div style="overflow-x:auto;">
       <table class="fuentes-table">
         <thead>
@@ -502,7 +1094,6 @@
       return isoStr.slice(0, 7);
     }
 
-    // Compatibilidad hacia atrás entre claves nuevas (OPM-3.0) y claves previas del JSON
     function getVal(row, key) {
       if (!row) return null;
       if (row[key] !== undefined && row[key] !== null) return row[key];
@@ -623,14 +1214,14 @@
 
     function renderKPIs(rows) {
       const kpis = [
-        { label: "IPC Mensual (Nivel General)", key: "ipc_mensual", unit: "% m/m", dec: 2 },
-        { label: "Expectativa REM 12 Meses", key: "rem_inflacion_12m_prom", unit: "% i.a.", dec: 1 },
-        { label: "Reservas Internacionales Brutas", key: "reservas_brutas_fin", unit: "mill. USD", dec: 0 },
-        { label: "ITCRM (Índice Oficial BCRA)", key: "itcrm_prom", unit: "pts", dec: 1 },
-        { label: "Brecha Dólar CCL vs. Mayorista", key: "brecha_ccl", unit: "%", dec: 1 },
-        { label: "Base Monetaria (fin de mes)", key: "base_monetaria_fin", unit: "mill. $", dec: 0 },
-        { label: "TAMAR Nominal (% TNA)", key: "tasa_tamar_prom", unit: "% TNA", dec: 1 },
-        { label: "TAMAR Real MA3m (% TEA)", key: "tamar_real_ma3_tea", unit: "% TEA", dec: 1 },
+        { label: "IPC Mensual (Nivel General)", key: "ipc_mensual", unit: "% m/m", dec: 2, fauna: "$1.000 Hornero", color: "#b8621b" },
+        { label: "Expectativa REM 12 Meses", key: "rem_inflacion_12m_prom", unit: "% i.a.", dec: 1, fauna: "$1.000 Hornero", color: "#b8621b" },
+        { label: "Reservas Internacionales Brutas", key: "reservas_brutas_fin", unit: "mill. USD", dec: 0, fauna: "$200 Ballena", color: "#1d4e89" },
+        { label: "ITCRM (Índice Oficial BCRA)", key: "itcrm_prom", unit: "pts", dec: 1, fauna: "$200 Ballena", color: "#1d4e89" },
+        { label: "Brecha Dólar CCL vs. Mayorista", key: "brecha_ccl", unit: "%", dec: 1, fauna: "$200 Ballena", color: "#1d4e89" },
+        { label: "Base Monetaria (fin de mes)", key: "base_monetaria_fin", unit: "mill. $", dec: 0, fauna: "$500 Yaguareté", color: "#1b4332" },
+        { label: "TAMAR Nominal (% TNA)", key: "tasa_tamar_prom", unit: "% TNA", dec: 1, fauna: "$50 Cóndor", color: "#3d5a80" },
+        { label: "TAMAR Real MA3m (% TEA)", key: "tamar_real_ma3_tea", unit: "% TEA", dec: 1, fauna: "$50 Cóndor", color: "#3d5a80" },
       ];
       document.getElementById("kpi-grid").innerHTML = kpis
         .map((k) => {
@@ -639,7 +1230,8 @@
             ? `Último dato: ${fmtFecha(ult.fecha)}${ult.corteDiario ? ` (parcial al ${ult.corteDiario})` : ""}`
             : "Pendiente de fuente";
           return `
-            <div class="kpi-card">
+            <div class="kpi-card" style="--kpi-accent:${k.color};">
+              <div class="kpi-tag">${k.fauna}</div>
               <div class="kpi-title">${k.label}</div>
               <div class="kpi-value">${ult ? `${fmtNum(ult.valor, k.dec)} ${k.unit}` : "N/D"}</div>
               <div class="kpi-sub">${sub}</div>
@@ -706,7 +1298,7 @@
       const labels = subSerie.map((r) => fmtFecha(r.fecha));
       const tieneRem1m = subSerie.some((r) => getVal(r, "rem_inflacion_1m_prom") !== null);
 
-      // 1A. Inflación Mensual
+      // 1A. Inflación Mensual ($1000 Hornero)
       document.getElementById("title-inf-mensual").textContent = tieneRem1m
         ? "Inflación Mensual: IPC General, Núcleo, Regulados y Expectativa REM 1m (% m/m)"
         : "Inflación Mensual: IPC Nivel General, Núcleo y Regulados (% m/m)";
@@ -715,7 +1307,7 @@
         {
           label: "IPC Nivel General (% m/m)",
           data: subSerie.map((r) => getVal(r, "ipc_mensual")),
-          borderColor: "#111827",
+          borderColor: "#1c242b",
           borderWidth: 2.4,
           pointRadius: 2,
           spanGaps: false,
@@ -731,7 +1323,7 @@
         {
           label: "IPC Regulados (% m/m)",
           data: subSerie.map((r) => getVal(r, "ipc_regulados_mensual")),
-          borderColor: "#bc6c25",
+          borderColor: "#b8621b",
           borderWidth: 1.8,
           pointRadius: 1.5,
           spanGaps: false,
@@ -741,7 +1333,7 @@
         dsInfMensual.push({
           label: "Expectativa REM Próx. Mes (% m/m)",
           data: subSerie.map((r) => getVal(r, "rem_inflacion_1m_prom")),
-          borderColor: "#2563eb",
+          borderColor: "#1d4e89",
           borderDash: [5, 3],
           borderWidth: 2,
           spanGaps: false,
@@ -766,10 +1358,10 @@
           data: {
             labels,
             datasets: [
-              { label: "IPC Nivel General (% i.a.)", data: subSerie.map((r) => getVal(r, "ipc_interanual")), borderColor: "#111827", borderWidth: 2.4, spanGaps: false },
+              { label: "IPC Nivel General (% i.a.)", data: subSerie.map((r) => getVal(r, "ipc_interanual")), borderColor: "#1c242b", borderWidth: 2.4, spanGaps: false },
               { label: "IPC Núcleo (% i.a.)", data: subSerie.map((r) => getVal(r, "ipc_nucleo_interanual")), borderColor: "#1b4332", borderWidth: 2.1, spanGaps: false },
-              { label: "IPC Regulados (% i.a.)", data: subSerie.map((r) => getVal(r, "ipc_regulados_interanual")), borderColor: "#bc6c25", borderWidth: 1.8, spanGaps: false },
-              { label: "Expectativa REM 12 Meses (% i.a.)", data: subSerie.map((r) => getVal(r, "rem_inflacion_12m_prom")), borderColor: "#9b2226", borderDash: [5, 3], borderWidth: 2.2, spanGaps: false },
+              { label: "IPC Regulados (% i.a.)", data: subSerie.map((r) => getVal(r, "ipc_regulados_interanual")), borderColor: "#b8621b", borderWidth: 1.8, spanGaps: false },
+              { label: "Expectativa REM 12 Meses (% i.a.)", data: subSerie.map((r) => getVal(r, "rem_inflacion_12m_prom")), borderColor: "#9e2a2b", borderDash: [5, 3], borderWidth: 2.2, spanGaps: false },
             ],
           },
           options: baseOpts(true),
@@ -779,7 +1371,7 @@
         causaFuente("ipc_general")
       );
 
-      // 2A. Reservas Brutas vs Netas de encajes
+      // 2A. Reservas Brutas vs Netas de encajes ($200 Ballena)
       dibujarChartOPlaceholder(
         "wrap-chart-reservas",
         "chart-reservas",
@@ -788,9 +1380,9 @@
           data: {
             labels,
             datasets: [
-              { label: "Reservas Internacionales Brutas (USD)", data: subSerie.map((r) => getVal(r, "reservas_brutas_fin")), borderColor: "#1d3557", borderWidth: 2.4, spanGaps: false },
+              { label: "Reservas Internacionales Brutas (USD)", data: subSerie.map((r) => getVal(r, "reservas_brutas_fin")), borderColor: "#1d4e89", borderWidth: 2.4, spanGaps: false },
               { label: "Reservas Brutas menos Encajes USD", data: subSerie.map((r) => getVal(r, "reservas_netas_sin_encajes_fin")), borderColor: "#2a9d8f", borderDash: [4, 3], borderWidth: 2.1, spanGaps: false },
-              { label: "Encajes en Moneda Extranjera BCRA (USD)", data: subSerie.map((r) => getVal(r, "encajes_usd_bcra_fin")), borderColor: "#bc6c25", borderWidth: 1.8, spanGaps: false },
+              { label: "Encajes en Moneda Extranjera BCRA (USD)", data: subSerie.map((r) => getVal(r, "encajes_usd_bcra_fin")), borderColor: "#b8621b", borderWidth: 1.8, spanGaps: false },
             ],
           },
           options: baseOpts(false),
@@ -809,7 +1401,7 @@
             labels,
             datasets: [
               { type: "bar", label: "Compras Netas BCRA en MULC (USD)", data: subSerie.map((r) => getVal(r, "compras_divisas_bcra_mes")), backgroundColor: "#2d6a4f" },
-              { type: "bar", label: "Vencimientos Deuda Tesoro en USD", data: subSerie.map((r) => getVal(r, "vencimientos_deuda_dolares_mes")), backgroundColor: "#e63946" },
+              { type: "bar", label: "Vencimientos Deuda Tesoro en USD", data: subSerie.map((r) => getVal(r, "vencimientos_deuda_dolares_mes")), backgroundColor: "#9e2a2b" },
             ],
           },
           options: baseOpts(false),
@@ -829,7 +1421,7 @@
           data: {
             labels,
             datasets: [
-              { label: "ITCRM (Índice · sube = depreciación real)", data: subSerie.map((r) => getVal(r, "itcrm_prom")), borderColor: "#1d3557", borderWidth: 2.3, spanGaps: false },
+              { label: "ITCRM (Índice · sube = depreciación real)", data: subSerie.map((r) => getVal(r, "itcrm_prom")), borderColor: "#1d4e89", borderWidth: 2.3, spanGaps: false },
             ],
           },
           options: baseOpts(false),
@@ -848,18 +1440,18 @@
           data: {
             labels,
             datasets: [
-              { label: "Brecha Dólar CCL vs. Mayorista Com. A 3500 (%)", data: subSerie.map((r) => getVal(r, "brecha_ccl")), borderColor: "#9b2226", borderWidth: 2.3, spanGaps: false },
-              { label: "Brecha Dólar MEP vs. Mayorista Com. A 3500 (%)", data: subSerie.map((r) => getVal(r, "brecha_mep")), borderColor: "#e76f51", borderDash: [4, 3], borderWidth: 2.0, spanGaps: false },
+              { label: "Brecha Dólar CCL vs. Mayorista Com. A 3500 (%)", data: subSerie.map((r) => getVal(r, "brecha_ccl")), borderColor: "#9e2a2b", borderWidth: 2.3, spanGaps: false },
+              { label: "Brecha Dólar MEP vs. Mayorista Com. A 3500 (%)", data: subSerie.map((r) => getVal(r, "brecha_mep")), borderColor: "#b8621b", borderDash: [4, 3], borderWidth: 2.0, spanGaps: false },
             ],
           },
           options: baseOpts(true),
         },
         "footer-chart-brechas-fx",
-        "Cálculo: ((Promedio mensual CCL o MEP / Promedio mensual TC Mayorista BCRA Com. A 3500) - 1) × 100 (no usa TC minorista). Fuente CCL/MEP: ArgentinaDatos API v1.",
+        "Cálculo: ((Promedio mensual CCL o MEP / Promedio mensual TC Mayorista BCRA Com. A 3500) - 1) × 100. Fuente CCL/MEP: ArgentinaDatos API v1.",
         causaFuente("brecha_cambiaria")
       );
 
-      // 3A. Conciliación Base Monetaria
+      // 3A. Conciliación Base Monetaria ($500 Yaguareté)
       dibujarChartOPlaceholder(
         "wrap-chart-bm-factores",
         "chart-bm-factores",
@@ -867,12 +1459,12 @@
           data: {
             labels,
             datasets: [
-              { type: "line", label: "Variación BM Observada (ΔBM fin vs. fin)", data: subSerie.map((r) => getVal(r, "variacion_bm_mes")), borderColor: "#111827", borderWidth: 2.3, pointRadius: 2, spanGaps: false, order: 0 },
-              { type: "bar", label: "Sector Externo (BCRA id=47)", data: subSerie.map((r) => getVal(r, "factor_bm_externo_mes")), backgroundColor: "#2d6a4f", stack: "factores" },
-              { type: "bar", label: "Adelantos Transitorios al Tesoro", data: subSerie.map((r) => getVal(r, "factor_bm_adelantos_tesoro_mes")), backgroundColor: "#bc6c25", stack: "factores" },
-              { type: "bar", label: "Transferencia de Utilidades al Tesoro (separada)", data: subSerie.map((r) => getVal(r, "factor_bm_utilidades_tesoro_mes")), backgroundColor: "#7209b7", stack: "factores" },
-              { type: "bar", label: "Operaciones Sistema Financiero (flujo neto)", data: subSerie.map((r) => getVal(r, "factor_bm_bcra_mes")), backgroundColor: "#1d3557", stack: "factores" },
-              { type: "bar", label: "Residual / Otros (ΔBM - Σ Factores)", data: subSerie.map((r) => getVal(r, "factor_bm_otros_mes")), backgroundColor: "#e63946", stack: "factores" },
+              { type: "line", label: "Variación BM Observada (ΔBM fin vs. fin)", data: subSerie.map((r) => getVal(r, "variacion_bm_mes")), borderColor: "#1c242b", borderWidth: 2.3, pointRadius: 2, spanGaps: false, order: 0 },
+              { type: "bar", label: "Sector Externo (BCRA id=47)", data: subSerie.map((r) => getVal(r, "factor_bm_externo_mes")), backgroundColor: "#1b4332", stack: "factores" },
+              { type: "bar", label: "Adelantos Transitorios al Tesoro", data: subSerie.map((r) => getVal(r, "factor_bm_adelantos_tesoro_mes")), backgroundColor: "#b8621b", stack: "factores" },
+              { type: "bar", label: "Transferencia de Utilidades al Tesoro (separada)", data: subSerie.map((r) => getVal(r, "factor_bm_utilidades_tesoro_mes")), backgroundColor: "#6b4c7a", stack: "factores" },
+              { type: "bar", label: "Operaciones Sistema Financiero (flujo neto)", data: subSerie.map((r) => getVal(r, "factor_bm_bcra_mes")), backgroundColor: "#1d4e89", stack: "factores" },
+              { type: "bar", label: "Residual / Otros (ΔBM - Σ Factores)", data: subSerie.map((r) => getVal(r, "factor_bm_otros_mes")), backgroundColor: "#9e2a2b", stack: "factores" },
             ],
           },
           options: baseOpts(false, true),
@@ -891,9 +1483,9 @@
           data: {
             labels,
             datasets: [
-              { label: "ΔBM Observada (fin vs. fin)", data: subSerie.map((r) => getVal(r, "variacion_bm_mes")), borderColor: "#111827", borderWidth: 2.4, spanGaps: false },
+              { label: "ΔBM Observada (fin vs. fin)", data: subSerie.map((r) => getVal(r, "variacion_bm_mes")), borderColor: "#1c242b", borderWidth: 2.4, spanGaps: false },
               { label: "Suma Factores Identificados + Residual", data: subSerie.map((r) => getVal(r, "verificacion_suma_bm_mes")), borderColor: "#2a9d8f", borderDash: [5, 4], borderWidth: 2.2, spanGaps: false },
-              { label: "Error de Cierre Contable ($)", data: subSerie.map((r) => getVal(r, "error_cierre_bm_mes")), borderColor: "#e63946", borderWidth: 1.6, spanGaps: false },
+              { label: "Error de Cierre Contable ($)", data: subSerie.map((r) => getVal(r, "error_cierre_bm_mes")), borderColor: "#9e2a2b", borderWidth: 1.6, spanGaps: false },
             ],
           },
           options: baseOpts(false),
@@ -912,8 +1504,8 @@
           data: {
             labels,
             datasets: [
-              { label: "Stock Consolidado LEBAC / LELIQ / Pases / LEFI ($)", data: subSerie.map((r) => getVal(r, "stock_reg_monetaria_fin")), borderColor: "#9b2226", borderWidth: 2.3, spanGaps: false },
-              { label: "Depósitos Gob. Nacional y otros en BCRA ($)", data: subSerie.map((r) => getVal(r, "depositos_gob_nac_bcra_fin")), borderColor: "#1d3557", borderWidth: 2.3, spanGaps: false },
+              { label: "Stock Consolidado LEBAC / LELIQ / Pases / LEFI ($)", data: subSerie.map((r) => getVal(r, "stock_reg_monetaria_fin")), borderColor: "#9e2a2b", borderWidth: 2.3, spanGaps: false },
+              { label: "Depósitos Gob. Nacional y otros en BCRA ($)", data: subSerie.map((r) => getVal(r, "depositos_gob_nac_bcra_fin")), borderColor: "#1d4e89", borderWidth: 2.3, spanGaps: false },
             ],
           },
           options: baseOpts(false),
@@ -923,7 +1515,7 @@
         causaFuente("depositos_gob_nac_bcra")
       );
 
-      // 4A. Resultado Fiscal 12m ($)
+      // 4A. Resultado Fiscal 12m ($) ($100 Taruca)
       dibujarChartOPlaceholder(
         "wrap-chart-fiscal-12m",
         "chart-fiscal-12m",
@@ -933,7 +1525,7 @@
             labels,
             datasets: [
               { label: "Resultado Primario SPN · Acumulado 12m ($)", data: subSerie.map((r) => getVal(r, "resultado_primario_spn_12m")), borderColor: "#1b4332", backgroundColor: "rgba(27,67,50,0.08)", fill: true, borderWidth: 2.4, spanGaps: false },
-              { label: "Resultado Financiero SPN · Acumulado 12m ($)", data: subSerie.map((r) => getVal(r, "resultado_financiero_spn_12m")), borderColor: "#e76f51", borderWidth: 2.2, spanGaps: false },
+              { label: "Resultado Financiero SPN · Acumulado 12m ($)", data: subSerie.map((r) => getVal(r, "resultado_financiero_spn_12m")), borderColor: "#6b4c7a", borderWidth: 2.2, spanGaps: false },
             ],
           },
           options: baseOpts(false),
@@ -953,7 +1545,7 @@
             labels,
             datasets: [
               { label: "Resultado Primario 12m (% PIB · Cierre Trimestral Oficial)", data: subSerie.map((r) => getVal(r, "resultado_primario_pib_trim_pct")), borderColor: "#1b4332", backgroundColor: "#1b4332", borderWidth: 2.4, pointRadius: 4, spanGaps: true },
-              { label: "Resultado Financiero 12m (% PIB · Cierre Trimestral Oficial)", data: subSerie.map((r) => getVal(r, "resultado_financiero_pib_trim_pct")), borderColor: "#9b2226", backgroundColor: "#9b2226", borderWidth: 2.2, pointRadius: 4, spanGaps: true },
+              { label: "Resultado Financiero 12m (% PIB · Cierre Trimestral Oficial)", data: subSerie.map((r) => getVal(r, "resultado_financiero_pib_trim_pct")), borderColor: "#6b4c7a", backgroundColor: "#6b4c7a", borderWidth: 2.2, pointRadius: 4, spanGaps: true },
               { label: "Primario 12m (% PIB · Trayectoria mensual EMAE×IPC)", data: subSerie.map((r) => getVal(r, "resultado_primario_pib_mensual_pct")), borderColor: "#52b788", borderDash: [4, 3], borderWidth: 1.6, pointRadius: 0, spanGaps: false },
             ],
           },
@@ -972,8 +1564,8 @@
           data: {
             labels,
             datasets: [
-              { type: "bar", label: "Colocaciones Deuda Pesos ($)", data: subSerie.map((r) => getVal(r, "colocaciones_deuda_pesos_mes")), backgroundColor: "rgba(69,123,157,0.78)", yAxisID: "y" },
-              { type: "bar", label: "Vencimientos Deuda Pesos ($)", data: subSerie.map((r) => getVal(r, "vencimientos_deuda_pesos_mes")), backgroundColor: "rgba(230,57,70,0.78)", yAxisID: "y" },
+              { type: "bar", label: "Colocaciones Deuda Pesos ($)", data: subSerie.map((r) => getVal(r, "colocaciones_deuda_pesos_mes")), backgroundColor: "rgba(61,90,128,0.78)", yAxisID: "y" },
+              { type: "bar", label: "Vencimientos Deuda Pesos ($)", data: subSerie.map((r) => getVal(r, "vencimientos_deuda_pesos_mes")), backgroundColor: "rgba(158,42,43,0.78)", yAxisID: "y" },
               { type: "line", label: "Ratio Refinanciamiento · Rollover (%)", data: subSerie.map((r) => getVal(r, "rollover_deuda_pesos_pct")), borderColor: "#1b4332", borderWidth: 2.4, pointRadius: 2.5, spanGaps: false, yAxisID: "y1" },
               { type: "line", label: "Umbral Rollover Neutro (100%)", data: subSerie.map((r) => (getVal(r, "rollover_deuda_pesos_pct") !== null ? 100 : null)), borderColor: "#6c757d", borderDash: [5, 5], borderWidth: 1.3, pointRadius: 0, yAxisID: "y1" },
             ],
@@ -1004,9 +1596,9 @@
           data: {
             labels,
             datasets: [
-              { label: "Tasa Fija (LECAPs / BONCAPs %)", data: subSerie.map((r) => getVal(r, "share_deuda_tasa_fija")), backgroundColor: "#1d3557", stack: "inst" },
-              { label: "Ajustable por CER (%)", data: subSerie.map((r) => getVal(r, "share_deuda_cer")), backgroundColor: "#2a9d8f", stack: "inst" },
-              { label: "Dólar Linked / Dual (%)", data: subSerie.map((r) => getVal(r, "share_deuda_dollar_linked")), backgroundColor: "#bc6c25", stack: "inst" },
+              { label: "Tasa Fija (LECAPs / BONCAPs %)", data: subSerie.map((r) => getVal(r, "share_deuda_tasa_fija")), backgroundColor: "#1d4e89", stack: "inst" },
+              { label: "Ajustable por CER (%)", data: subSerie.map((r) => getVal(r, "share_deuda_cer")), backgroundColor: "#6b4c7a", stack: "inst" },
+              { label: "Dólar Linked / Dual (%)", data: subSerie.map((r) => getVal(r, "share_deuda_dollar_linked")), backgroundColor: "#b8621b", stack: "inst" },
             ],
           },
           options: baseOpts(true, true),
@@ -1024,10 +1616,10 @@
           data: {
             labels,
             datasets: [
-              { type: "bar", label: "Absorción Entidades Financieras / Bancos ($)", data: subSerie.map((r) => getVal(r, "absorcion_bancos_neta_mes")), backgroundColor: "#1d3557", stack: "ten" },
-              { type: "bar", label: "Absorción / Compras BCRA ($)", data: subSerie.map((r) => getVal(r, "absorcion_bcra_neta_mes")), backgroundColor: "#e63946", stack: "ten" },
-              { type: "bar", label: "Absorción Sector Privado / Otros ($)", data: subSerie.map((r) => getVal(r, "absorcion_privados_neta_mes")), backgroundColor: "#2d6a4f", stack: "ten" },
-              { type: "line", label: "Var. Depósitos Gob. Nacional en BCRA (Esterilización $)", data: subSerie.map((r) => getVal(r, "esterilizacion_fiscal_bcra_mes")), borderColor: "#bc6c25", borderWidth: 2.3, pointRadius: 2, spanGaps: false, order: 0 },
+              { type: "bar", label: "Absorción Entidades Financieras / Bancos ($)", data: subSerie.map((r) => getVal(r, "absorcion_bancos_neta_mes")), backgroundColor: "#3d5a80", stack: "ten" },
+              { type: "bar", label: "Absorción / Compras BCRA ($)", data: subSerie.map((r) => getVal(r, "absorcion_bcra_neta_mes")), backgroundColor: "#9e2a2b", stack: "ten" },
+              { type: "bar", label: "Absorción Sector Privado / Otros ($)", data: subSerie.map((r) => getVal(r, "absorcion_privados_neta_mes")), backgroundColor: "#1b4332", stack: "ten" },
+              { type: "line", label: "Var. Depósitos Gob. Nacional en BCRA (Esterilización $)", data: subSerie.map((r) => getVal(r, "esterilizacion_fiscal_bcra_mes")), borderColor: "#b8621b", borderWidth: 2.3, pointRadius: 2, spanGaps: false, order: 0 },
             ],
           },
           options: baseOpts(false, true),
@@ -1037,7 +1629,7 @@
         `${causaFuente("titulos_publicos_bancos")} | ${causaFuente("deuda_tenedores_privados")}`
       );
 
-      // 5A. Demanda de dinero real y salario real total
+      // 5A. Demanda de dinero real y salario real total ($50 Cóndor)
       document.getElementById("title-demanda-dinero").textContent =
         `Demanda de Dinero Real (M2 y M3 Privado) y Salario Real Total (Base ${fmtFecha(baseFecha)} = 100)`;
 
@@ -1050,8 +1642,8 @@
             labels,
             datasets: [
               { label: "M2 Privado Real (Índice)", data: getSerieRebased(rawData, subSerie, "m2_priv_real", baseFecha), borderColor: "#1b4332", borderWidth: 2.4, spanGaps: false },
-              { label: "M3 Privado Real (Índice)", data: getSerieRebased(rawData, subSerie, "m3_priv_real", baseFecha), borderColor: "#2d6a4f", borderDash: [5, 3], borderWidth: 2.1, spanGaps: false },
-              { label: "Salario Real Total (INDEC · incluye sector no registrado)", data: getSerieRebased(rawData, subSerie, "salario_real_total", baseFecha), borderColor: "#bc6c25", borderWidth: 2.0, spanGaps: false },
+              { label: "M3 Privado Real (Índice)", data: getSerieRebased(rawData, subSerie, "m3_priv_real", baseFecha), borderColor: "#3d5a80", borderDash: [5, 3], borderWidth: 2.1, spanGaps: false },
+              { label: "Salario Real Total (INDEC · incluye sector no registrado)", data: getSerieRebased(rawData, subSerie, "salario_real_total", baseFecha), borderColor: "#b8621b", borderWidth: 2.0, spanGaps: false },
             ],
           },
           options: baseOpts(false),
@@ -1070,8 +1662,8 @@
           data: {
             labels,
             datasets: [
-              { label: "Velocidad Trimestral Genuina (PIB Nominal Anualizado / M2 Privado)", data: subSerie.map((r) => getVal(r, "velocidad_pib_m2")), borderColor: "#9b2226", backgroundColor: "#9b2226", borderWidth: 2.3, pointRadius: 4, spanGaps: true, yAxisID: "y" },
-              { label: `Proxy Mensual EMAE / M2 Real (Índice Base ${fmtFecha(baseFecha)}=100)`, data: getSerieRebased(rawData, subSerie, "velocidad_circulacion_m2", baseFecha), borderColor: "#1d3557", borderDash: [4, 3], borderWidth: 2.0, pointRadius: 1.5, spanGaps: false, yAxisID: "y1" },
+              { label: "Velocidad Trimestral Genuina (PIB Nominal Anualizado / M2 Privado)", data: subSerie.map((r) => getVal(r, "velocidad_pib_m2")), borderColor: "#9e2a2b", backgroundColor: "#9e2a2b", borderWidth: 2.3, pointRadius: 4, spanGaps: true, yAxisID: "y" },
+              { label: `Proxy Mensual EMAE / M2 Real (Índice Base ${fmtFecha(baseFecha)}=100)`, data: getSerieRebased(rawData, subSerie, "velocidad_circulacion_m2", baseFecha), borderColor: "#3d5a80", borderDash: [4, 3], borderWidth: 2.0, pointRadius: 1.5, spanGaps: false, yAxisID: "y1" },
             ],
           },
           options: {
@@ -1100,8 +1692,8 @@
           data: {
             labels,
             datasets: [
-              { label: "BADLAR Bancos Privados (% TNA · 2018–presente)", data: subSerie.map((r) => getVal(r, "tasa_badlar_prom")), borderColor: "#1d3557", borderWidth: 2.2, spanGaps: false },
-              { label: "TAMAR Bancos Privados (% TNA · desde oct-2024)", data: subSerie.map((r) => getVal(r, "tasa_tamar_prom")), borderColor: "#9b2226", borderWidth: 2.4, spanGaps: false },
+              { label: "BADLAR Bancos Privados (% TNA · 2018–presente)", data: subSerie.map((r) => getVal(r, "tasa_badlar_prom")), borderColor: "#3d5a80", borderWidth: 2.2, spanGaps: false },
+              { label: "TAMAR Bancos Privados (% TNA · desde oct-2024)", data: subSerie.map((r) => getVal(r, "tasa_tamar_prom")), borderColor: "#9e2a2b", borderWidth: 2.4, spanGaps: false },
             ],
           },
           options: baseOpts(true),
@@ -1120,11 +1712,11 @@
           data: {
             labels,
             datasets: [
-              { label: "BADLAR Real Ex Post · Media Móvil 3m (% TEA)", data: subSerie.map((r) => getVal(r, "badlar_real_ma3_tea")), borderColor: "#1d3557", borderWidth: 2.2, spanGaps: false },
+              { label: "BADLAR Real Ex Post · Media Móvil 3m (% TEA)", data: subSerie.map((r) => getVal(r, "badlar_real_ma3_tea")), borderColor: "#3d5a80", borderWidth: 2.2, spanGaps: false },
               { label: "TAMAR Real Ex Post · Media Móvil 3m (% TEA)", data: subSerie.map((r) => getVal(r, "tamar_real_ma3_tea")), borderColor: "#1b4332", borderWidth: 2.5, spanGaps: false },
-              { label: "BADLAR Real Ex Post Interanual (% EA · arrastre 12m)", data: subSerie.map((r) => getVal(r, "badlar_real_interanual")), borderColor: "#bc6c25", borderDash: [5, 3], borderWidth: 1.9, spanGaps: false },
-              { label: "TAMAR Real Ex Ante 12m (TEA vs. REM 12m mes t, % EA)", data: subSerie.map((r) => getVal(r, "tamar_real_exante_12m")), borderColor: "#9b2226", borderDash: [3, 3], borderWidth: 2.1, spanGaps: false },
-              { label: "TAMAR Real Ex Ante 1m (TEA vs. REM 1m mes t, % TEA)", data: subSerie.map((r) => getVal(r, "tamar_real_exante_1m_tea")), borderColor: "#2563eb", borderDash: [2, 2], borderWidth: 1.9, spanGaps: false },
+              { label: "BADLAR Real Ex Post Interanual (% EA · arrastre 12m)", data: subSerie.map((r) => getVal(r, "badlar_real_interanual")), borderColor: "#b8621b", borderDash: [5, 3], borderWidth: 1.9, spanGaps: false },
+              { label: "TAMAR Real Ex Ante 12m (TEA vs. REM 12m mes t, % EA)", data: subSerie.map((r) => getVal(r, "tamar_real_exante_12m")), borderColor: "#9e2a2b", borderDash: [3, 3], borderWidth: 2.1, spanGaps: false },
+              { label: "TAMAR Real Ex Ante 1m (TEA vs. REM 1m mes t, % TEA)", data: subSerie.map((r) => getVal(r, "tamar_real_exante_1m_tea")), borderColor: "#6b4c7a", borderDash: [2, 2], borderWidth: 1.9, spanGaps: false },
             ],
           },
           options: baseOpts(true),
@@ -1143,9 +1735,9 @@
           data: {
             labels,
             datasets: [
-              { label: "Depósitos a la Vista (% total privado $)", data: subSerie.map((r) => getVal(r, "share_vista_dep_privados")), borderColor: "#1d3557", borderWidth: 2.2, spanGaps: false },
-              { label: "Depósitos a Plazo Fijo (% total privado $)", data: subSerie.map((r) => getVal(r, "share_plazo_dep_privados")), borderColor: "#e76f51", borderWidth: 2.2, spanGaps: false },
-              { label: "Ratio Préstamos / Depósitos Privados ($)", data: subSerie.map((r) => getVal(r, "prestamos_sobre_depositos_privados")), borderColor: "#2a9d8f", borderDash: [4, 3], borderWidth: 2.2, spanGaps: false },
+              { label: "Depósitos a la Vista (% total privado $)", data: subSerie.map((r) => getVal(r, "share_vista_dep_privados")), borderColor: "#3d5a80", borderWidth: 2.2, spanGaps: false },
+              { label: "Depósitos a Plazo Fijo (% total privado $)", data: subSerie.map((r) => getVal(r, "share_plazo_dep_privados")), borderColor: "#b8621b", borderWidth: 2.2, spanGaps: false },
+              { label: "Ratio Préstamos / Depósitos Privados ($)", data: subSerie.map((r) => getVal(r, "prestamos_sobre_depositos_privados")), borderColor: "#1b4332", borderDash: [4, 3], borderWidth: 2.2, spanGaps: false },
             ],
           },
           options: baseOpts(true),
@@ -1160,15 +1752,25 @@
       const contenedor = document.getElementById("timeline-regimenes");
       if (!contenedor || !Array.isArray(regimenes)) return;
 
+      const faunaOrden = [
+        { tag: "$20 · Guanaco (Patagonia)", color: "#9e2a2b", soft: "#f9ebeb" },
+        { tag: "$50 · Cóndor Andino (Cordillera)", color: "#3d5a80", soft: "#ebf1f6" },
+        { tag: "$100 · Taruca (Noroeste)", color: "#6b4c7a", soft: "#f3edf6" },
+        { tag: "$200 · Ballena Franca (Mar Argentino)", color: "#1d4e89", soft: "#e8f0f9" },
+        { tag: "$500 · Yaguareté (Noreste)", color: "#1b4332", soft: "#e8f3ee" },
+        { tag: "$1.000 · Hornero (Reg. Pampeana)", color: "#b8621b", soft: "#fbf0e4" },
+      ];
+
       contenedor.innerHTML = regimenes
         .slice()
         .reverse()
-        .map((r) => {
+        .map((r, idx) => {
+          const fStyle = faunaOrden[idx % faunaOrden.length];
           const finLabel = r.fin ? r.fin : "Vigente";
           const hitosHtml = Array.isArray(r.hitos_puntuales)
             ? `
-              <div style="margin-top:10px; padding:10px 12px; background:#f8fafc; border-radius:6px; border:1px solid #e2e8f0;">
-                <strong style="font-size:0.84rem; color:#1d3557; display:block; margin-bottom:6px;">Hitos puntuales y cambios regulatorios dentro del régimen:</strong>
+              <div style="margin-top:10px; padding:10px 12px; background:var(--paper-tint); border-radius:6px; border:1px solid var(--border-engraved);">
+                <strong style="font-size:0.84rem; color:#1c242b; display:block; margin-bottom:6px;">Hitos puntuales y cambios regulatorios dentro del régimen:</strong>
                 <ul style="margin:0 0 0 18px; padding:0; font-size:0.84rem; color:#334e68;">
                   ${r.hitos_puntuales
                     .map((h) => `<li><strong>${h.fecha}:</strong> ${h.evento} <em>(${h.norma})</em></li>`)
@@ -1179,14 +1781,19 @@
             : "";
 
           return `
-            <article style="border-left: 4px solid #1b4332; padding: 14px 16px; margin-bottom: 12px; background: #fff; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.06);">
+            <article style="border: 1px solid var(--border-engraved); border-left: 5px solid ${fStyle.color}; padding: 14px 16px; margin-bottom: 12px; background: var(--paper-card); border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
               <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                <strong style="font-size:1.02rem; color:#1b4332;">${r.titulo}</strong>
-                <span style="font-size:0.82rem; background:#e9f5ef; color:#1b4332; padding:2px 8px; border-radius:4px; font-weight:600;">
-                  ${r.inicio} → ${finLabel}
-                </span>
+                <strong style="font-size:1.02rem; color:${fStyle.color};">${r.titulo}</strong>
+                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                  <span style="font-size:0.75rem; background:${fStyle.soft}; color:${fStyle.color}; padding:2px 8px; border-radius:999px; font-weight:700; border:1px solid ${fStyle.color};">
+                    ${fStyle.tag}
+                  </span>
+                  <span style="font-size:0.8rem; background:var(--paper-tint); color:var(--ink); padding:2px 8px; border-radius:4px; font-weight:700; border:1px solid var(--border-engraved);">
+                    ${r.inicio} → ${finLabel}
+                  </span>
+                </div>
               </div>
-              <ul style="margin:10px 0 6px 18px; padding:0; font-size:0.9rem; line-height:1.45; color:#2b2d42;">
+              <ul style="margin:10px 0 6px 18px; padding:0; font-size:0.89rem; line-height:1.45; color:#2b2d42;">
                 <li><strong>Instrumento principal:</strong> ${r.instrumento_principal}</li>
                 <li><strong>Tasa de referencia:</strong> ${r.tasa_referencia}</li>
                 <li><strong>Encajes:</strong> ${r.encajes}</li>
@@ -1194,7 +1801,7 @@
                 <li><strong>Esterilización:</strong> ${r.mecanismo_esterilizacion}</li>
               </ul>
               ${hitosHtml}
-              <div style="font-size:0.78rem; color:#5c677d; margin-top:8px;">
+              <div style="font-size:0.78rem; color:#52606d; margin-top:8px;">
                 <strong>Fuente oficial:</strong> ${r.fuente_oficial}
               </div>
             </article>
