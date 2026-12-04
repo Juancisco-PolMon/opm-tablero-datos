@@ -1,28 +1,30 @@
-variable,definicion,formula,unidad,universo,fuente
-fecha,Primer día de cada mes (YYYY-MM-DD),t,Fecha,Calendario mensual,Panel OPM
-mes_parcial,True si falta algún insumo clave en el mes,any(isna),Booleano,Insumos clave,ETL OPM
-colchon_tesoro_bm,Depósitos Gobierno Nacional en BCRA / Base Monetaria,Dep_Gob_fin / BM_fin * 100,%,Stocks fin de mes,BCRA
-m2_priv_real,M2 Privado deflactado por IPC Nacional,(M2_priv_prom / IPC) base 100,Índice,Sector privado,BCRA / INDEC
-bm_real,Base Monetaria deflactada por IPC Nacional,(BM_prom / IPC) base 100,Índice,BCRA,BCRA / INDEC
-credito_priv_real,Préstamos al sector privado en $ deflactados por IPC,(Prestamos_priv / IPC) base 100,Índice,Sector privado,BCRA / INDEC
-prestamos_sobre_depositos_privados,Préstamos sector privado en $ / Depósitos sector privado en $ (Stata: prest_sobre_dep_priv),Prestamos_priv_prom / Dep_priv_prom * 100,%,Sector privado no financiero,BCRA
-tasa_plazo_fijo_prom,TAMAR pura sin empalme histórico (promedio mensual),Promedio mensual diario,% TNA,Plazo fijo mayorista,BCRA
-tamar_real_mensual_tna,Tasa real mensual TAMAR anualizada linealmente (TNA eq.),((1+i_m)/(1+pi_m)-1)*12*100,% TNA eq.,TAMAR / IPC,BCRA / INDEC
-tamar_real_mensual_tea,Tasa real mensual TAMAR capitalizada (TEA),(((1+i_m)/(1+pi_m))^12 - 1)*100,% TEA,TAMAR / IPC,BCRA / INDEC
-tamar_real_ma3_tna,Media móvil 3 meses de tasa real mensual TAMAR (TNA eq.),Rolling(3).mean(),% TNA eq.,TAMAR / IPC,BCRA / INDEC
-tamar_real_interanual,Tasa efectiva anual TAMAR vs. inflación interanual 12m,((1+i_ea)/(1+pi_12m)-1)*100,% EA,TAMAR / IPC,BCRA / INDEC
-tamar_real_exante,Tasa efectiva anual TAMAR vs. REM 12m (NaN sin REM),((1+i_ea)/(1+rem_12m)-1)*100,% EA,TAMAR / REM,BCRA
-adelantos_real_ma3_tna,Media móvil 3 meses de tasa real de adelantos (TNA eq.),Rolling(3).mean(),% TNA eq.,Adelantos / IPC,BCRA / INDEC
-salario_real_registrado,Índice de salarios sector privado registrado deflactado por IPC,(Sal_reg / IPC) base 100,Índice,Sector privado registrado,INDEC
-tcr_bilateral_eeuu,Tipo de cambio real bilateral Argentina–EE.UU.,(TC_may * CPIAUCSL / IPC_AR) base 100,Índice,Bilateral EE.UU.,BCRA / INDEC / FRED
-tc_mayorista_deflactado_ipc,TC mayorista deflactado por IPC argentino (sin precios externos),(TC_may / IPC_AR) base 100,Índice,Doméstico,BCRA / INDEC
-itcrm_prom,ITCRM oficial BCRA (o proxy explícito según itcrm_metodo),Según itcrm_metodo,Índice,Multilateral / Proxy,BCRA / OPM
-ratio_bienes_servicios,Cociente entre niveles de IPC Bienes e IPC Servicios,(IPC_Bienes / IPC_Servicios) base 100,Índice,Total Nacional,INDEC
-factor_bm_externo_mes,Variación mensual de BM explicada por sector externo (+ expansión / - absorción),Suma flujos mensuales,Millones de $,BCRA,BCRA
-factor_bm_adelantos_tesoro_mes,Variación mensual de BM por adelantos transitorios al Tesoro (+ expansión),Suma flujos mensuales,Millones de $,BCRA / Tesoro,BCRA
-factor_bm_bcra_mes,Variación mensual de BM por operaciones con el sistema financiero (+ expansión / - absorción),Suma flujos mensuales,Millones de $,BCRA,BCRA
-cobertura_factores_bm,Cantidad de factores principales de BM disponibles en el mes (0 a 3),Conteo no nulos,Entero,Control calidad,ETL OPM
-conciliacion_bm_completa,True solo si dBM y los 3 factores principales están observados,cobertura == 3,Booleano,Control calidad,ETL OPM
-factor_bm_otros_mes,Residual de conciliación de BM (solo calculado si conciliacion_bm_completa=True),dBM - (Ext + Adel + BCRA),Millones de $,BCRA,ETL OPM
-brecha_ccl,Brecha cambiaria entre Dólar CCL y TC Mayorista,(CCL / TC_may - 1)*100,%,Mercado / MULC,Mercado / BCRA
-brecha_mep,Brecha cambiaria entre Dólar MEP y TC Mayorista,(MEP / TC_may - 1)*100,%,Mercado / MULC,Mercado / BCRA
+variable,definicion,formula,unidad,moneda,clasificacion,universo,fuente,id_oficial,cobertura_temporal,notas_metodologicas
+fecha,Primer día de cada mes (YYYY-MM-DD),t,Fecha,Calendario,Fecha,Calendario mensual,Panel OPM,N/A,2018-01-01 - vigente,Índice temporal continuo
+mes_parcial,True si falta algún insumo clave en el mes,any(isna),Booleano,N/A,Control,Insumos clave,ETL OPM,N/A,2018-01-01 - vigente,Bandera de completitud mensual
+indice_salarios_priv_reg,Índice de salarios del sector privado registrado,Serie oficial INDEC,Índice (Oct 2016=100),ARS,Índice,Trabajadores privados registrados (SIPA),INDEC,NO_VERIFICADO,Sin datos disponibles,Excluye sector público y no registrado
+salario_real_priv_reg,Salario real del sector privado registrado,(Sal_priv_reg / IPC) base 100,Índice (Inicio=100),ARS constantes,Índice,Trabajadores privados registrados (SIPA),INDEC,NO_VERIFICADO,Sin datos disponibles,Calculado solo en meses con ambos datos sin imputación
+depositos_gob_nac_bcra_fin,Depósitos del Gobierno Nacional y otros en BCRA (fin de mes),Saldo fin de mes en pesos,Millones de $,ARS,Stock,BCRA — Gobierno Nacional y otros entes públicos nacionales,BCRA,300.1_AP_PAS_DEPROS_0_M_30,2018-01-01 a 2025-10-01,"DatosGob (300.1_AP_PAS_DEPROS_0_M_30: ap_pas_depositos_gob_nac_otros [convertido explícitamen) | Cobertura institucional: el BCRA publica el rubro agregado 'Depósitos del Gobierno Nacional y otros' (Nota 4.11 Estados Contables), que incluye cuentas del Tesoro Nacional y de otros organismos públicos nacionales en el BCRA."
+colchon_tesoro_bm,Depósitos Gobierno Nacional y otros en BCRA / Base Monetaria,Dep_Gob_Nac_fin / BM_fin * 100,%,Adimensional (%),Ratio,Stocks fin de mes,BCRA,300.1_AP_PAS_DEPROS_0_M_30,2018-01-01 a 2025-10-01,No aísla exclusivamente la cuenta del Tesoro Nacional por cobertura de fuente oficial
+variacion_depositos_gob_nac_mes,Variación mensual de depósitos del Gobierno Nacional y otros en BCRA,Dep_Gob_Nac_fin(t) - Dep_Gob_Nac_fin(t-1),Millones de $,ARS,Flujo derivado,Stock fin de mes,BCRA,300.1_AP_PAS_DEPROS_0_M_30,2018-01-01 a 2025-10-01,Variación de saldo en pesos (+ aumento de depósitos)
+m2_priv_real,M2 Privado deflactado por IPC Nacional,(M2_priv_prom / IPC) base 100,Índice (Inicio=100),ARS constantes,Índice,Sector privado no financiero,BCRA / INDEC,DERIVADA,2018-01-01 - vigente,Promedio mensual deflactado
+m2_sobre_emae,Ratio M2 privado real / EMAE desestacionalizado,(M2_priv_real / EMAE_se) base 100,Índice (Inicio=100),Adimensional,Ratio,Demanda real relativa de dinero,BCRA / INDEC,DERIVADA,2018-01-01 - vigente,Indicador descriptivo de saldos reales por unidad de actividad
+velocidad_circulacion_proxy,Proxy inversa de saldos reales sobre actividad (EMAE / M2 real),(EMAE_se / M2_priv_real) base 100,Índice (Inicio=100),Adimensional,Ratio,Velocidad de circulación proxy,BCRA / INDEC,DERIVADA,2018-01-01 - vigente,"Indicador descriptivo, no medición directa de equilibrio"
+bm_real,Base Monetaria deflactada por IPC Nacional,(BM_prom / IPC) base 100,Índice (Inicio=100),ARS constantes,Índice,BCRA,BCRA / INDEC,DERIVADA,2018-01-01 - vigente,Promedio mensual deflactado
+credito_priv_real,Préstamos al sector privado en $ deflactados por IPC,(Prestamos_priv / IPC) base 100,Índice (Inicio=100),ARS constantes,Índice,Sector privado no financiero,BCRA / INDEC,DERIVADA,2018-01-01 - vigente,Promedio mensual deflactado
+prestamos_sobre_depositos_privados,Préstamos sector privado en $ / Depósitos sector privado en $,Prestamos_priv_prom / Dep_priv_prom * 100,%,Adimensional (%),Ratio,Sector privado no financiero,BCRA,RATIO_PREST_DEP_PRIV,Sin datos disponibles,"Último período común: N/D (Préstamos: 2026-11, Depósitos: N/D)."
+tasa_plazo_fijo_prom,TAMAR pura sin empalme histórico (promedio mensual),Promedio mensual diario,% TNA,ARS,Tasa,Plazo fijo mayorista,BCRA,136,2024-10-01 a 2026-12-01,Sin empalme histórico BADLAR
+tamar_real_mensual_tna,Tasa real mensual TAMAR anualizada linealmente (TNA eq.),((1+i_m)/(1+pi_m)-1)*12*100,% TNA eq.,ARS constantes,Tasa real,TAMAR / IPC,BCRA / INDEC,DERIVADA,2024-10-01 - vigente,Anualización lineal de tasa real efectiva mensual
+tamar_real_mensual_tea,Tasa real mensual TAMAR capitalizada (TEA),(((1+i_m)/(1+pi_m))^12 - 1)*100,% TEA,ARS constantes,Tasa real,TAMAR / IPC,BCRA / INDEC,DERIVADA,2024-10-01 - vigente,Capitalización compuesta a 12 meses
+tamar_real_interanual,Tasa efectiva anual TAMAR vs. inflación interanual 12m,((1+i_ea)/(1+pi_12m)-1)*100,% EA,ARS constantes,Tasa real,TAMAR / IPC,BCRA / INDEC,DERIVADA,2024-10-01 - vigente,Horizonte homogéneo de 12 meses
+tamar_real_exante,Tasa efectiva anual TAMAR vs. REM 12m (NaN sin REM),((1+i_ea)/(1+rem_12m)-1)*100,% EA,ARS constantes,Tasa real ex ante,TAMAR / REM,BCRA,DERIVADA,Según REM,No sustituye expectativas faltantes por inflación observada
+tcr_bilateral_eeuu,Tipo de cambio real bilateral Argentina–EE.UU.,(TC_may * IPC_EEUU / IPC_AR) base 100,Índice (Inicio=100),Índice real,Índice,Bilateral EE.UU.,BCRA / INDEC / BLS,PROXY_TCR_BILATERAL_EEUU,2018-01-01 - vigente,Utiliza evolución efectiva del IPC EE.UU.
+tc_mayorista_deflactado_ipc,TC mayorista deflactado por IPC argentino (sin precios externos),(TC_may / IPC_AR) base 100,Índice (Inicio=100),Índice deflactado,Índice,Doméstico,BCRA / INDEC,TC_DEFLACTADO_IPC_AR,2018-01-01 - vigente,No incorpora precios externos
+itcrm_prom,ITCRM oficial BCRA (o proxy explícito según itcrm_metodo),Según itcrm_metodo,Índice,Índice real,Índice,Multilateral / Proxy,BCRA / OPM,116.4_TCRZE_2015_D_36_4,2018-01-01 a 2026-01-01,DatosGob (116.4_TCRZE_2015_D_36_4: tipo_cambio_real_multilateral_actual)
+factor_bm_externo_mes,Variación mensual de BM explicada por sector externo (+ expansión / - absorción),Suma flujos mensuales,Millones de $,ARS,Flujo,BCRA,BCRA,47,2018-01-01 a 2026-11-01,Convención: + expansión / - absorción
+factor_bm_adelantos_tesoro_mes,Variación mensual de BM por adelantos transitorios al Tesoro (+ expansión),Suma flujos mensuales,Millones de $,ARS,Flujo,BCRA / Tesoro,BCRA,49,2018-01-01 a 2026-11-01,Solo adelantos transitorios
+factor_bm_bcra_mes,Variación mensual de BM por operaciones con el sistema financiero (+ expansión / - absorción),Suma flujos mensuales,Millones de $,ARS,Flujo,BCRA,BCRA,334.2_SIST_FINANIVO__24,2018-01-01 a 2026-04-01,Excluye saldos/stocks de LEFI
+cobertura_factores_bm,Cantidad de factores principales de BM disponibles en el mes (0 a 3),Conteo no nulos,Entero,Adimensional,Control,Control calidad,ETL OPM,N/A,2018-01-01 - vigente,Exige 3/3 para conciliación completa
+conciliacion_bm_completa,True solo si dBM y los 3 factores principales están observados,cobertura == 3,Booleano,N/A,Control,Control calidad,ETL OPM,N/A,2018-01-01 - vigente,Impide imputación automática con cero
+factor_bm_otros_mes,Residual de conciliación de BM (solo calculado si conciliacion_bm_completa=True),dBM - (Ext + Adel + BCRA),Millones de $,ARS,Flujo residual,BCRA,ETL OPM,N/A,Según disponibilidad,NaN cuando falta algún factor primario
+brecha_ccl,Brecha cambiaria entre Dólar CCL y TC Mayorista,(CCL / TC_may - 1)*100,%,Adimensional (%),Ratio,Mercado / MULC,Mercado / BCRA,CCL_MEP_ARGENTINADATOS,2018-01-01 a 2026-12-01,Cotización venta
+brecha_mep,Brecha cambiaria entre Dólar MEP y TC Mayorista,(MEP / TC_may - 1)*100,%,Adimensional (%),Ratio,Mercado / MULC,Mercado / BCRA,CCL_MEP_ARGENTINADATOS,2018-01-01 a 2026-12-01,Cotización venta
