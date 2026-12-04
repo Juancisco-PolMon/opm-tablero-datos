@@ -1655,6 +1655,14 @@ def build_observatorio_dataset(start_date: str = "2018-01-01"):
             "ADVERTENCIA conciliación BM: ningún mes cuenta con los 3 factores primarios simultáneamente; "
             "el residual (factor_bm_otros_mes) se mantiene en NaN para no absorber factores no observados."
         )
+        # En el bucle de SERIES_BCRA_CONFIG, al evaluar nombre == "depositos_gob_nac_bcra":
+if nombre == "depositos_gob_nac_bcra":
+    estado_serie = "advertencia"
+    nota_extra = (
+        f"{origen} | Cobertura institucional: el BCRA publica el rubro agregado "
+        "'Depósitos del Gobierno Nacional y otros' (Nota 4.11 Estados Contables), que incluye "
+        "cuentas del Tesoro Nacional y de otros organismos públicos nacionales en el BCRA."
+    )
 
     # Marca de mes parcial
     insumos_clave = ["base_monetaria_fin", "m2_privado_fin", "ipc_general", "reservas_brutas_fin"]
