@@ -1,10 +1,10 @@
 import json
 import math
 import os
-import re
 import ssl
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import quote
 
 import numpy as np
 import pandas as pd
@@ -14,7 +14,7 @@ from requests.adapters import HTTPAdapter
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-VERSION_METODOLOGIA = "OPM v3.2 · Balance Contable BCRA, Reservas Netas FMI & Conciliación BM"
+VERSION_METODOLOGIA = "OPM v3.3 · Multi-Fuente Blindado, Balance Contable BCRA & Reservas Netas"
 FECHA_INICIO = "2018-01-01"
 
 OUTPUT_JSON = Path("opm_tablero.json")
@@ -39,7 +39,7 @@ def crear_sesion() -> requests.Session:
     s = requests.Session()
     s.headers.update(
         {
-            "User-Agent": "Mozilla/5.0 (compatible; OPM-UNLa-Bot/3.2)",
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
             "Accept": "application/json, text/plain, */*",
         }
     )
@@ -53,25 +53,58 @@ SESSION = crear_sesion()
 
 
 # ==============================================================================
-# CONECTORES OFICIALES (BCRA API v3.0 / v2.0, DATOS ARGENTINA, ARGENTINADATOS)
+# CONECTORES MULTI-FUENTE (BCRA PAGINADO + DATOS ARGENTINA + ARGENTINADATOS)
 # ==============================================================================
 
 def fetch_bcra_variable(var_id: int, desde: str = FECHA_INICIO) -> pd.Series:
-    """Descarga una variable diaria de la API oficial del BCRA (v3.0 con fallback v2.0)."""
+    """
+    Descarga una variable de la API oficial del BCRA:
+    1) v3.0 con paginación (limit=1000, offset) para evitar error HTTP 400 por límite excedido.
+    2) Fallback a v2.0 datosvariable.
+    """
     hasta = datetime.now().strftime("%Y-%m-%d")
-    urls = [
-        f"https://api.bcra.gob.ar/estadisticas/v3.0/monetarias/{var_id}?desde={desde}&hasta={hasta}&limit=3000",
-        f"https://api.bcra.gob.ar/estadisticas/v2.0/datosvariable/{var_id}/{desde}/{hasta}",
-    ]
-    for url in urls:
+
+    # Intento 1: API BCRA v3.0 paginada
+    fechas_v3: list[pd.Timestamp] = []
+    valores_v3: list[float] = []
+    offset = 0
+    limit = 1000
+    for _ in range(10):
+        url_v3 = (
+            f"https://api.bcra.gob.ar/estadisticas/v3.0/monetarias/{var_id}"
+            f"?desde={desde}&hasta={hasta}&limit={limit}&offset={offset}"
+        )
         try:
-            r = SESSION.get(url, timeout=20, verify=False)
+            r = SESSION.get(url_v3, timeout=18, verify=False)
             if r.status_code != 200:
-                continue
+                break
             payload = r.json()
             results = payload.get("results", payload if isinstance(payload, list) else [])
             if not results:
-                continue
+                break
+            for item in results:
+                f_str = item.get("fecha") or item.get("date")
+                v_num = item.get("valor") if "valor" in item else item.get("value")
+                if f_str is not None and v_num is not None:
+                    fechas_v3.append(pd.to_datetime(f_str))
+                    valores_v3.append(float(v_num))
+            if len(results) < limit:
+                break
+            offset += limit
+        except Exception:
+            break
+
+    if fechas_v3:
+        s = pd.Series(valores_v3, index=pd.DatetimeIndex(fechas_v3)).sort_index()
+        return s[~s.index.duplicated(keep="last")]
+
+    # Intento 2: API BCRA v2.0
+    url_v2 = f"https://api.bcra.gob.ar/estadisticas/v2.0/datosvariable/{var_id}/{desde}/{hasta}"
+    try:
+        r = SESSION.get(url_v2, timeout=18, verify=False)
+        if r.status_code == 200:
+            payload = r.json()
+            results = payload.get("results", payload if isinstance(payload, list) else [])
             fechas = []
             valores = []
             for item in results:
@@ -82,21 +115,21 @@ def fetch_bcra_variable(var_id: int, desde: str = FECHA_INICIO) -> pd.Series:
                     valores.append(float(v_num))
             if fechas:
                 s = pd.Series(valores, index=pd.DatetimeIndex(fechas)).sort_index()
-                s = s[~s.index.duplicated(keep="last")]
-                return s
-        except Exception:
-            continue
+                return s[~s.index.duplicated(keep="last")]
+    except Exception:
+        pass
+
     return pd.Series(dtype=float)
 
 
-def fetch_datos_argentina(series_id: str, start_date: str = FECHA_INICIO) -> pd.Series:
-    """Descarga una serie de apis.datos.gob.ar."""
+def fetch_datos_argentina_id(series_id: str, start_date: str = FECHA_INICIO) -> pd.Series:
+    """Descarga una serie puntual de apis.datos.gob.ar."""
     url = (
         f"https://apis.datos.gob.ar/series/api/series/"
         f"?ids={series_id}&start_date={start_date}&limit=5000&format=json"
     )
     try:
-        r = SESSION.get(url, timeout=20, verify=False)
+        r = SESSION.get(url, timeout=18, verify=False)
         if r.status_code != 200:
             return pd.Series(dtype=float)
         data = r.json().get("data", [])
@@ -107,17 +140,48 @@ def fetch_datos_argentina(series_id: str, start_date: str = FECHA_INICIO) -> pd.
         if not fechas:
             return pd.Series(dtype=float)
         s = pd.Series(valores, index=pd.DatetimeIndex(fechas)).sort_index()
-        s = s[~s.index.duplicated(keep="last")]
-        return s
+        return s[~s.index.duplicated(keep="last")]
     except Exception:
         return pd.Series(dtype=float)
 
 
+def fetch_datos_argentina_multi(
+    ids_candidatos: list[str],
+    query_busqueda: str | None = None,
+    start_date: str = FECHA_INICIO,
+) -> tuple[pd.Series, str | None]:
+    """
+    Prueba múltiples IDs candidatos en Datos Argentina y, si ninguno responde,
+    busca dinámicamente el mejor series_id en el catálogo oficial.
+    """
+    for sid in ids_candidatos:
+        s = fetch_datos_argentina_id(sid, start_date=start_date)
+        if not s.empty:
+            return s, sid
+
+    if query_busqueda:
+        try:
+            url_q = f"https://apis.datos.gob.ar/series/api/search/?q={quote(query_busqueda)}&limit=8"
+            rq = SESSION.get(url_q, timeout=18, verify=False)
+            if rq.status_code == 200:
+                hits = rq.json().get("data", [])
+                for hit in hits:
+                    sid_found = hit.get("field", {}).get("id") or hit.get("id")
+                    if sid_found:
+                        s = fetch_datos_argentina_id(sid_found, start_date=start_date)
+                        if not s.empty:
+                            return s, sid_found
+        except Exception:
+            pass
+
+    return pd.Series(dtype=float), None
+
+
 def fetch_argentinadatos_dolar(casa: str) -> pd.Series:
-    """Descarga cotizaciones históricas diarias de dólares financieros (contadoconliqui / bolsa)."""
+    """Descarga cotizaciones históricas diarias de dólares (contadoconliqui / bolsa / mayorista)."""
     url = f"https://api.argentinadatos.com/v1/cotizaciones/dolares/{casa}"
     try:
-        r = SESSION.get(url, timeout=20, verify=False)
+        r = SESSION.get(url, timeout=18, verify=False)
         if r.status_code != 200:
             return pd.Series(dtype=float)
         rows = r.json()
@@ -136,8 +200,31 @@ def fetch_argentinadatos_dolar(casa: str) -> pd.Series:
         if not fechas:
             return pd.Series(dtype=float)
         s = pd.Series(valores, index=pd.DatetimeIndex(fechas)).sort_index()
-        s = s[~s.index.duplicated(keep="last")]
-        return s
+        return s[~s.index.duplicated(keep="last")]
+    except Exception:
+        return pd.Series(dtype=float)
+
+
+def fetch_argentinadatos_inflacion() -> pd.Series:
+    """Respaldo mensual de inflación (% m/m) vía ArgentinaDatos."""
+    url = "https://api.argentinadatos.com/v1/finanzas/indices/inflacion"
+    try:
+        r = SESSION.get(url, timeout=18, verify=False)
+        if r.status_code != 200:
+            return pd.Series(dtype=float)
+        rows = r.json()
+        fechas = []
+        valores = []
+        for item in rows:
+            f_str = item.get("fecha")
+            val = item.get("valor")
+            if f_str and val is not None and f_str >= FECHA_INICIO:
+                fechas.append(pd.to_datetime(f_str).to_period("M").to_timestamp())
+                valores.append(float(val))
+        if not fechas:
+            return pd.Series(dtype=float)
+        s = pd.Series(valores, index=pd.DatetimeIndex(fechas)).sort_index()
+        return s[~s.index.duplicated(keep="last")]
     except Exception:
         return pd.Series(dtype=float)
 
@@ -197,9 +284,8 @@ def conciliar_base_monetaria(df: pd.DataFrame, alertas: list[str]) -> pd.DataFra
 
 def calcular_estado_contable_reservas(df: pd.DataFrame, alertas: list[str]) -> pd.DataFrame:
     """
-    Descompone las Reservas Internacionales Brutas (BCRA id=1) en sus pasivos
-    en moneda extranjera de corto plazo para estimar las Reservas Netas (criterio FMI).
-    Complementa la API del BCRA con el archivo auxiliar 'balance_bcra_pasivos_usd.csv'.
+    Descompone las Reservas Internacionales Brutas en sus pasivos en USD de corto plazo
+    para calcular Reservas Netas de Encajes, Reservas Netas Contables y Reservas Netas FMI.
     """
     ruta_bal = Path("balance_bcra_pasivos_usd.csv")
     if ruta_bal.exists():
@@ -230,14 +316,14 @@ def calcular_estado_contable_reservas(df: pd.DataFrame, alertas: list[str]) -> p
     fmi_12m = _get_serie_num(df, "obligaciones_fmi_oos_12m_fin")
     bopreal_12m = _get_serie_num(df, "bopreal_servicios_12m_fin")
 
-    # 1. Reservas Netas de Encajes (calculable directo desde API BCRA cuando hay encajes USD)
+    # 1. Reservas Netas de Encajes (directo desde API/Datos Argentina)
     df["reservas_netas_sin_encajes_fin"] = np.where(
         brutas.notna() & encajes.notna(),
         brutas - encajes.abs(),
         np.nan,
     )
 
-    # 2. Pasivos contables de corto plazo en Balance Semanal BCRA
+    # 2. Pasivos contables de corto plazo en Balance BCRA
     tiene_pasivos_bal = brutas.notna() & encajes.notna() & swap.notna()
     pasivos_bal = (
         encajes.abs().fillna(0.0)
@@ -247,14 +333,13 @@ def calcular_estado_contable_reservas(df: pd.DataFrame, alertas: list[str]) -> p
     )
     df["pasivos_cp_balance_usd_fin"] = np.where(tiene_pasivos_bal, pasivos_bal, np.nan)
 
-    # Reservas Netas Contables (Brutas - Pasivos de corto plazo del Balance BCRA)
     df["reservas_netas_contables_fin"] = np.where(
         tiene_pasivos_bal,
         brutas - pasivos_bal,
         np.nan,
     )
 
-    # 3. Reservas Netas criterio FMI / Mercado (descuenta además vencimientos a 12m FMI/OOII y BOPREAL)
+    # 3. Reservas Netas criterio FMI / Mercado
     oblig_12m = fmi_12m.abs().fillna(0.0) + bopreal_12m.abs().fillna(0.0)
     df["obligaciones_usd_12m_fin"] = np.where(tiene_pasivos_bal, oblig_12m, np.nan)
     df["reservas_netas_fmi_fin"] = np.where(
@@ -263,7 +348,7 @@ def calcular_estado_contable_reservas(df: pd.DataFrame, alertas: list[str]) -> p
         np.nan,
     )
 
-    # Series negativas para el gráfico de descomposición apilada bajo las Reservas Brutas
+    # Series negativas para barras apiladas
     df["comp_neg_encajes_usd"] = np.where(encajes.notna(), -encajes.abs(), np.nan)
     df["comp_neg_swap_usd"] = np.where(swap.notna(), -swap.abs(), np.nan)
     df["comp_neg_otros_pasivos_usd"] = np.where(
@@ -274,9 +359,9 @@ def calcular_estado_contable_reservas(df: pd.DataFrame, alertas: list[str]) -> p
 
     if int(tiene_pasivos_bal.sum()) == 0:
         alertas.append(
-            "NOTA CONTABLE RESERVAS: Reservas Brutas conectadas en vivo vía API BCRA (id=1). "
-            "Para activar la serie histórica de Reservas Netas (descontando Swap PBOC y obligaciones a 12m del Balance Semanal), "
-            "completá filas en 'balance_bcra_pasivos_usd.csv' o ejecutá 'python parse_balance_bcra.py'."
+            "NOTA CONTABLE RESERVAS: Reservas Brutas y Encajes USD activos. "
+            "Para completar la serie histórica de Reservas Netas FMI (descontando Swap PBOC y vencimientos a 12m), "
+            "agregá filas del Balance Semanal en 'balance_bcra_pasivos_usd.csv'."
         )
 
     return df
@@ -367,7 +452,7 @@ def obtener_regimenes_monetarios() -> list[dict]:
 
 
 # ==============================================================================
-# CONSTRUCCIÓN DEL DATASET MAESTRO
+# CONSTRUCCIÓN DEL DATASET MAESTRO CON CASCADA DE RESPALDO
 # ==============================================================================
 
 def _sanitizar_json(obj):
@@ -384,36 +469,244 @@ def _sanitizar_json(obj):
     return obj
 
 
+def _cargar_respaldo_anterior() -> pd.DataFrame:
+    """Si existe un opm_tablero.json previo, lo carga para evitar pérdida de datos si falla una API."""
+    if not OUTPUT_JSON.exists():
+        return pd.DataFrame()
+    try:
+        prev = json.loads(OUTPUT_JSON.read_text(encoding="utf-8"))
+        rows = prev.get("data", [])
+        if not rows:
+            return pd.DataFrame()
+        df_prev = pd.DataFrame(rows)
+        if "fecha" in df_prev.columns:
+            df_prev["fecha"] = pd.to_datetime(df_prev["fecha"])
+            df_prev = df_prev.set_index("fecha")
+            return df_prev
+    except Exception:
+        pass
+    return pd.DataFrame()
+
+
 def build_observatorio_dataset():
     alertas: list[str] = []
     fuentes_detalle: dict[str, dict] = {}
+    df_prev = _cargar_respaldo_anterior()
 
     hoy = datetime.now().strftime("%Y-%m-%d")
     idx_mensual = pd.date_range(FECHA_INICIO, hoy, freq="MS")
     df = pd.DataFrame(index=idx_mensual)
     df.index.name = "fecha"
 
-    # 1. Descarga de series desde API oficial BCRA (diarias -> mensual)
-    bcra_specs = {
-        "reservas_brutas": (1, "fin", "Reservas Internacionales Brutas", "Millones de USD"),
-        "tc_mayorista": (4, "prom", "Tipo de Cambio Mayorista Com. A 3500", "$ / USD"),
-        "tasa_badlar": (7, "prom", "Tasa BADLAR Bancos Privados", "% TNA"),
-        "tasa_tamar": (12, "prom", "Tasa TAMAR Bancos Privados", "% TNA"),
-        "base_monetaria": (15, "fin", "Base Monetaria Total", "Millones de $"),
-        "depositos_privados_pesos": (21, "fin", "Depósitos del Sector Privado en Pesos", "Millones de $"),
-        "prestamos_privado_pesos": (24, "fin", "Préstamos al Sector Privado en Pesos", "Millones de $"),
-        "m2_privado": (28, "prom", "M2 Privado Transaccional", "Millones de $"),
-        "factor_bm_externo": (47, "suma", "Factor BM · Sector Externo", "Millones de $"),
-        "factor_bm_adelantos_tesoro": (48, "suma", "Factor BM · Adelantos Transitorios", "Millones de $"),
-        "factor_bm_utilidades_tesoro": (49, "suma", "Factor BM · Transferencia Utilidades", "Millones de $"),
-        "factor_bm_bcra": (50, "suma", "Factor BM · Operaciones Sistema Financiero", "Millones de $"),
-        "encajes_usd_bcra": (108, "fin", "Cuentas Corrientes / Encajes en USD en BCRA", "Millones de USD"),
-    }
+    # 1. Series monetarias, tasas y reservas: BCRA API (paginada) + respaldo Datos Argentina
+    bcra_multi_specs = [
+        {
+            "clave": "reservas_brutas",
+            "col": "reservas_brutas_fin",
+            "bcra_ids": [1],
+            "dg_ids": ["174.1_RRII_ART_D_0_0_24", "89.1_IR_2003_D_18"],
+            "query": "reservas internacionales bcra",
+            "agg": "fin",
+            "nombre": "Reservas Internacionales Brutas",
+            "unidad": "Millones de USD",
+        },
+        {
+            "clave": "encajes_usd_bcra",
+            "col": "encajes_usd_bcra_fin",
+            "bcra_ids": [18, 108],
+            "dg_ids": ["172.3_CUENTAS_CO_0_D_33", "331.2_CUENTAS_CO_0_D_30"],
+            "query": "cuentas corrientes moneda extranjera bcra",
+            "agg": "fin",
+            "nombre": "Cuentas Corrientes / Encajes en USD en BCRA",
+            "unidad": "Millones de USD",
+        },
+        {
+            "clave": "tc_mayorista",
+            "col": "tc_mayorista_prom",
+            "bcra_ids": [4],
+            "dg_ids": ["168.1_T_CAMBIOR_D_0_0_26", "116.3_TCRMA_2015_D_36"],
+            "query": "tipo de cambio referencia comunicacion 3500",
+            "agg": "prom",
+            "nombre": "Tipo de Cambio Mayorista Com. A 3500",
+            "unidad": "$ / USD",
+        },
+        {
+            "clave": "tasa_badlar",
+            "col": "tasa_badlar_prom",
+            "bcra_ids": [7],
+            "dg_ids": ["89.2_TS_INTELAR_0_D_20", "172.3_TS_BADLAR_0_D_21"],
+            "query": "badlar bancos privados",
+            "agg": "prom",
+            "nombre": "Tasa BADLAR Bancos Privados",
+            "unidad": "% TNA",
+        },
+        {
+            "clave": "tasa_tamar",
+            "col": "tasa_tamar_prom",
+            "bcra_ids": [44, 14, 12],
+            "dg_ids": [],
+            "query": "tamar bancos privados",
+            "agg": "prom",
+            "nombre": "Tasa TAMAR Bancos Privados",
+            "unidad": "% TNA",
+        },
+        {
+            "clave": "base_monetaria",
+            "col": "base_monetaria_fin",
+            "bcra_ids": [15],
+            "dg_ids": ["172.3_BASE_MONET_0_D_16", "331.2_BASE_MONERIA_0_D_13", "89.1_BM_2003_D_14"],
+            "query": "base monetaria total bcra",
+            "agg": "fin",
+            "nombre": "Base Monetaria Total",
+            "unidad": "Millones de $",
+        },
+        {
+            "clave": "m2_privado",
+            "col": "m2_privado",
+            "bcra_ids": [28],
+            "dg_ids": ["172.3_M2_PRIVADO_0_D_14", "331.2_M2_PRIVADO_0_D_10"],
+            "query": "m2 privado pesos",
+            "agg": "prom",
+            "nombre": "M2 Privado Transaccional",
+            "unidad": "Millones de $",
+        },
+        {
+            "clave": "m3_privado",
+            "col": "m3_privado",
+            "bcra_ids": [29],
+            "dg_ids": ["172.3_M3_PRIVADO_0_D_14"],
+            "query": "m3 privado pesos",
+            "agg": "prom",
+            "nombre": "M3 Privado Amplio",
+            "unidad": "Millones de $",
+        },
+        {
+            "clave": "depositos_privados_pesos",
+            "col": "depositos_privados_pesos",
+            "bcra_ids": [21],
+            "dg_ids": ["172.3_DEPOSITOS_S_0_D_27"],
+            "query": "depositos sector privado pesos",
+            "agg": "fin",
+            "nombre": "Depósitos del Sector Privado en Pesos",
+            "unidad": "Millones de $",
+        },
+        {
+            "clave": "dep_cc_privado",
+            "col": "_dep_cc_privado",
+            "bcra_ids": [22],
+            "dg_ids": ["172.3_CUENTAS_CO_0_D_26"],
+            "query": "cuentas corrientes sector privado pesos",
+            "agg": "fin",
+            "nombre": "Cuentas Corrientes Privado Pesos",
+            "unidad": "Millones de $",
+        },
+        {
+            "clave": "dep_ca_privado",
+            "col": "_dep_ca_privado",
+            "bcra_ids": [23],
+            "dg_ids": ["172.3_CAJAS_AHOR_0_D_24"],
+            "query": "cajas de ahorro sector privado pesos",
+            "agg": "fin",
+            "nombre": "Cajas de Ahorro Privado Pesos",
+            "unidad": "Millones de $",
+        },
+        {
+            "clave": "dep_pf_privado",
+            "col": "_dep_pf_privado",
+            "bcra_ids": [25, 20],
+            "dg_ids": ["172.3_PLAZO_FIJO_0_D_22"],
+            "query": "plazo fijo sector privado pesos",
+            "agg": "fin",
+            "nombre": "Depósitos a Plazo Fijo Privado Pesos",
+            "unidad": "Millones de $",
+        },
+        {
+            "clave": "prestamos_privado_pesos",
+            "col": "prestamos_privado_pesos",
+            "bcra_ids": [24],
+            "dg_ids": ["172.3_PRESTAMOS_S_0_D_27"],
+            "query": "prestamos sector privado pesos",
+            "agg": "fin",
+            "nombre": "Préstamos al Sector Privado en Pesos",
+            "unidad": "Millones de $",
+        },
+        {
+            "clave": "depositos_gob_nac_bcra",
+            "col": "depositos_gob_nac_bcra_fin",
+            "bcra_ids": [19],
+            "dg_ids": ["172.3_DEPOSITOS_G_0_D_31"],
+            "query": "depositos gobierno nacional bcra",
+            "agg": "fin",
+            "nombre": "Depósitos Gobierno Nacional en BCRA",
+            "unidad": "Millones de $",
+        },
+        {
+            "clave": "factor_bm_externo",
+            "col": "factor_bm_externo_mes",
+            "bcra_ids": [47],
+            "dg_ids": [],
+            "query": "compra neta divisas base monetaria",
+            "agg": "suma",
+            "nombre": "Factor BM · Sector Externo",
+            "unidad": "Millones de $",
+        },
+        {
+            "clave": "factor_bm_adelantos_tesoro",
+            "col": "factor_bm_adelantos_tesoro_mes",
+            "bcra_ids": [48],
+            "dg_ids": [],
+            "query": None,
+            "agg": "suma",
+            "nombre": "Factor BM · Adelantos Transitorios al Tesoro",
+            "unidad": "Millones de $",
+        },
+        {
+            "clave": "factor_bm_utilidades_tesoro",
+            "col": "factor_bm_utilidades_tesoro_mes",
+            "bcra_ids": [49],
+            "dg_ids": [],
+            "query": None,
+            "agg": "suma",
+            "nombre": "Factor BM · Transferencia Utilidades al Tesoro",
+            "unidad": "Millones de $",
+        },
+        {
+            "clave": "factor_bm_bcra",
+            "col": "factor_bm_bcra_mes",
+            "bcra_ids": [50],
+            "dg_ids": [],
+            "query": None,
+            "agg": "suma",
+            "nombre": "Factor BM · Operaciones Sistema Financiero",
+            "unidad": "Millones de $",
+        },
+    ]
 
     ultimas_fechas_diarias: dict[str, str] = {}
 
-    for clave, (var_id, agg, nombre_largo, unidad) in bcra_specs.items():
-        s_raw = fetch_bcra_variable(var_id)
+    for spec in bcra_multi_specs:
+        clave = spec["clave"]
+        col_name = spec["col"]
+        agg = spec["agg"]
+        s_raw = pd.Series(dtype=float)
+        fuente_usada = ""
+        id_usado = ""
+
+        for bid in spec["bcra_ids"]:
+            s_try = fetch_bcra_variable(bid)
+            if not s_try.empty:
+                s_raw = s_try
+                fuente_usada = "BCRA API"
+                id_usado = f"BCRA id={bid}"
+                break
+
+        if s_raw.empty and (spec["dg_ids"] or spec["query"]):
+            s_dg, sid_ok = fetch_datos_argentina_multi(spec["dg_ids"], query_busqueda=spec["query"])
+            if not s_dg.empty:
+                s_raw = s_dg
+                fuente_usada = "Datos Argentina"
+                id_usado = sid_ok or "Datos Gob"
+
         if not s_raw.empty:
             ultimas_fechas_diarias[clave] = s_raw.index.max().strftime("%Y-%m-%d")
             s_m = (
@@ -423,75 +716,104 @@ def build_observatorio_dataset():
                 if agg == "prom"
                 else a_mensual_suma(s_raw)
             )
-            col_name = f"{clave}_{agg}" if clave not in {"tasa_badlar", "tasa_tamar", "m2_privado", "depositos_privados_pesos", "prestamos_privado_pesos"} else clave
-            if clave in {"tasa_badlar", "tasa_tamar"}:
-                col_name = f"{clave}_prom"
             df[col_name] = s_m.reindex(df.index)
-            fuentes_detalle[clave] = {
-                "nombre_completo": nombre_largo,
-                "organismo": "BCRA",
-                "id": f"BCRA id={var_id}",
-                "unidad": unidad,
-                "primera_obs": s_m.dropna().index.min().strftime("%Y-%m-%d") if not s_m.dropna().empty else None,
-                "ultima_obs": s_m.dropna().index.max().strftime("%Y-%m-%d") if not s_m.dropna().empty else None,
-                "n_obs": int(s_m.dropna().shape[0]),
-                "ultima_fecha_diaria": ultimas_fechas_diarias[clave],
-                "ultimo_valor": float(s_m.dropna().iloc[-1]) if not s_m.dropna().empty else None,
-                "estado": "ok",
-                "nota": "Conectado en vivo vía API Estadísticas BCRA.",
-            }
+            if not col_name.startswith("_"):
+                fuentes_detalle[clave] = {
+                    "nombre_completo": spec["nombre"],
+                    "organismo": "BCRA",
+                    "id": id_usado,
+                    "unidad": spec["unidad"],
+                    "primera_obs": s_m.dropna().index.min().strftime("%Y-%m-%d"),
+                    "ultima_obs": s_m.dropna().index.max().strftime("%Y-%m-%d"),
+                    "n_obs": int(s_m.dropna().shape[0]),
+                    "ultima_fecha_diaria": ultimas_fechas_diarias[clave],
+                    "ultimo_valor": float(s_m.dropna().iloc[-1]),
+                    "estado": "ok",
+                    "nota": f"Activo vía {fuente_usada} ({id_usado}).",
+                }
         else:
-            fuentes_detalle[clave] = {
-                "nombre_completo": nombre_largo,
-                "organismo": "BCRA",
-                "id": f"BCRA id={var_id}",
-                "unidad": unidad,
-                "primera_obs": None,
-                "ultima_obs": None,
-                "n_obs": 0,
-                "ultima_fecha_diaria": None,
-                "ultimo_valor": None,
-                "estado": "pendiente",
-                "nota": f"Sin respuesta o ID no disponible en API BCRA (id={var_id}).",
-            }
+            df[col_name] = np.nan
+            if not col_name.startswith("_"):
+                fuentes_detalle[clave] = {
+                    "nombre_completo": spec["nombre"],
+                    "organismo": "BCRA",
+                    "id": f"BCRA id={spec['bcra_ids'][0]}",
+                    "unidad": spec["unidad"],
+                    "primera_obs": None,
+                    "ultima_obs": None,
+                    "n_obs": 0,
+                    "ultima_fecha_diaria": None,
+                    "ultimo_valor": None,
+                    "estado": "pendiente",
+                    "nota": "Sin respuesta en API BCRA ni respaldo Datos Argentina.",
+                }
 
-    # 2. Descarga de series desde Datos Argentina (INDEC, MECON, BCRA)
-    datos_gob_specs = {
-        "ipc_general": ("148.3_INIVELNAL_DICI_M_26", "IPC Nacional Nivel General", "INDEC", "Índice Dic-2016=100"),
-        "ipc_nucleo": ("148.3_INUCLEONAL_DICI_M_19", "IPC Nacional Núcleo", "INDEC", "Índice Dic-2016=100"),
-        "ipc_regulados": ("148.3_IREGULANAL_DICI_M_22", "IPC Nacional Regulados", "INDEC", "Índice Dic-2016=100"),
-        "emae": ("143.3_NO_PR_2004_A_21", "EMAE Nivel General", "INDEC", "Índice 2004=100"),
-        "salario_total": ("149.1_SOR_2016_0_14", "Índice de Salarios Total Registrado y No Registrado", "INDEC", "Índice Oct-2016=100"),
-        "itcrm": ("116.4_ITCRM_2015_D_31", "Índice de Tipo de Cambio Real Multilateral", "BCRA / Datos Gob", "Índice 17-dic-2015=100"),
-        "resultado_primario_spn": ("452.3_RESULTADO_RIO_0_M_18", "Resultado Primario SPN Base Caja", "MECON", "Millones de $"),
-        "resultado_financiero_spn": ("452.3_RESULTADO_ERO_0_M_20", "Resultado Financiero SPN Base Caja", "MECON", "Millones de $"),
-        "pib_nominal_trimestral": ("9.2_PPC_2004_T_23", "PIB a Precios Corrientes (Trimestral)", "INDEC", "Millones de $"),
-    }
+    # Respaldo adicional para TC Mayorista desde ArgentinaDatos si fallaron BCRA y Datos Gob
+    if _get_serie_num(df, "tc_mayorista_prom").dropna().empty:
+        s_may_ad = a_mensual_prom(fetch_argentinadatos_dolar("mayorista")).reindex(df.index)
+        if not s_may_ad.dropna().empty:
+            df["tc_mayorista_prom"] = s_may_ad
+            fuentes_detalle["tc_mayorista"]["estado"] = "ok"
+            fuentes_detalle["tc_mayorista"]["id"] = "ArgentinaDatos mayorista"
+            fuentes_detalle["tc_mayorista"]["n_obs"] = int(s_may_ad.dropna().shape[0])
+            fuentes_detalle["tc_mayorista"]["ultima_obs"] = s_may_ad.dropna().index.max().strftime("%Y-%m-%d")
+            fuentes_detalle["tc_mayorista"]["ultimo_valor"] = float(s_may_ad.dropna().iloc[-1])
+            fuentes_detalle["tc_mayorista"]["nota"] = "Activo vía respaldo ArgentinaDatos."
 
-    for clave, (sid, nombre_largo, org, unidad) in datos_gob_specs.items():
-        s_dg = fetch_datos_argentina(sid)
+    # 2. Pasivos Remunerados Consolidados (LEBAC + LELIQ + Pases Pasivos + LEFI)
+    stocks_pasivos = []
+    for pid in [30, 31, 41, 42]:
+        s_p = fetch_bcra_variable(pid)
+        if not s_p.empty:
+            stocks_pasivos.append(a_mensual_fin(s_p).reindex(df.index))
+    if stocks_pasivos:
+        df["stock_reg_monetaria_fin"] = pd.concat(stocks_pasivos, axis=1).sum(axis=1, min_count=1)
+        # Tras la liquidación definitiva de LEFI en jul-2025, saldo = 0
+        df.loc[df.index >= "2025-07-01", "stock_reg_monetaria_fin"] = df.loc[
+            df.index >= "2025-07-01", "stock_reg_monetaria_fin"
+        ].fillna(0.0)
+    else:
+        df["stock_reg_monetaria_fin"] = np.nan
+
+    # 3. Series INDEC, REM, ITCRM, MECON y PIB desde Datos Argentina (con búsqueda de respaldo)
+    datos_gob_specs = [
+        ("ipc_general", ["148.3_INIVELNAL_DICI_M_26"], "ipc nivel general nacional diciembre 2016", "IPC Nacional Nivel General", "INDEC", "Índice Dic-2016=100"),
+        ("ipc_nucleo", ["148.3_INUCLEONAL_DICI_M_19"], "ipc nucleo nacional diciembre 2016", "IPC Nacional Núcleo", "INDEC", "Índice Dic-2016=100"),
+        ("ipc_regulados", ["148.3_IREGULANAL_DICI_M_22"], "ipc regulados nacional diciembre 2016", "IPC Nacional Regulados", "INDEC", "Índice Dic-2016=100"),
+        ("rem_inflacion_12m_prom", ["430.1_MEDIANA_IP_12_M_0_0_27_97", "430.1_MEDIANA_IPC_12_M_0_0_27_97"], "rem mediana inflacion proximos 12 meses", "Expectativa REM 12 Meses", "BCRA", "% i.a."),
+        ("rem_inflacion_1m_prom", ["430.1_MEDIANA_IP_1_M_0_0_26_92", "430.1_MEDIANA_IP_M_0_0_22_27"], "rem mediana inflacion mensual", "Expectativa REM Próximo Mes", "BCRA", "% m/m"),
+        ("emae", ["143.3_NO_PR_2004_A_21"], "emae nivel general", "EMAE Nivel General", "INDEC", "Índice 2004=100"),
+        ("salario_total", ["149.1_SOR_2016_0_14"], "indice salarios total registrado no registrado", "Índice de Salarios Total", "INDEC", "Índice Oct-2016=100"),
+        ("itcrm", ["116.4_ITCRM_2015_D_31", "116.4_ITCRM_2015_M_26"], "indice tipo de cambio real multilateral itcrm", "ITCRM", "BCRA", "Índice 17-dic-2015=100"),
+        ("resultado_primario_spn", ["452.3_RESULTADO_RIO_0_M_18"], "resultado primario sector publico nacional", "Resultado Primario SPN", "MECON", "Millones de $"),
+        ("resultado_financiero_spn", ["452.3_RESULTADO_ERO_0_M_20"], "resultado financiero sector publico nacional", "Resultado Financiero SPN", "MECON", "Millones de $"),
+        ("pib_nominal_trimestral", ["9.2_PPC_2004_T_23"], "pib precios corrientes trimestral", "PIB a Precios Corrientes", "INDEC", "Millones de $"),
+    ]
+
+    for clave, sids, q_busq, nombre_largo, org, unidad in datos_gob_specs:
+        s_dg, sid_ok = fetch_datos_argentina_multi(sids, query_busqueda=q_busq)
         if not s_dg.empty:
             s_m = s_dg.resample("MS").last().reindex(df.index)
             df[clave] = s_m
             fuentes_detalle[clave] = {
                 "nombre_completo": nombre_largo,
                 "organismo": org,
-                "id": sid,
+                "id": sid_ok or sids[0],
                 "unidad": unidad,
-                "primera_obs": s_m.dropna().index.min().strftime("%Y-%m-%d") if not s_m.dropna().empty else None,
-                "ultima_obs": s_m.dropna().index.max().strftime("%Y-%m-%d") if not s_m.dropna().empty else None,
+                "primera_obs": s_m.dropna().index.min().strftime("%Y-%m-%d"),
+                "ultima_obs": s_m.dropna().index.max().strftime("%Y-%m-%d"),
                 "n_obs": int(s_m.dropna().shape[0]),
                 "ultima_fecha_diaria": None,
-                "ultimo_valor": float(s_m.dropna().iloc[-1]) if not s_m.dropna().empty else None,
+                "ultimo_valor": float(s_m.dropna().iloc[-1]),
                 "estado": "ok",
-                "nota": "Conectado en vivo vía API Series de Tiempo Datos Argentina.",
+                "nota": f"Activo vía Datos Argentina ({sid_ok}).",
             }
         else:
             df[clave] = np.nan
             fuentes_detalle[clave] = {
                 "nombre_completo": nombre_largo,
                 "organismo": org,
-                "id": sid,
+                "id": sids[0],
                 "unidad": unidad,
                 "primera_obs": None,
                 "ultima_obs": None,
@@ -499,10 +821,22 @@ def build_observatorio_dataset():
                 "ultima_fecha_diaria": None,
                 "ultimo_valor": None,
                 "estado": "pendiente",
-                "nota": f"Serie {sid} sin datos en Datos Argentina.",
+                "nota": f"Sin datos en Datos Argentina ({sids[0]}).",
             }
 
-    # 3. Cotizaciones financieras CCL y MEP (ArgentinaDatos) -> Brechas Cambiarias
+    # 4. Inflación (% m/m y % i.a.) + respaldo ArgentinaDatos si INDEC IPC fallara
+    for pref, col_idx in [("ipc", "ipc_general"), ("ipc_nucleo", "ipc_nucleo"), ("ipc_regulados", "ipc_regulados")]:
+        s_i = _get_serie_num(df, col_idx)
+        df[f"{pref}_mensual"] = s_i.pct_change(1, fill_method=None) * 100.0
+        df[f"{pref}_interanual"] = s_i.pct_change(12, fill_method=None) * 100.0
+
+    if df["ipc_mensual"].dropna().empty:
+        s_inf_ad = fetch_argentinadatos_inflacion().reindex(df.index)
+        if not s_inf_ad.dropna().empty:
+            df["ipc_mensual"] = s_inf_ad
+            df["ipc_interanual"] = (((1.0 + s_inf_ad / 100.0).rolling(12).apply(np.prod, raw=True)) - 1.0) * 100.0
+
+    # 5. Brechas Cambiarias CCL y MEP vs. Mayorista Com. A 3500
     s_ccl = a_mensual_prom(fetch_argentinadatos_dolar("contadoconliqui")).reindex(df.index)
     s_mep = a_mensual_prom(fetch_argentinadatos_dolar("bolsa")).reindex(df.index)
     tc_may = _get_serie_num(df, "tc_mayorista_prom")
@@ -524,13 +858,7 @@ def build_observatorio_dataset():
         "nota": "Calculado sobre promedios mensuales contra TC Mayorista BCRA.",
     }
 
-    # 4. Cálculos de Inflación (% m/m y % i.a.)
-    for pref, col_idx in [("ipc", "ipc_general"), ("ipc_nucleo", "ipc_nucleo"), ("ipc_regulados", "ipc_regulados")]:
-        s_i = _get_serie_num(df, col_idx)
-        df[f"{pref}_mensual"] = s_i.pct_change(1) * 100.0
-        df[f"{pref}_interanual"] = s_i.pct_change(12) * 100.0
-
-    # 5. CSVs opcionales locales (REM, Licitaciones Finanzas)
+    # 6. CSVs opcionales locales (REM histórico, Licitaciones Finanzas)
     for csv_opt in ["rem_bcra_historico.csv", "licitaciones_finanzas_detalle.csv"]:
         p_opt = Path(csv_opt)
         if p_opt.exists():
@@ -545,18 +873,31 @@ def build_observatorio_dataset():
             except Exception as exc:
                 alertas.append(f"ADVERTENCIA lectura {csv_opt}: {exc}")
 
-    # 6. Conciliación de Base Monetaria y Estado Contable de Reservas Netas
+    # 7. Resguardo anti-regresión: completar huecos puntuales desde opm_tablero.json previo si una API falló
+    if not df_prev.empty:
+        for col_p in df_prev.columns:
+            if col_p in {"itcrm_metodo", "corte_diario_obs"}:
+                continue
+            s_prev = pd.to_numeric(df_prev[col_p], errors="coerce").reindex(df.index)
+            if col_p in df.columns:
+                df[col_p] = _get_serie_num(df, col_p).combine_first(s_prev)
+            else:
+                df[col_p] = s_prev
+
+    # 8. Conciliación Base Monetaria y Estado Contable de Reservas Netas
     df = conciliar_base_monetaria(df, alertas)
     df = calcular_estado_contable_reservas(df, alertas)
 
-    # 7. Agregados reales, velocidad de circulación y tasas reales (% TEA, base 30/365)
+    # 9. Agregados reales (M2, M3, Salarios), Velocidad y Tasas Reales (% TEA)
     ipc_idx = _get_serie_num(df, "ipc_general")
     m2 = _get_serie_num(df, "m2_privado")
+    m3 = _get_serie_num(df, "m3_privado")
     sal = _get_serie_num(df, "salario_total")
     emae = _get_serie_num(df, "emae")
     pib_q = _get_serie_num(df, "pib_nominal_trimestral")
 
     df["m2_priv_real"] = np.where(m2.notna() & ipc_idx.notna(), (m2 / ipc_idx) * 100.0, np.nan)
+    df["m3_priv_real"] = np.where(m3.notna() & ipc_idx.notna(), (m3 / ipc_idx) * 100.0, np.nan)
     df["salario_real_total"] = np.where(sal.notna() & ipc_idx.notna(), (sal / ipc_idx) * 100.0, np.nan)
     df["velocidad_circulacion_m2"] = np.where(
         emae.notna() & df["m2_priv_real"].notna() & (df["m2_priv_real"] > 0),
@@ -569,8 +910,10 @@ def build_observatorio_dataset():
         np.nan,
     )
 
-    # Tasas reales (% TEA)
     pi_m = _get_serie_num(df, "ipc_mensual") / 100.0
+    rem_1m = _get_serie_num(df, "rem_inflacion_1m_prom") / 100.0
+    rem_12m = _get_serie_num(df, "rem_inflacion_12m_prom") / 100.0
+
     for tasa_key, out_prefix in [("tasa_badlar_prom", "badlar"), ("tasa_tamar_prom", "tamar")]:
         tna = _get_serie_num(df, tasa_key) / 100.0
         i_30d = tna * (30.0 / 365.0)
@@ -580,9 +923,8 @@ def build_observatorio_dataset():
         tea_nom = ((1.0 + i_30d) ** (365.0 / 30.0)) - 1.0
         pi_ia = _get_serie_num(df, "ipc_interanual") / 100.0
         df[f"{out_prefix}_real_interanual"] = (((1.0 + tea_nom) / (1.0 + pi_ia)) - 1.0) * 100.0
-
-        rem_12m = _get_serie_num(df, "rem_inflacion_12m_prom") / 100.0
         df[f"{out_prefix}_real_exante_12m"] = (((1.0 + tea_nom) / (1.0 + rem_12m)) - 1.0) * 100.0
+        df[f"{out_prefix}_real_exante_1m_tea"] = (((1.0 + i_30d) / (1.0 + rem_1m)) ** (365.0 / 30.0) - 1.0) * 100.0
 
     # Resultado fiscal acumulado 12m y % PIB
     for f_col in ["resultado_primario_spn", "resultado_financiero_spn"]:
@@ -601,9 +943,24 @@ def build_observatorio_dataset():
             np.nan,
         )
 
-    # Ratio Préstamos / Depósitos Privados (%)
+    # Composición de Depósitos Privados (%) y Ratio Préstamos / Depósitos
     dep_p = _get_serie_num(df, "depositos_privados_pesos")
     prest_p = _get_serie_num(df, "prestamos_privado_pesos")
+    cc_p = _get_serie_num(df, "_dep_cc_privado")
+    ca_p = _get_serie_num(df, "_dep_ca_privado")
+    pf_p = _get_serie_num(df, "_dep_pf_privado")
+
+    vista_p = cc_p + ca_p
+    df["share_vista_dep_privados"] = np.where(
+        dep_p.notna() & vista_p.notna() & (dep_p > 0),
+        (vista_p / dep_p) * 100.0,
+        np.nan,
+    )
+    df["share_plazo_dep_privados"] = np.where(
+        dep_p.notna() & pf_p.notna() & (dep_p > 0),
+        (pf_p / dep_p) * 100.0,
+        np.nan,
+    )
     df["prestamos_sobre_depositos_privados"] = np.where(
         dep_p.notna() & prest_p.notna() & (dep_p > 0),
         (prest_p / dep_p) * 100.0,
@@ -613,19 +970,19 @@ def build_observatorio_dataset():
     df["itcrm_prom"] = _get_serie_num(df, "itcrm")
     df["itcrm_metodo"] = np.where(df["itcrm_prom"].notna(), "BCRA / Datos Gob (Base 17-dic-2015=100)", None)
 
-    # Marcar corte diario observado en el mes corriente
+    # Limpiar columnas internas auxiliares
+    df = df.drop(columns=["_dep_cc_privado", "_dep_ca_privado", "_dep_pf_privado"], errors="ignore")
+
     mes_actual = pd.Timestamp.now().to_period("M").to_timestamp()
     fecha_diaria_max = max(ultimas_fechas_diarias.values()) if ultimas_fechas_diarias else None
     df["corte_diario_obs"] = np.where(df.index == mes_actual, fecha_diaria_max, None)
 
-    # Preparar registros JSON
     df_out = df.reset_index()
     df_out["fecha"] = df_out["fecha"].dt.strftime("%Y-%m-%d")
     records = _sanitizar_json(df_out.to_dict(orient="records"))
 
     activas = sum(1 for v in fuentes_detalle.values() if v.get("estado") == "ok")
     total_f = len(fuentes_detalle)
-
     ultimo_mes_completo = (mes_actual - pd.DateOffset(months=1)).strftime("%Y-%m-%d")
 
     payload = {
@@ -642,7 +999,6 @@ def build_observatorio_dataset():
     with open(OUTPUT_JSON, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
 
-    # Exportación auxiliar para Parquet y Stata (.dta)
     try:
         df_num = df.drop(columns=["itcrm_metodo", "corte_diario_obs"], errors="ignore")
         df_num.to_parquet(OUTPUT_PARQUET)
