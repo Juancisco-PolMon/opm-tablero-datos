@@ -1146,8 +1146,8 @@
       const kpis = [
         { label: "IPC Mensual (Nivel General)", key: "ipc_mensual", unit: "% m/m", dec: 2, fauna: "$1.000 Hornero", color: "#b8621b" },
         { label: "Expectativa REM 12 Meses", key: "rem_inflacion_12m_prom", unit: "% i.a.", dec: 1, fauna: "$1.000 Hornero", color: "#b8621b" },
-        { label: "Reservas Internacionales Brutas", key: "reservas_brutas_fin", unit: "mill. USD", dec: 0, fauna: "$200 Ballena", color: "#1d4e89" },
-        { label: "Reservas Netas (FMI / Balance BCRA)", key: "reservas_netas_fmi_fin", unit: "mill. USD", dec: 0, fauna: "$200 Ballena", color: "#1d4e89" },
+        { label: "Reservas Internacionales Brutas", key: "reservas_brutas_fin", fallbackKey: null, unit: "mill. USD", dec: 0, fauna: "$200 Ballena", color: "#1d4e89" },
+        { label: "Reservas Netas (FMI / Netas de Encajes)", key: "reservas_netas_fmi_fin", fallbackKey: "reservas_netas_sin_encajes_fin", unit: "mill. USD", dec: 0, fauna: "$200 Ballena", color: "#1d4e89" },
         { label: "ITCRM (Índice Oficial BCRA)", key: "itcrm_prom", unit: "pts", dec: 1, fauna: "$200 Ballena", color: "#1d4e89" },
         { label: "Brecha Dólar CCL vs. Mayorista", key: "brecha_ccl", unit: "%", dec: 1, fauna: "$200 Ballena", color: "#1d4e89" },
         { label: "Base Monetaria (fin de mes)", key: "base_monetaria_fin", unit: "mill. $", dec: 0, fauna: "$500 Yaguareté", color: "#1b4332" },
