@@ -1,6 +1,6 @@
 {
   "version_metodologia": "OPM v3.8 · Estados Contables BCRA, Consenso Monetario & Corte Diario T-1",
-  "updated_at": "2026-12-05 02:07 UTC",
+  "updated_at": "2026-12-05 23:40 UTC",
   "ultimo_corte_diario": "2026-09-30",
   "cobertura_resumen": {
     "activas": 6,
@@ -395,22 +395,14 @@
       "primera_obs": "2018-01-01",
       "ultima_obs": "2026-09-01",
       "n_obs": 105,
-      "ultima_fecha_diaria": "2026-12-04",
-      "ultimo_valor_diario": 13.675324675324664,
+      "ultima_fecha_diaria": "2026-12-05",
+      "ultimo_valor_diario": 13.577922077922079,
       "ultimo_valor": 4.156117685376182,
       "estado": "ok",
       "nota": "Calculado contra TC Mayorista Com. A 3500."
     }
   },
   "pulso_diario": [
-    {
-      "fecha": "2026-08-07",
-      "tc_mayorista": 1520.0,
-      "tasa_badlar": null,
-      "dolar_ccl": 1580.7,
-      "dolar_mep": 1528.1,
-      "brecha_ccl": 3.9934
-    },
     {
       "fecha": "2026-08-08",
       "tc_mayorista": 1520.0,
@@ -1361,6 +1353,14 @@
       "tasa_badlar": null,
       "dolar_ccl": 1750.6,
       "dolar_mep": 1662.3,
+      "brecha_ccl": null
+    },
+    {
+      "fecha": "2026-12-05",
+      "tc_mayorista": null,
+      "tasa_badlar": null,
+      "dolar_ccl": 1749.1,
+      "dolar_mep": 1659.4,
       "brecha_ccl": null
     }
   ],
