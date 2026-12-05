@@ -1,3 +1,4 @@
+import io
 import json
 import math
 import re
@@ -15,7 +16,7 @@ from requests.adapters import HTTPAdapter
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-VERSION_METODOLOGIA = "OPM v3.4 · Catálogo Dinámico BCRA, Datos Gob & Respaldo Multi-Fuente"
+VERSION_METODOLOGIA = "OPM v3.5 · Regímenes Monetarios, Balance BCRA & Comparativa Internacional"
 FECHA_INICIO = "2018-01-01"
 URL_JSON_PUBLICADO = "https://juancisco-polmon.github.io/opm-tablero-datos/opm_tablero.json"
 
@@ -42,7 +43,7 @@ def crear_sesion() -> requests.Session:
     s.headers.update(
         {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-            "Accept": "application/json, text/plain, */*",
+            "Accept": "application/json, text/plain, text/csv, */*",
             "Accept-Language": "es-AR,es;q=0.9,en;q=0.8",
         }
     )
@@ -61,11 +62,10 @@ def _norm_txt(txt: str) -> str:
 
 
 # ==============================================================================
-# CONECTORES OFICIALES CON AUTODESCUBRIMIENTO Y DIAGNÓSTICO HTTP
+# CONECTORES OFICIALES (BCRA, DATOS ARGENTINA, ARGENTINADATOS, FRED)
 # ==============================================================================
 
 def cargar_catalogo_bcra() -> tuple[list[dict], str]:
-    """Descarga el catálogo maestro de variables activas del BCRA v3.0."""
     urls = [
         "https://api.bcra.gob.ar/estadisticas/v3.0/monetarias",
         "https://api.bcra.gob.ar/estadisticas/v2.0/principalesvariables",
@@ -87,7 +87,6 @@ def cargar_catalogo_bcra() -> tuple[list[dict], str]:
 
 
 def resolver_id_bcra(catalogo: list[dict], patrones: list[str], ids_fallback: list[int]) -> tuple[list[int], dict | None]:
-    """Busca en el catálogo BCRA los IDs que coinciden con las descripciones esperadas."""
     encontrados: list[int] = []
     spot_item: dict | None = None
     for pat in patrones:
@@ -108,7 +107,6 @@ def resolver_id_bcra(catalogo: list[dict], patrones: list[str], ids_fallback: li
 
 
 def fetch_bcra_variable(var_id: int, desde: str = FECHA_INICIO) -> tuple[pd.Series, str]:
-    """Descarga serie histórica del BCRA (v3.0 paginado con fallback v2.0)."""
     hasta = datetime.now().strftime("%Y-%m-%d")
     fechas_v3: list[pd.Timestamp] = []
     valores_v3: list[float] = []
@@ -172,7 +170,6 @@ def fetch_bcra_variable(var_id: int, desde: str = FECHA_INICIO) -> tuple[pd.Seri
 
 
 def fetch_datos_argentina_id(series_id: str, start_date: str = FECHA_INICIO) -> tuple[pd.Series, str]:
-    """Descarga una serie de apis.datos.gob.ar."""
     url = (
         f"https://apis.datos.gob.ar/series/api/series/"
         f"?ids={series_id}&start_date={start_date}&limit=5000&format=json"
@@ -200,7 +197,6 @@ def fetch_datos_argentina_multi(
     periodicidad: str | None = None,
     start_date: str = FECHA_INICIO,
 ) -> tuple[pd.Series, str | None, str]:
-    """Prueba IDs candidatos y luego busca en el catálogo de Datos Argentina (clave 'result')."""
     ultimo_diag = "Sin candidatos"
     for sid in ids_candidatos:
         s, diag = fetch_datos_argentina_id(sid, start_date=start_date)
@@ -213,7 +209,6 @@ def fetch_datos_argentina_multi(
             url_q = f"https://apis.datos.gob.ar/series/api/search/?q={quote(query_busqueda)}&limit=10"
             rq = SESSION.get(url_q, timeout=18, verify=False)
             if rq.status_code == 200:
-                # La API de búsqueda de Datos Argentina devuelve 'result'
                 hits = rq.json().get("result", [])
                 for hit in hits:
                     field = hit.get("field", {})
@@ -231,6 +226,30 @@ def fetch_datos_argentina_multi(
             ultimo_diag += f" | search {type(exc).__name__}"
 
     return pd.Series(dtype=float), None, ultimo_diag
+
+
+def fetch_fred_series(series_id: str, start_date: str = FECHA_INICIO) -> tuple[pd.Series, str]:
+    """Descarga series internacionales de FRED (St. Louis Fed) sin requerir API key."""
+    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}&cosd={start_date}"
+    try:
+        r = SESSION.get(url, timeout=18, verify=False)
+        if r.status_code != 200:
+            return pd.Series(dtype=float), f"FRED HTTP {r.status_code}"
+        df_f = pd.read_csv(io.StringIO(r.text))
+        if df_f.shape[1] < 2 or df_f.empty:
+            return pd.Series(dtype=float), "CSV FRED vacío"
+        col_fecha = df_f.columns[0]
+        col_val = df_f.columns[1]
+        fechas = pd.to_datetime(df_f[col_fecha], errors="coerce")
+        valores = pd.to_numeric(df_f[col_val], errors="coerce")
+        mask = fechas.notna() & valores.notna()
+        if int(mask.sum()) == 0:
+            return pd.Series(dtype=float), "Sin valores numéricos en FRED"
+        s = pd.Series(valores[mask].values, index=pd.DatetimeIndex(fechas[mask])).sort_index()
+        s = s[~s.index.duplicated(keep="last")]
+        return s.resample("MS").last(), f"OK vía FRED ({series_id})"
+    except Exception as exc:
+        return pd.Series(dtype=float), f"FRED {type(exc).__name__}"
 
 
 def fetch_argentinadatos_dolar(casa: str) -> pd.Series:
@@ -410,9 +429,12 @@ def calcular_estado_contable_reservas(df: pd.DataFrame, alertas: list[str]) -> p
 def obtener_regimenes_monetarios() -> list[dict]:
     return [
         {
+            "codigo": "R1",
             "titulo": "1. Metas de Inflación y Crisis Cambiaria (Transición LEBAC)",
             "inicio": "2018-01",
             "fin": "2018-09",
+            "color": "rgba(158, 42, 43, 0.08)",
+            "borde": "rgba(158, 42, 43, 0.45)",
             "instrumento_principal": "LEBAC a corto plazo y tasa de política monetaria (corredor de pases)",
             "tasa_referencia": "Tasa de Política Monetaria / LEBAC (escalada de 27,25% a 60% TNA)",
             "encajes": "Subas escalonadas de efectivo mínimo en pesos integrables en efectivo y BOTES 2020",
@@ -425,9 +447,12 @@ def obtener_regimenes_monetarios() -> list[dict]:
             ],
         },
         {
+            "codigo": "R2",
             "titulo": "2. Agregados Monetarios (Base Monetaria Cero) y Zonas de No Intervención",
             "inicio": "2018-10",
             "fin": "2019-12",
+            "color": "rgba(61, 90, 128, 0.08)",
+            "borde": "rgba(61, 90, 128, 0.45)",
             "instrumento_principal": "LELIQ a 7 días exclusivas para entidades financieras",
             "tasa_referencia": "Tasa de LELIQ determinada por subasta diaria (pico > 85% TNA)",
             "encajes": "Encajes elevados integrables parcialmente con LELIQ",
@@ -440,9 +465,12 @@ def obtener_regimenes_monetarios() -> list[dict]:
             ],
         },
         {
+            "codigo": "R3",
             "titulo": "3. Dominancia Fiscal COVID-19 y Expansión de Pasivos Remunerados",
             "inicio": "2020-01",
             "fin": "2023-11",
+            "color": "rgba(184, 98, 27, 0.08)",
+            "borde": "rgba(184, 98, 27, 0.45)",
             "instrumento_principal": "LELIQ a 28 días, Pases Pasivos a 1 día y NOTALIQ",
             "tasa_referencia": "Tasa de Política Monetaria fijada por Directorio (hasta 133% TNA en oct-2023)",
             "encajes": "Franquicias de encaje vinculadas a líneas de crédito productivo y tenencia de títulos públicos",
@@ -455,9 +483,12 @@ def obtener_regimenes_monetarios() -> list[dict]:
             ],
         },
         {
+            "codigo": "R4",
             "titulo": "4. Saneamiento de Hoja de Balance, Migración Pases → LEFI y Emisión Cero",
             "inicio": "2023-12",
             "fin": "2025-04",
+            "color": "rgba(27, 67, 50, 0.08)",
+            "borde": "rgba(27, 67, 50, 0.45)",
             "instrumento_principal": "Pases Pasivos a 1 día (hasta jul-2024) y Letras Fiscales de Liquidez (LEFI)",
             "tasa_referencia": "Tasa de Pases / LEFI en sendero descendente (100% → 29% TNA)",
             "encajes": "Normalización progresiva de encajes bancarios",
@@ -470,9 +501,12 @@ def obtener_regimenes_monetarios() -> list[dict]:
             ],
         },
         {
+            "codigo": "R5",
             "titulo": "5. Flotación entre Bandas Cambiarias, Extinción de LEFI y Control de Liquidez",
             "inicio": "2025-04",
             "fin": None,
+            "color": "rgba(29, 78, 137, 0.09)",
+            "borde": "rgba(29, 78, 137, 0.50)",
             "instrumento_principal": "Operaciones de mercado abierto, encajes remunerados/no remunerados y tasa endógena",
             "tasa_referencia": "Tasa endógena de mercado (TAMAR / caución / licitaciones del Tesoro)",
             "encajes": "Readecuación de efectivos mínimos tras el desarme de LEFI en julio de 2025",
@@ -506,7 +540,6 @@ def _sanitizar_json(obj):
 
 
 def _cargar_respaldo_anterior() -> pd.DataFrame:
-    """Carga opm_tablero.json local o publicado en GitHub Pages para no perder históricos."""
     fuentes_json = []
     if OUTPUT_JSON.exists():
         try:
@@ -572,6 +605,17 @@ def build_observatorio_dataset():
             "query": "cuentas corrientes en moneda extranjera bcra",
             "agg": "fin",
             "nombre": "Cuentas Corrientes / Encajes en USD en BCRA",
+            "unidad": "Millones de USD",
+        },
+        {
+            "clave": "compras_divisas_bcra",
+            "col": "compras_divisas_bcra_mes",
+            "patrones": [r"compra neta de divisas.*millones.*dolares", r"intervencion.*mercado.*cambios.*dolares"],
+            "bcra_ids": [27],
+            "dg_ids": [],
+            "query": "compra neta divisas bcra dolares",
+            "agg": "suma",
+            "nombre": "Compras Netas de Divisas BCRA en MULC",
             "unidad": "Millones de USD",
         },
         {
@@ -773,13 +817,11 @@ def build_observatorio_dataset():
                 break
             nota_diag = f"BCRA id={bid}: {diag_b}"
 
-        # Si el histórico BCRA falló pero el catálogo trae el dato puntual del día, lo rescatamos
         if s_raw.empty and spot_item and spot_item.get("fecha") and spot_item.get("valor") is not None:
             s_raw = pd.Series([float(spot_item["valor"])], index=pd.DatetimeIndex([pd.to_datetime(spot_item["fecha"])]))
             id_usado = f"BCRA spot id={spot_item.get('idVariable')}"
             nota_diag = "Dato puntual rescatado de catálogo BCRA"
 
-        # Respaldo en Datos Argentina
         if s_raw.empty and (spec["dg_ids"] or spec["query"]):
             s_dg, sid_ok, diag_dg = fetch_datos_argentina_multi(spec["dg_ids"], query_busqueda=spec["query"])
             if not s_dg.empty:
@@ -830,7 +872,7 @@ def build_observatorio_dataset():
                     "nota": nota_diag,
                 }
 
-    # Respaldo adicional ArgentinaDatos para TC Mayorista y Tasas a 30 días
+    # Respaldo ArgentinaDatos para TC Mayorista y Tasas 30d
     if _get_serie_num(df, "tc_mayorista_prom").dropna().shape[0] < 12:
         s_may_ad = a_mensual_prom(fetch_argentinadatos_dolar("mayorista")).reindex(df.index)
         if not s_may_ad.dropna().empty:
@@ -859,7 +901,7 @@ def build_observatorio_dataset():
                     "n_obs": int(df["tasa_badlar_prom"].dropna().shape[0]),
                     "ultimo_valor": float(df["tasa_badlar_prom"].dropna().iloc[-1]),
                     "estado": "ok",
-                    "nota": "Activo vía respaldo ArgentinaDatos (tasa depósitos 30d).",
+                    "nota": "Activo vía respaldo ArgentinaDatos.",
                 }
             )
 
@@ -883,8 +925,8 @@ def build_observatorio_dataset():
         ("ipc_general", ["148.3_INIVELNAL_DICI_M_26"], "ipc nivel general nacional diciembre 2016", "mensual", "IPC Nacional Nivel General", "INDEC", "Índice Dic-2016=100"),
         ("ipc_nucleo", ["148.3_INUCLEONAL_DICI_M_19"], "ipc nucleo nacional diciembre 2016", "mensual", "IPC Nacional Núcleo", "INDEC", "Índice Dic-2016=100"),
         ("ipc_regulados", ["148.3_IREGULANAL_DICI_M_22"], "ipc regulados nacional diciembre 2016", "mensual", "IPC Nacional Regulados", "INDEC", "Índice Dic-2016=100"),
-        ("rem_inflacion_12m_prom", [], "rem mediana inflacion proximos 12 meses", "mensual", "Expectativa REM 12 Meses", "BCRA", "% i.a."),
-        ("rem_inflacion_1m_prom", [], "rem mediana inflacion mensual", "mensual", "Expectativa REM Próximo Mes", "BCRA", "% m/m"),
+        ("rem_inflacion_12m_prom", ["430.1_MEDIANA_IP_12_M_0_0_27_97"], "rem mediana inflacion proximos 12 meses", "mensual", "Expectativa REM 12 Meses", "BCRA", "% i.a."),
+        ("rem_inflacion_1m_prom", ["430.1_MEDIANA_IP_1_M_0_0_26_92"], "rem mediana inflacion mensual", "mensual", "Expectativa REM Próximo Mes", "BCRA", "% m/m"),
         ("emae", ["143.3_NO_PR_2004_A_21"], "emae nivel general", "mensual", "EMAE Nivel General", "INDEC", "Índice 2004=100"),
         ("salario_total", ["149.1_SOR_2016_0_14"], "indice salarios total registrado no registrado", "mensual", "Índice de Salarios Total", "INDEC", "Índice Oct-2016=100"),
         ("itcrm", ["116.4_ITCRM_2015_D_31"], "tipo de cambio real multilateral itcrm", None, "ITCRM", "BCRA", "Índice 17-dic-2015=100"),
@@ -927,7 +969,59 @@ def build_observatorio_dataset():
                 "nota": diag_dg,
             }
 
-    # 4. Inflación (% m/m y % i.a.) + respaldo ArgentinaDatos
+    # 4. Política Monetaria Internacional (FRED: Fed, BCE, Brasil BCB, IPC EE.UU.)
+    fred_specs = [
+        ("fed_funds_rate", "FEDFUNDS", "Tasa de Política Monetaria EE.UU. (Federal Funds)", "Federal Reserve", "% TNA"),
+        ("ecb_deposit_rate", "ECBDFR", "Tasa de Facilidad de Depósito Zona Euro (BCE)", "Banco Central Europeo", "% TNA"),
+        ("bcb_selic_proxy", "IRSTCI01BRM156N", "Tasa Interbancaria / Selic Proxy Brasil", "Banco Central do Brasil / FRED", "% TNA"),
+        ("_us_cpi", "CPIAUCSL", "IPC EE.UU. (BLS / FRED)", "BLS / FRED", "Índice 1982-84=100"),
+    ]
+    for clave_f, fid, nombre_f, org_f, unid_f in fred_specs:
+        s_fr, diag_fr = fetch_fred_series(fid)
+        if not s_fr.empty:
+            s_m = s_fr.reindex(df.index)
+            df[clave_f] = s_m
+            if not clave_f.startswith("_"):
+                fuentes_detalle[clave_f] = {
+                    "nombre_completo": nombre_f,
+                    "organismo": org_f,
+                    "id": f"FRED:{fid}",
+                    "unidad": unid_f,
+                    "primera_obs": s_m.dropna().index.min().strftime("%Y-%m-%d"),
+                    "ultima_obs": s_m.dropna().index.max().strftime("%Y-%m-%d"),
+                    "n_obs": int(s_m.dropna().shape[0]),
+                    "ultima_fecha_diaria": None,
+                    "ultimo_valor": float(s_m.dropna().iloc[-1]),
+                    "estado": "ok",
+                    "nota": diag_fr,
+                }
+        else:
+            df[clave_f] = np.nan
+            if not clave_f.startswith("_"):
+                fuentes_detalle[clave_f] = {
+                    "nombre_completo": nombre_f,
+                    "organismo": org_f,
+                    "id": f"FRED:{fid}",
+                    "unidad": unid_f,
+                    "primera_obs": None,
+                    "ultima_obs": None,
+                    "n_obs": 0,
+                    "ultima_fecha_diaria": None,
+                    "ultimo_valor": None,
+                    "estado": "pendiente",
+                    "nota": diag_fr,
+                }
+
+    us_cpi = _get_serie_num(df, "_us_cpi")
+    df["us_cpi_interanual"] = us_cpi.pct_change(12, fill_method=None) * 100.0
+    fed_nom = _get_serie_num(df, "fed_funds_rate")
+    df["fed_real_rate_ia"] = np.where(
+        fed_nom.notna() & df["us_cpi_interanual"].notna(),
+        (((1.0 + fed_nom / 100.0) / (1.0 + df["us_cpi_interanual"] / 100.0)) - 1.0) * 100.0,
+        np.nan,
+    )
+
+    # 5. Inflación local (% m/m y % i.a.) + respaldo ArgentinaDatos
     for pref, col_idx in [("ipc", "ipc_general"), ("ipc_nucleo", "ipc_nucleo"), ("ipc_regulados", "ipc_regulados")]:
         s_i = _get_serie_num(df, col_idx)
         df[f"{pref}_mensual"] = s_i.pct_change(1, fill_method=None) * 100.0
@@ -951,7 +1045,7 @@ def build_observatorio_dataset():
                 }
             )
 
-    # 5. Brechas Cambiarias CCL y MEP vs. Mayorista
+    # 6. Brechas Cambiarias CCL y MEP
     s_ccl = a_mensual_prom(fetch_argentinadatos_dolar("contadoconliqui")).reindex(df.index)
     s_mep = a_mensual_prom(fetch_argentinadatos_dolar("bolsa")).reindex(df.index)
     tc_may = _get_serie_num(df, "tc_mayorista_prom")
@@ -973,7 +1067,7 @@ def build_observatorio_dataset():
         "nota": "Calculado sobre promedios mensuales contra TC Mayorista.",
     }
 
-    # 6. CSVs opcionales locales
+    # 7. CSVs opcionales locales
     for csv_opt in ["rem_bcra_historico.csv", "licitaciones_finanzas_detalle.csv"]:
         p_opt = Path(csv_opt)
         if p_opt.exists():
@@ -988,7 +1082,7 @@ def build_observatorio_dataset():
             except Exception as exc:
                 alertas.append(f"ADVERTENCIA lectura {csv_opt}: {exc}")
 
-    # 7. Resguardo anti-regresión (local + GitHub Pages)
+    # 8. Resguardo anti-regresión
     if not df_prev.empty:
         for col_p in df_prev.columns:
             if col_p in {"itcrm_metodo", "corte_diario_obs"}:
@@ -999,11 +1093,11 @@ def build_observatorio_dataset():
             else:
                 df[col_p] = s_prev
 
-    # 8. Conciliación Base Monetaria y Estado Contable de Reservas Netas
+    # 9. Conciliación Base Monetaria y Estado Contable de Reservas Netas
     df = conciliar_base_monetaria(df)
     df = calcular_estado_contable_reservas(df, alertas)
 
-    # 9. Agregados reales, Velocidad y Tasas Reales (% TEA)
+    # 10. Agregados reales, Velocidad y Tasas Reales (% TEA)
     ipc_idx = _get_serie_num(df, "ipc_general")
     m2 = _get_serie_num(df, "m2_privado")
     m3 = _get_serie_num(df, "m3_privado")
@@ -1083,7 +1177,7 @@ def build_observatorio_dataset():
     df["itcrm_prom"] = _get_serie_num(df, "itcrm")
     df["itcrm_metodo"] = np.where(df["itcrm_prom"].notna(), "BCRA / Datos Gob (Base 17-dic-2015=100)", None)
 
-    df = df.drop(columns=["_dep_cc_privado", "_dep_ca_privado", "_dep_pf_privado"], errors="ignore")
+    df = df.drop(columns=["_dep_cc_privado", "_dep_ca_privado", "_dep_pf_privado", "_us_cpi"], errors="ignore")
 
     mes_actual = pd.Timestamp.now().to_period("M").to_timestamp()
     fecha_diaria_max = max(ultimas_fechas_diarias.values()) if ultimas_fechas_diarias else None
@@ -1121,8 +1215,6 @@ def build_observatorio_dataset():
         pass
 
     print(f"\n[OK] Generado {OUTPUT_JSON} ({len(records)} meses, {activas}/{total_f} fuentes activas).")
-    for k, info in fuentes_detalle.items():
-        print(f"  - {k:30s} | {info['estado']:9s} | obs={info['n_obs']:3d} | {info['nota']}")
 
 
 if __name__ == "__main__":
