@@ -1,0 +1,37 @@
+name: Actualizar Tablero OPM
+
+on:
+  schedule:
+    - cron: "0 13 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependencias
+        run: |
+          pip install -q requests urllib3 pandas numpy pyarrow openpyxl xlrd pypdf
+
+      - name: Actualizar Balance Semanal BCRA y ETL OPM
+        run: |
+          python parse_balance_bcra.py || true
+          python etl_opm.py
+
+      - name: Publicar cambios en GitHub Pages
+        run: |
+          git config user.name "OPM Bot"
+          git config user.email "actions@github.com"
+          git add opm_tablero.json opm_base_maestra.parquet opm_series_svar.dta balance_bcra_pasivos_usd.csv || true
+          git diff --staged --quiet || (git commit -m "chore: actualizar series del tablero OPM" && git push)
