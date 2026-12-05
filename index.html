@@ -1156,9 +1156,14 @@
       ];
       document.getElementById("kpi-grid").innerHTML = kpis
         .map((k) => {
-          const ult = ultimoValorValido(rows, k.key);
+          let ult = ultimoValorValido(rows, k.key);
+          let notaFallback = "";
+          if (!ult && k.fallbackKey) {
+            ult = ultimoValorValido(rows, k.fallbackKey);
+            if (ult) notaFallback = " · Netas de encajes";
+          }
           const sub = ult
-            ? `Último dato: ${fmtFecha(ult.fecha)}${ult.corteDiario ? ` (parcial al ${ult.corteDiario})` : ""}`
+            ? `Último dato: ${fmtFecha(ult.fecha)}${notaFallback}${ult.corteDiario ? ` (al ${ult.corteDiario})` : ""}`
             : "Pendiente de fuente";
           return `
             <div class="kpi-card" style="--kpi-accent:${k.color};">
