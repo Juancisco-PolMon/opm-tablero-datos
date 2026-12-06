@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Observatorio de Política Monetaria (OPM) · Estados Contables BCRA y Consenso Teórico</title>
+  <title>Observatorio de Política Monetaria (OPM) · Indicadores Fundamentales</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <style>
     :root {
@@ -12,7 +12,7 @@
       --tint: #f1f5f9;
       --ink: #0f172a;
       --muted: #475569;
-      --border: #cbd5e1;
+      --border: #e2e8f0;
       --navy: #1e3a8a;
       --teal: #0f766e;
       --amber: #b45309;
@@ -30,30 +30,29 @@
       font-variant-numeric: tabular-nums;
     }
 
-    header.opm-header {
+    header {
       background: #0f172a;
       color: #f8fafc;
       padding: 22px 24px 18px;
       border-bottom: 3px solid var(--teal);
     }
 
-    .container { max-width: 1340px; margin: 0 auto; }
+    .container { max-width: 1320px; margin: 0 auto; }
 
-    header.opm-header h1 {
+    header h1 {
       margin: 0 0 4px 0;
-      font-size: 1.55rem;
+      font-size: 1.5rem;
       font-weight: 700;
       letter-spacing: -0.015em;
     }
 
-    header.opm-header p {
+    header p {
       margin: 0;
       color: #cbd5e1;
       font-size: 0.9rem;
-      max-width: 880px;
     }
 
-    .meta-bar {
+    .status-bar {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
@@ -63,7 +62,7 @@
 
     .pill {
       background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.2);
+      border: 1px solid rgba(255, 255, 255, 0.18);
       padding: 3px 10px;
       border-radius: 4px;
       color: #e2e8f0;
@@ -76,599 +75,373 @@
       font-weight: 700;
     }
 
-    main { padding: 18px 18px 56px; }
+    main { padding: 20px 16px 56px; }
 
-    .alertas-box {
-      background: #fffbeb;
-      border: 1px solid #f59e0b;
-      border-left: 4px solid #d97706;
-      border-radius: 6px;
-      padding: 10px 14px;
-      margin-bottom: 16px;
-      font-size: 0.83rem;
-      color: #78350f;
-    }
-    .alertas-box ul { margin: 6px 0 0 18px; padding: 0; }
-
-    .controls-bar {
+    .toolbar {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 12px 16px;
-      margin-bottom: 18px;
+      margin-bottom: 20px;
       display: flex;
       flex-wrap: wrap;
-      gap: 14px;
-      align-items: flex-end;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
     }
 
-    .field { display: flex; flex-direction: column; gap: 4px; }
+    .toolbar-left { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+
+    .field { display: flex; flex-direction: column; gap: 3px; }
     .field label {
-      font-size: 0.7rem;
+      font-size: 0.69rem;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.04em;
       color: var(--muted);
     }
-    .field select, .btn-export {
-      padding: 7px 10px;
+    .field select, .btn {
+      padding: 7px 11px;
       border: 1px solid var(--border);
       border-radius: 6px;
       font-size: 0.84rem;
-      background: #ffffff;
+      background: #fff;
       color: var(--ink);
     }
-    .btn-export {
-      background: var(--teal);
-      color: #ffffff;
-      border-color: var(--teal);
+    .btn {
+      background: var(--navy);
+      color: #fff;
+      border-color: var(--navy);
       font-weight: 600;
       cursor: pointer;
     }
-    .btn-export:hover { background: #115e59; }
+    .btn:hover { background: #1e40af; }
 
-    /* KPI GRID CON FECHA EXACTA DE OBSERVACIÓN */
-    .kpi-grid {
+    /* MATRIZ DE 9 INDICADORES (3x3) */
+    .matrix-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-      gap: 12px;
-      margin-bottom: 22px;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-bottom: 28px;
     }
+    @media (max-width: 980px) { .matrix-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 640px) { .matrix-grid { grid-template-columns: 1fr; } }
 
-    .kpi-card {
+    .ind-card {
       background: var(--card);
       border: 1px solid var(--border);
-      border-top: 3px solid var(--accent, var(--navy));
+      border-top: 3px solid var(--navy);
       border-radius: 8px;
-      padding: 13px 15px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
     }
 
-    .kpi-top {
+    .ind-card.daily { border-top-color: var(--teal); }
+
+    .ind-top {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 6px;
-      margin-bottom: 4px;
-    }
-
-    .kpi-freq {
-      font-size: 0.67rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      padding: 2px 6px;
-      border-radius: 4px;
-      background: var(--tint);
-      color: var(--muted);
-    }
-
-    .kpi-date {
-      font-size: 0.72rem;
-      font-weight: 700;
-      color: var(--teal);
-    }
-
-    .kpi-title { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
-    .kpi-value { font-size: 1.36rem; font-weight: 800; color: var(--ink); margin: 4px 0 2px; }
-    .kpi-sub { font-size: 0.73rem; color: var(--muted); }
-
-    /* SECCIONES TEÓRICAS */
-    .section-head {
-      margin: 30px 0 12px;
-      padding-bottom: 6px;
-      border-bottom: 2px solid var(--border);
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      flex-wrap: wrap;
       gap: 8px;
+      margin-bottom: 6px;
     }
 
-    .section-head h2 {
-      margin: 0;
-      font-size: 1.12rem;
+    .ind-name {
+      font-size: 0.92rem;
+      font-weight: 700;
       color: var(--ink);
     }
 
-    .section-ref {
+    .ind-badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: #e0f2fe;
+      color: #0369a1;
+      white-space: nowrap;
+    }
+
+    .ind-card.daily .ind-badge {
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .ind-val {
+      font-size: 1.42rem;
+      font-weight: 800;
+      color: var(--ink);
+      margin: 2px 0;
+    }
+
+    .ind-sec {
       font-size: 0.78rem;
+      font-weight: 600;
       color: var(--muted);
-      font-style: italic;
+      margin-bottom: 6px;
+    }
+
+    .ind-desc {
+      font-size: 0.75rem;
+      color: #475569;
+      border-top: 1px solid var(--tint);
+      padding-top: 6px;
+    }
+
+    /* SECCIÓN DE GRÁFICOS (1 POR INDICADOR) */
+    .section-title {
+      margin: 26px 0 14px;
+      padding-bottom: 6px;
+      border-bottom: 2px solid var(--border);
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--ink);
     }
 
     .charts-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(560px, 1fr));
+      grid-template-columns: repeat(2, 1fr);
       gap: 18px;
+      margin-bottom: 30px;
     }
-    @media (max-width: 640px) { .charts-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 900px) { .charts-grid { grid-template-columns: 1fr; } }
 
     .chart-card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 16px 18px;
-      display: flex;
-      flex-direction: column;
     }
 
-    .chart-card-head {
+    .chart-head {
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
       gap: 10px;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
     }
 
-    .chart-card h3 {
+    .chart-head h3 {
       margin: 0;
-      font-size: 0.95rem;
+      font-size: 0.94rem;
       font-weight: 700;
       color: var(--ink);
     }
 
-    .btn-png {
-      background: var(--tint);
-      border: 1px solid var(--border);
-      color: var(--muted);
-      border-radius: 4px;
-      padding: 2px 8px;
-      font-size: 0.7rem;
+    .chart-date-tag {
+      font-size: 0.71rem;
       font-weight: 700;
-      cursor: pointer;
-    }
-    .btn-png:hover { background: var(--ink); color: #ffffff; }
-
-    .chart-wrap { position: relative; height: 295px; width: 100%; }
-
-    .theory-note {
-      margin-top: 10px;
-      padding: 8px 11px;
+      color: var(--teal);
       background: var(--tint);
-      border-left: 3px solid var(--navy);
+      padding: 2px 7px;
       border-radius: 4px;
-      font-size: 0.79rem;
-      color: #334155;
+      white-space: nowrap;
     }
 
-    .chart-footer {
-      margin-top: 6px;
-      font-size: 0.72rem;
+    .chart-wrap { position: relative; height: 270px; width: 100%; }
+
+    .chart-note {
+      margin-top: 8px;
+      font-size: 0.76rem;
       color: var(--muted);
     }
 
-    /* TABLA ESTADO CONTABLE BCRA & AUDITORÍA */
-    .balance-box {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-left: 4px solid var(--navy);
-      border-radius: 8px;
-      padding: 15px 18px;
-      margin-bottom: 18px;
-    }
-
+    /* TABLA METODOLÓGICA DE LOS 9 INDICADORES */
     table {
       width: 100%;
       border-collapse: collapse;
       background: var(--card);
       border: 1px solid var(--border);
-      font-size: 0.81rem;
+      font-size: 0.82rem;
     }
 
     th, td {
-      padding: 8px 10px;
+      padding: 9px 12px;
       border-bottom: 1px solid var(--border);
       text-align: left;
+      vertical-align: top;
     }
 
-    th { background: var(--tint); font-weight: 700; }
-
-    .eq-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
-      gap: 14px;
-      margin-bottom: 20px;
-    }
-
-    .eq-card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-left: 4px solid var(--teal);
-      border-radius: 6px;
-      padding: 13px 15px;
-    }
-
-    .eq-card h4 { margin: 0 0 5px 0; font-size: 0.92rem; color: var(--ink); }
-    .eq-card p { margin: 0 0 8px 0; font-size: 0.81rem; color: var(--muted); }
-    .eq-card code {
-      display: block;
-      background: var(--tint);
-      padding: 6px 9px;
-      border-radius: 4px;
-      font-size: 0.77rem;
-      color: var(--ink);
-    }
-
-    .badge-ok { background: #dcfce7; color: #166534; padding: 2px 7px; border-radius: 4px; font-weight: 700; }
-    .badge-pend { background: #fef3c7; color: #92400e; padding: 2px 7px; border-radius: 4px; font-weight: 700; }
+    th { background: var(--tint); font-weight: 700; color: var(--ink); }
   </style>
 </head>
 <body>
-  <header class="opm-header">
+  <header>
     <div class="container">
       <h1>Observatorio de Política Monetaria (OPM)</h1>
-      <p>Seguimiento empírico de Estados Contables del BCRA, conciliación de Base Monetaria y consenso científico de la teoría monetaria (Taylor, Fisher, Teoría Cuantitativa y Restricción Externa).</p>
-      <div class="meta-bar">
-        <span class="pill pill-live" id="meta-corte-diario">Último corte diario BCRA: cargando...</span>
+      <p>Monitoreo empírico de los 9 indicadores fundamentales de la política monetaria en Argentina.</p>
+      <div class="status-bar">
+        <span class="pill pill-live" id="meta-corte">Último dato diario BCRA: cargando...</span>
         <span class="pill" id="meta-updated">Actualizado: cargando...</span>
-        <span class="pill" id="meta-cobertura">Cobertura: cargando...</span>
-        <span class="pill" id="meta-version">Metodología: cargando...</span>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <div id="alertas-container"></div>
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <div class="field">
+          <label for="sel-ventana">Horizonte temporal de gráficos</label>
+          <select id="sel-ventana">
+            <option value="2025-01-01">Desde Enero 2025 (Reciente)</option>
+            <option value="2024-01-01" selected>Desde Enero 2024</option>
+            <option value="2023-01-01">Desde Enero 2023</option>
+            <option value="2021-01-01">Todo el historial (2021–2026)</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn" type="button" onclick="descargarCSV('diario')">Exportar CSV Diario</button>
+        <button class="btn" style="background:var(--teal); border-color:var(--teal);" type="button" onclick="descargarCSV('mensual')">Exportar CSV Mensual</button>
+      </div>
+    </div>
 
-    <section class="controls-bar">
-      <div class="field">
-        <label for="sel-desde">Desde período mensual</label>
-        <select id="sel-desde"></select>
+    <!-- MATRIZ EJECUTIVA DE LOS 9 INDICADORES -->
+    <section class="matrix-grid" id="matrix-9"></section>
+
+    <!-- SERIES EMPÍRICAS POR INDICADOR -->
+    <h2 class="section-title">Series Históricas y Corte Reciente por Indicador</h2>
+    <section class="charts-grid">
+      <!-- 1. INFLACIÓN -->
+      <div class="chart-card">
+        <div class="chart-head">
+          <h3>1. Inflación · IPC Nivel General y Núcleo (% m/m e % i.a.)</h3>
+          <span class="chart-date-tag" id="tag-1">Mensual</span>
+        </div>
+        <div class="chart-wrap"><canvas id="c-inflacion"></canvas></div>
+        <div class="chart-note">Variación mensual (% m/m, eje izq.) e interanual (% i.a., eje der.). Fuente: INDEC.</div>
       </div>
-      <div class="field">
-        <label for="sel-hasta">Hasta período mensual</label>
-        <select id="sel-hasta"></select>
+
+      <!-- 2. TASA DE REFERENCIA -->
+      <div class="chart-card">
+        <div class="chart-head">
+          <h3>2. Tasa de Interés de Referencia · Política Monetaria y TAMAR (% TNA)</h3>
+          <span class="chart-date-tag" id="tag-2">Diaria</span>
+        </div>
+        <div class="chart-wrap"><canvas id="c-referencia"></canvas></div>
+        <div class="chart-note">Instrumento rector de liquidez del BCRA y tasa mayorista ancla. Fuente: BCRA (frecuencia diaria).</div>
       </div>
-      <div class="field">
-        <label for="sel-base">Mes Base = 100 (saldos reales)</label>
-        <select id="sel-base"></select>
+
+      <!-- 3. OFERTA MONETARIA -->
+      <div class="chart-card">
+        <div class="chart-head">
+          <h3>3. Oferta Monetaria · Base Monetaria y M2 Privado (Millones de $)</h3>
+          <span class="chart-date-tag" id="tag-3">Diaria</span>
+        </div>
+        <div class="chart-wrap"><canvas id="c-oferta"></canvas></div>
+        <div class="chart-note">Saldos diarios en millones de pesos (eje izq.) y expansión interanual de M2 (% i.a., eje der.). Fuente: BCRA.</div>
       </div>
-      <div class="field" style="flex:1; min-width:240px;">
-        <label for="sel-explorer">Explorador individual de series</label>
-        <select id="sel-explorer"></select>
+
+      <!-- 4. TIPO DE CAMBIO -->
+      <div class="chart-card">
+        <div class="chart-head">
+          <h3>4. Tipo de Cambio · Mayorista (Com. A 3500), Dólar CCL y Brecha (%)</h3>
+          <span class="chart-date-tag" id="tag-4">Diaria</span>
+        </div>
+        <div class="chart-wrap"><canvas id="c-cambiario"></canvas></div>
+        <div class="chart-note">Cotizaciones diarias en $/USD (eje izq.) y brecha cambiaria (% sobre oficial, eje der.). Fuente: BCRA / Mercado.</div>
       </div>
-      <div class="field">
-        <button class="btn-export" id="btn-csv" type="button">Descargar CSV filtrado</button>
+
+      <!-- 5. CRÉDITO BANCARIO -->
+      <div class="chart-card">
+        <div class="chart-head">
+          <h3>5. Crédito Bancario · Préstamos al Sector Privado ($ y USD)</h3>
+          <span class="chart-date-tag" id="tag-5">Diaria</span>
+        </div>
+        <div class="chart-wrap"><canvas id="c-credito"></canvas></div>
+        <div class="chart-note">Stock diario de financiamiento en pesos (mill. $, eje izq.) y moneda extranjera (mill. USD, eje der.). Fuente: BCRA.</div>
+      </div>
+
+      <!-- 6. ACTIVIDAD ECONÓMICA -->
+      <div class="chart-card">
+        <div class="chart-head">
+          <h3>6. Actividad Económica · EMAE Nivel General e Interanual</h3>
+          <span class="chart-date-tag" id="tag-6">Mensual</span>
+        </div>
+        <div class="chart-wrap"><canvas id="c-actividad"></canvas></div>
+        <div class="chart-note">Índice mensual de actividad económica (base 2004=100, eje izq.) y variación % i.a. (eje der.). Fuente: INDEC.</div>
+      </div>
+
+      <!-- 7. EXPECTATIVAS DE INFLACIÓN -->
+      <div class="chart-card">
+        <div class="chart-head">
+          <h3>7. Expectativas de Inflación · Mediana REM BCRA vs. IPC</h3>
+          <span class="chart-date-tag" id="tag-7">Mensual</span>
+        </div>
+        <div class="chart-wrap"><canvas id="c-expectativas"></canvas></div>
+        <div class="chart-note">Expectativa REM para próximo mes (% m/m, eje izq.) y próximos 12 meses (% i.a., eje der.). Fuente: BCRA.</div>
+      </div>
+
+      <!-- 8. TASAS DE MERCADO -->
+      <div class="chart-card">
+        <div class="chart-head">
+          <h3>8. Tasas de Mercado · Depósitos (BADLAR/TAMAR) y Préstamos (% TNA)</h3>
+          <span class="chart-date-tag" id="tag-8">Diaria</span>
+        </div>
+        <div class="chart-wrap"><canvas id="c-tasas-mkt"></canvas></div>
+        <div class="chart-note">Transmisión diaria a tasas pasivas de plazo fijo mayorista y activas de adelantos en cuenta corriente. Fuente: BCRA.</div>
+      </div>
+
+      <!-- 9. RESERVAS INTERNACIONALES -->
+      <div class="chart-card" style="grid-column: 1 / -1;">
+        <div class="chart-head">
+          <h3>9. Reservas Internacionales · Reservas Brutas vs. Netas de Encajes USD (Millones de USD)</h3>
+          <span class="chart-date-tag" id="tag-9">Diaria</span>
+        </div>
+        <div class="chart-wrap"><canvas id="c-reservas"></canvas></div>
+        <div class="chart-note">Activos externos diarios del BCRA: Reservas Brutas (id=1) y deducción de encajes bancarios en moneda extranjera (id=18). Fuente: BCRA.</div>
       </div>
     </section>
 
-    <section class="kpi-grid" id="kpi-grid"></section>
-
-    <!-- ========================================================================
-         PULSO DIARIO SIN REZAGO (T-1)
-         ======================================================================== -->
-    <div class="section-head" style="margin-top:10px;">
-      <h2>Monitor de Alta Frecuencia · Últimos 120 Días Hábiles (Corte T-1)</h2>
-      <span class="section-ref">Series diarias oficiales BCRA y cotizaciones implícitas de mercado</span>
-    </div>
-    <div class="charts-grid">
-      <div class="chart-card">
-        <div class="chart-card-head">
-          <h3>Reservas Brutas, Netas de Encajes (USD) y Base Monetaria ($) · Frecuencia Diaria</h3>
-          <button class="btn-png" type="button" onclick="exportPNG('chart-diario-bcra', 'pulso_diario_bcra')">PNG</button>
-        </div>
-        <div class="chart-wrap"><canvas id="chart-diario-bcra"></canvas></div>
-        <div class="theory-note"><strong>Seguimiento diario:</strong> Permite observar sin rezago mensual la evolución diaria de las reservas internacionales y la base monetaria.</div>
-        <div class="chart-footer" id="footer-diario-bcra"></div>
-      </div>
-
-      <div class="chart-card">
-        <div class="chart-card-head">
-          <h3>TC Mayorista (Com. A 3500) vs. Dólar CCL y Brecha (%) · Frecuencia Diaria</h3>
-          <button class="btn-png" type="button" onclick="exportPNG('chart-diario-fx', 'pulso_diario_cambiario')">PNG</button>
-        </div>
-        <div class="chart-wrap"><canvas id="chart-diario-fx"></canvas></div>
-        <div class="theory-note"><strong>Frente cambiario diario:</strong> Diferencial diario entre la paridad oficial regulada y el tipo de cambio financiero implícito (CCL).</div>
-        <div class="chart-footer" id="footer-diario-fx"></div>
-      </div>
-    </div>
-
-    <!-- ========================================================================
-         BLOQUE I · ESTADOS CONTABLES DEL BCRA Y HOJA DE BALANCE
-         ======================================================================== -->
-    <div class="section-head">
-      <h2>I. Estados Contables del BCRA: Reservas Netas y Conciliación de Base Monetaria</h2>
-      <span class="section-ref">Identidad Contable del Banco Central · Activos Externos y Creación Primaria</span>
-    </div>
-
-    <div id="balance-reservas-box"></div>
-
-    <div class="charts-grid">
-      <div class="chart-card">
-        <div class="chart-card-head">
-          <h3>Descomposición de Reservas Brutas a Reservas Netas (Millones de USD)</h3>
-          <button class="btn-png" type="button" onclick="exportPNG('chart-reservas-balance', 'reservas_estado_contable')">PNG</button>
-        </div>
-        <div class="chart-wrap"><canvas id="chart-reservas-balance"></canvas></div>
-        <div class="theory-note"><strong>Hoja de balance externa:</strong> Depura las Reservas Brutas deduciendo encajes en USD, Swap PBOC y obligaciones de corto plazo para obtener las Reservas Netas.</div>
-        <div class="chart-footer">Fuente: API BCRA (id=1 y id=18) y Balance Semanal BCRA.</div>
-      </div>
-
-      <div class="chart-card">
-        <div class="chart-card-head">
-          <h3>Factores de Variación de la Base Monetaria (ΔBM) con Utilidades Separadas ($)</h3>
-          <button class="btn-png" type="button" onclick="exportPNG('chart-bm-factores', 'factores_base_monetaria')">PNG</button>
-        </div>
-        <div class="chart-wrap"><canvas id="chart-bm-factores"></canvas></div>
-        <div class="theory-note"><strong>Creación primaria:</strong> Descompone ΔBM entre compras de divisas (Sector Externo), Adelantos Transitorios, Utilidades al Tesoro (separadas por su naturaleza patrimonial) y Operaciones con Bancos.</div>
-        <div class="chart-footer">Fuente: BCRA · Informe Monetario Diario / Mensual.</div>
-      </div>
-
-      <div class="chart-card">
-        <div class="chart-card-head">
-          <h3>Verificación de Cierre Contable de ΔBM ($)</h3>
-          <button class="btn-png" type="button" onclick="exportPNG('chart-bm-cierre', 'verificacion_cierre_bm')">PNG</button>
-        </div>
-        <div class="chart-wrap"><canvas id="chart-bm-cierre"></canvas></div>
-        <div class="theory-note"><strong>Consistencia contable:</strong> Verifica que la suma de factores primarios más residual reconstruya exactamente la variación fin vs. fin de la Base Monetaria (error = $0).</div>
-        <div class="chart-footer">Control interno OPM sobre series oficiales BCRA.</div>
-      </div>
-
-      <div class="chart-card">
-        <div class="chart-card-head">
-          <h3>Pasivos Remunerados BCRA (LEBAC/LELIQ/Pases/LEFI) vs. Depósitos Tesoro ($)</h3>
-          <button class="btn-png" type="button" onclick="exportPNG('chart-pasivos-bcra', 'pasivos_remunerados_bcra')">PNG</button>
-        </div>
-        <div class="chart-wrap"><canvas id="chart-pasivos-bcra"></canvas></div>
-        <div class="theory-note"><strong>Saneamiento de pasivos:</strong> Evolución del stock de esterilización del BCRA hasta su extinción en jul-2025 y acumulación de depósitos del Gobierno Nacional en el BCRA.</div>
-        <div class="chart-footer">Fuente: BCRA · Principales Variables.</div>
-      </div>
-    </div>
-
-    <!-- ========================================================================
-         BLOQUE II · PRINCIPIO DE TAYLOR, ECUACIÓN DE FISHER Y ANCLAJE NOMINAL
-         ======================================================================== -->
-    <div class="section-head">
-      <h2>II. Principio de Taylor, Ecuación de Fisher y Anclaje Nominal</h2>
-      <span class="section-ref">Consenso Neokeynesiano · Woodford (2003), Clarida, Galí & Gertler (1999)</span>
-    </div>
-    <div class="charts-grid">
-      <div class="chart-card">
-        <div class="chart-card-head">
-          <h3>Tasa de Referencia (% TEA) vs. Tasa Real Ex-Ante (REM) y Ex-Post (MA3m)</h3>
-          <button class="btn-png" type="button" onclick="exportPNG('chart-taylor-fisher', 'taylor_fisher_tasas_reales')">PNG</button>
-        </div>
-        <div class="chart-wrap"><canvas id="chart-taylor-fisher"></canvas></div>
-        <div class="theory-note"><strong>Principio de Taylor:</strong> Para estabilizar la inflación, la tasa nominal debe ajustarse de modo que la <strong>tasa real ex-ante</strong> (ecuación de Fisher usando expectativas REM) permanezca en terreno positivo.</div>
-        <div class="chart-footer">Convención compuesta única (% TEA, base 30/365) sobre TAMAR / BADLAR.</div>
-      </div>
-
-      <div class="chart-card">
-        <div class="chart-card-head">
-          <h3>Inflación Mensual (IPC General y IPC Núcleo) vs. Expectativas REM (% m/m)</h3>
-          <button class="btn-png" type="button" onclick="exportPNG('chart-ipc-rem', 'inflacion_nucleo_rem')">PNG</button>
-        </div>
-        <div class="chart-wrap"><canvas id="chart-ipc-rem"></canvas></div>
-        <div class="theory-note"><strong>Anclaje nominal:</strong> El <strong>IPC Núcleo</strong> mide la tendencia monetaria subyacente libre de tarifas reguladas y estacionales; la mediana REM captura la formación de expectativas.</div>
-        <div class="chart-footer">Fuente: INDEC (IPC Nacional) y BCRA (REM).</div>
-      </div>
-    </div>
-
-    <!-- ========================================================================
-         BLOQUE III · TEORÍA CUANTITATIVA MODERNA Y DOMINANCIA FISCAL
-         ======================================================================== -->
-    <div class="section-head">
-      <h2>III. Demanda de Saldos Reales, Velocidad y Dominancia Fiscal</h2>
-      <span class="section-ref">Teoría Cuantitativa Moderna · Friedman (1956), Sargent & Wallace (1981)</span>
-    </div>
-    <div class="charts-grid">
-      <div class="chart-card">
-        <div class="chart-card-head">
-          <h3 id="title-demanda">Saldos Monetarios Reales (M2 y BM Deflactados) y Velocidad de Circulación</h3>
-          <button class="btn-png" type="button" onclick="exportPNG('chart-demanda-dinero', 'demanda_dinero_velocidad')">PNG</button>
-        </div>
-        <div class="chart-wrap"><canvas id="chart-demanda-dinero"></canvas></div>
-        <div class="theory-note"><strong>Ecuación de Cambio (MV = PY):</strong> La desinflación reduce el costo de oportunidad de mantener pesos, elevando la demanda de saldos reales (M2/P) y reduciendo la velocidad de circulación (V).</div>
-        <div class="chart-footer">Fuente: BCRA (M2 Privado y Base Monetaria) e INDEC (IPC y EMAE).</div>
-      </div>
-
-      <div class="chart-card">
-        <div class="chart-card-head">
-          <h3>Resultado Primario y Financiero del SPN · Acumulado 12 Meses ($)</h3>
-          <button class="btn-png" type="button" onclick="exportPNG('chart-fiscal-12m', 'resultado_fiscal_12m')">PNG</button>
-        </div>
-        <div class="chart-wrap"><canvas id="chart-fiscal-12m"></canvas></div>
-        <div class="theory-note"><strong>Aritmética Monetarista Desagradable:</strong> El superávit financiero acumulado 12 meses elimina la necesidad de financiamiento monetario del déficit y consolida la dominancia monetaria.</div>
-        <div class="chart-footer">Fuente: MECON · Secretaría de Hacienda (Base Caja).</div>
-      </div>
-    </div>
-
-    <!-- ========================================================================
-         BLOQUE IV · FRENTE CAMBIARIO Y CICLO FINANCIERO GLOBAL
-         ======================================================================== -->
-    <div class="section-head">
-      <h2>IV. Tipo de Cambio Real, Brecha Cambiaria y Ciclo Financiero Global</h2>
-      <span class="section-ref">Macroeconomía Abierta · Krugman (1979), Rey (2015)</span>
-    </div>
-    <div class="charts-grid">
-      <div class="chart-card">
-        <div class="chart-card-head">
-          <h3>ITCRM Multilateral (Índice) vs. Brechas Cambiarias CCL y MEP (%)</h3>
-          <button class="btn-png" type="button" onclick="exportPNG('chart-itcrm-brecha', 'itcrm_brechas_cambiarias')">PNG</button>
-        </div>
-        <div class="chart-wrap"><canvas id="chart-itcrm-brecha"></canvas></div>
-        <div class="theory-note"><strong>Equilibrio externo:</strong> Combina la competitividad-precio multilateral (ITCRM, base dic-2015 = 100) con el diferencial entre los tipos de cambio financieros y el oficial.</div>
-        <div class="chart-footer">Fuente: BCRA (ITCRM y Com. A 3500) y cotizaciones de mercado.</div>
-      </div>
-
-      <div class="chart-card">
-        <div class="chart-card-head">
-          <h3>Política Monetaria Internacional: Fed Funds, Tasa Real EE.UU., BCE y Brasil (%)</h3>
-          <button class="btn-png" type="button" onclick="exportPNG('chart-global-tasas', 'ciclo_financiero_global')">PNG</button>
-        </div>
-        <div class="chart-wrap"><canvas id="chart-global-tasas"></canvas></div>
-        <div class="theory-note"><strong>Restricción financiera global:</strong> Las tasas de referencia de la Reserva Federal, el BCE y el Banco Central de Brasil condicionan el costo global del capital y los flujos hacia emergentes.</div>
-        <div class="chart-footer">Fuente: FRED (St. Louis Fed · FEDFUNDS, CPIAUCSL, ECBDFR, IRSTCI01BRM156N).</div>
-      </div>
-    </div>
-
-    <!-- ========================================================================
-         BLOQUE V · EXPLORADOR, ECUACIONES FORMALES Y AUDITORÍA
-         ======================================================================== -->
-    <div class="section-head">
-      <h2>V. Explorador Individual de Series y Trazabilidad de Fuentes</h2>
-      <span class="section-ref">Inspección granular y control de calidad</span>
-    </div>
-
-    <div class="chart-card" style="margin-bottom:20px;">
-      <div class="chart-card-head">
-        <h3 id="explorer-title">Explorador de Series</h3>
-        <button class="btn-png" type="button" onclick="exportPNG('chart-explorer', 'explorador_serie')">PNG</button>
-      </div>
-      <div id="explorer-stats" style="font-size:0.83rem; color:var(--muted); margin-bottom:10px;"></div>
-      <div class="chart-wrap"><canvas id="chart-explorer"></canvas></div>
-      <div class="chart-footer" id="footer-explorer"></div>
-    </div>
-
-    <div class="eq-grid">
-      <div class="eq-card">
-        <h4>1. Descomposición Contable de Reservas Netas (BCRA)</h4>
-        <p>Deduce de las Reservas Brutas (id=1) los encajes en USD (id=18) y los pasivos de corto plazo del Balance Semanal (Swap PBOC, depósitos Tesoro USD y vencimientos 12m).</p>
-        <code>RRII_Netas = RRII_Brutas − Encajes_USD − Swap_PBOC − Otros_CP − Oblig_12m</code>
-      </div>
-      <div class="eq-card">
-        <h4>2. Ecuación Exacta de Fisher y Principio de Taylor</h4>
-        <p>Convierte tasas nominales TNA a TEA compuesta (base 30/365) y deflacta por inflación observada (ex-post) o mediana REM (ex-ante).</p>
-        <code>1 + r_t^e = (1 + i_t^TEA) / (1 + π_{t+1}^e)  ⇒  ∂i_t / ∂π_{t+1}^e &gt; 1</code>
-      </div>
-      <div class="eq-card">
-        <h4>3. Identidad Contable de Base Monetaria</h4>
-        <p>Concilia la variación mensual de la Base Monetaria separando las Transferencias de Utilidades de los Adelantos Transitorios al Tesoro.</p>
-        <code>ΔBM_t = Externo_t + Adelantos_t + Utilidades_t + Sist_Financiero_t + Residual_t</code>
-      </div>
-    </div>
-
+    <!-- TABLA DE REFERENCIA CONCEPTUAL Y EMPÍRICA -->
+    <h2 class="section-title">Marco Conceptual y Último Corte Observado</h2>
     <div style="overflow-x:auto;">
       <table>
         <thead>
           <tr>
-            <th>Variable / Indicador</th>
+            <th>Indicador</th>
+            <th>Qué mide</th>
+            <th>Uso en política monetaria</th>
             <th>Frecuencia</th>
-            <th>Organismo</th>
-            <th>ID Oficial</th>
-            <th>Última Fecha Observada</th>
-            <th>Último Valor</th>
-            <th>Estado</th>
+            <th>Último Dato</th>
+            <th>Fecha Oficial</th>
           </tr>
         </thead>
-        <tbody id="tbody-fuentes"></tbody>
+        <tbody id="tbody-marco"></tbody>
       </table>
     </div>
   </main>
 
   <script>
-    const EXPLORER_VARS = [
-      { key: "reservas_brutas_fin", label: "Reservas Internacionales Brutas (Mill. USD)", isRate: false },
-      { key: "reservas_netas_sin_encajes_fin", label: "Reservas Brutas menos Encajes USD (Mill. USD)", isRate: false },
-      { key: "reservas_netas_fmi_fin", label: "Reservas Netas Criterio FMI · Balance BCRA (Mill. USD)", isRate: false },
-      { key: "base_monetaria_fin", label: "Base Monetaria Total (Mill. $)", isRate: false },
-      { key: "variacion_bm_mes", label: "Variación Mensual Base Monetaria (Mill. $)", isRate: false },
-      { key: "factor_bm_externo_mes", label: "Factor BM · Sector Externo (Mill. $)", isRate: false },
-      { key: "stock_reg_monetaria_fin", label: "Stock Pasivos Remunerados / LEFI Consolidado (Mill. $)", isRate: false },
-      { key: "depositos_gob_nac_bcra_fin", label: "Depósitos Gobierno Nacional en BCRA (Mill. $)", isRate: false },
-      { key: "tasa_tamar_prom", label: "Tasa TAMAR Bancos Privados (% TNA)", isRate: true },
-      { key: "tasa_badlar_prom", label: "Tasa BADLAR Bancos Privados (% TNA)", isRate: true },
-      { key: "tasa_ref_real_exante_12m", label: "Tasa Real Ex-Ante 12m vs. REM (% TEA)", isRate: true },
-      { key: "tasa_ref_real_ma3_tea", label: "Tasa Real Ex-Post MA3m (% TEA)", isRate: true },
-      { key: "ipc_mensual", label: "IPC Nivel General Mensual (% m/m)", isRate: true },
-      { key: "ipc_nucleo_mensual", label: "IPC Núcleo Mensual (% m/m)", isRate: true },
-      { key: "rem_inflacion_12m_prom", label: "Expectativa REM Inflación 12 Meses (% i.a.)", isRate: true },
-      { key: "m2_priv_real", label: "M2 Privado Real (Índice)", isRate: false },
-      { key: "bm_real", label: "Base Monetaria Real (Índice)", isRate: false },
-      { key: "velocidad_circulacion_m2", label: "Velocidad de Circulación Proxy EMAE / M2 Real", isRate: false },
-      { key: "resultado_primario_spn_12m", label: "Resultado Primario SPN Acumulado 12m (Mill. $)", isRate: false },
-      { key: "itcrm_prom", label: "ITCRM Multilateral BCRA (Índice)", isRate: false },
-      { key: "brecha_ccl", label: "Brecha Cambiaria Dólar CCL vs. Mayorista (%)", isRate: true },
-      { key: "fed_funds_rate", label: "Tasa Federal Funds EE.UU. (% TNA)", isRate: true },
-      { key: "fed_real_rate_ia", label: "Tasa Real Ex-Post Reserva Federal EE.UU. (% EA)", isRate: true },
-    ];
-
-    let globalPayload = null;
+    let payload = null;
     const charts = {};
 
-    function fmtNum(val, dec = 1) {
-      if (val === null || val === undefined || Number.isNaN(Number(val))) return "N/D";
-      return Number(val).toLocaleString("es-AR", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    function fmtNum(v, dec = 1) {
+      if (v === null || v === undefined || Number.isNaN(Number(v))) return "N/D";
+      return Number(v).toLocaleString("es-AR", { minimumFractionDigits: dec, maximumFractionDigits: dec });
     }
 
-    function fmtFechaDMY(iso) {
+    function fmtFecha(iso) {
       if (!iso) return "N/D";
-      const parts = iso.split("-");
-      return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : `${parts[1]}/${parts[0]}`;
+      const p = iso.split("-");
+      return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : `${p[1]}/${p[0]}`;
     }
 
-    function fmtMes(iso) {
-      return iso ? iso.slice(0, 7) : "N/D";
-    }
-
-    function exportPNG(canvasId, filename) {
-      const src = document.getElementById(canvasId);
-      if (!src) return;
-      const out = document.createElement("canvas");
-      out.width = src.width;
-      out.height = src.height;
-      const ctx = out.getContext("2d");
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, out.width, out.height);
-      ctx.drawImage(src, 0, 0);
-      const a = document.createElement("a");
-      a.download = `opm_${filename}.png`;
-      a.href = out.toDataURL("image/png");
-      a.click();
-    }
-
-    function ultimoValido(rows, key) {
-      for (let i = rows.length - 1; i >= 0; i--) {
-        const v = rows[i][key];
-        if (v !== null && v !== undefined && !Number.isNaN(Number(v))) {
-          return { fecha: rows[i].fecha, valor: Number(v) };
-        }
-      }
-      return null;
-    }
-
-    function rebaseSerie(rawData, subSerie, key, baseFecha) {
-      const baseRow = rawData.find((r) => r.fecha === baseFecha);
-      const baseVal = baseRow && baseRow[key] !== null ? Number(baseRow[key]) : null;
-      if (!baseVal || baseVal === 0) {
-        return subSerie.map((r) => (r[key] !== null ? Number(r[key]) : null));
-      }
-      return subSerie.map((r) => (r[key] !== null ? (Number(r[key]) / baseVal) * 100.0 : null));
-    }
-
-    function chartOpts(isPct = false, stacked = false, dualAxis = false, y2Pct = true) {
+    function opts(y1Pct = false, dual = false, y2Pct = true) {
       const scales = {
-        x: { stacked, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 13, font: { size: 10 } } },
+        x: { ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 11, font: { size: 10 } } },
         y: {
           type: "linear",
           position: "left",
-          stacked,
           ticks: {
             font: { size: 10 },
-            callback: (v) => (isPct ? `${v}%` : Number(v).toLocaleString("es-AR")),
+            callback: (v) => (y1Pct ? `${v}%` : Number(v).toLocaleString("es-AR")),
           },
         },
       };
-      if (dualAxis) {
+      if (dual) {
         scales.y1 = {
           type: "linear",
           position: "right",
@@ -684,529 +457,216 @@
         maintainAspectRatio: false,
         interaction: { mode: "index", intersect: false },
         plugins: {
-          legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } },
+          legend: { position: "bottom", labels: { boxWidth: 11, font: { size: 11 } } },
         },
         scales,
       };
     }
 
-    function drawChart(id, config) {
-      const canvas = document.getElementById(id);
-      if (!canvas) return;
+    function draw(id, cfg) {
       if (charts[id]) charts[id].destroy();
-      charts[id] = new Chart(canvas.getContext("2d"), config);
+      charts[id] = new Chart(document.getElementById(id).getContext("2d"), cfg);
     }
 
-    function renderAlertas(alertas) {
-      const box = document.getElementById("alertas-container");
-      if (!box) return;
-      if (!Array.isArray(alertas) || alertas.length === 0) {
-        box.innerHTML = "";
-        return;
-      }
-      box.innerHTML = `
-        <div class="alertas-box">
-          <strong>Notas metodológicas y diagnósticos del pipeline (${alertas.length}):</strong>
-          <ul>${alertas.map((a) => `<li>${a}</li>`).join("")}</ul>
-        </div>
-      `;
-    }
-
-    function renderKPIs(mRows, dRows) {
-      const fDet = globalPayload.fuentes_detalle || {};
-      const cards = [
-        {
-          title: "Reservas Internacionales Brutas",
-          freq: "Diaria BCRA",
-          date: fDet.reservas_brutas?.ultima_fecha_diaria ? fmtFechaDMY(fDet.reservas_brutas.ultima_fecha_diaria) : "N/D",
-          val: fDet.reservas_brutas?.ultimo_valor_diario ?? ultimoValido(mRows, "reservas_brutas_fin")?.valor,
-          unit: "mill. USD",
-          dec: 0,
-          accent: "#1e3a8a",
-        },
-        {
-          title: "Reservas Netas (FMI / Netas Encajes)",
-          freq: "Balance BCRA",
-          date: fDet.reservas_brutas?.ultima_fecha_diaria ? fmtFechaDMY(fDet.reservas_brutas.ultima_fecha_diaria) : "N/D",
-          val: ultimoValido(mRows, "reservas_netas_fmi_fin")?.valor ?? ultimoValido(dRows, "reservas_netas_sin_encajes")?.valor ?? ultimoValido(mRows, "reservas_netas_sin_encajes_fin")?.valor,
-          unit: "mill. USD",
-          dec: 0,
-          accent: "#0f766e",
-        },
-        {
-          title: "Base Monetaria Total",
-          freq: "Diaria BCRA",
-          date: fDet.base_monetaria?.ultima_fecha_diaria ? fmtFechaDMY(fDet.base_monetaria.ultima_fecha_diaria) : "N/D",
-          val: fDet.base_monetaria?.ultimo_valor_diario ?? ultimoValido(mRows, "base_monetaria_fin")?.valor,
-          unit: "mill. $",
-          dec: 0,
-          accent: "#0f172a",
-        },
-        {
-          title: "Tasa TAMAR Bancos Privados",
-          freq: "Diaria BCRA",
-          date: fDet.tasa_tamar?.ultima_fecha_diaria ? fmtFechaDMY(fDet.tasa_tamar.ultima_fecha_diaria) : "N/D",
-          val: fDet.tasa_tamar?.ultimo_valor_diario ?? ultimoValido(mRows, "tasa_tamar_prom")?.valor,
-          unit: "% TNA",
-          dec: 1,
-          accent: "#b45309",
-        },
-        {
-          title: "Brecha Dólar CCL vs. Mayorista",
-          freq: "Diaria Mercado",
-          date: fDet.brecha_cambiaria?.ultima_fecha_diaria ? fmtFechaDMY(fDet.brecha_cambiaria.ultima_fecha_diaria) : "N/D",
-          val: fDet.brecha_cambiaria?.ultimo_valor_diario ?? ultimoValido(mRows, "brecha_ccl")?.valor,
-          unit: "%",
-          dec: 1,
-          accent: "#991b1b",
-        },
-        {
-          title: "IPC Mensual (Nivel General)",
-          freq: "Mensual INDEC",
-          date: fmtMes(ultimoValido(mRows, "ipc_mensual")?.fecha),
-          val: ultimoValido(mRows, "ipc_mensual")?.valor,
-          unit: "% m/m",
-          dec: 2,
-          accent: "#991b1b",
-        },
-        {
-          title: "Tasa Real Ex-Ante 12m (Fisher)",
-          freq: "Mensual REM",
-          date: fmtMes(ultimoValido(mRows, "tasa_ref_real_exante_12m")?.fecha),
-          val: ultimoValido(mRows, "tasa_ref_real_exante_12m")?.valor,
-          unit: "% TEA",
-          dec: 1,
-          accent: "#0f766e",
-        },
-        {
-          title: "ITCRM Multilateral (BCRA)",
-          freq: "Mensual BCRA",
-          date: fmtMes(ultimoValido(mRows, "itcrm_prom")?.fecha),
-          val: ultimoValido(mRows, "itcrm_prom")?.valor,
-          unit: "pts",
-          dec: 1,
-          accent: "#1e3a8a",
-        },
-      ];
-
-      document.getElementById("kpi-grid").innerHTML = cards
-        .map(
-          (c) => `
-          <div class="kpi-card" style="--accent:${c.accent};">
-            <div class="kpi-top">
-              <span class="kpi-freq">${c.freq}</span>
-              <span class="kpi-date">${c.date}</span>
+    function renderMatriz() {
+      const list = payload.indicadores_9 || [];
+      document.getElementById("matrix-9").innerHTML = list
+        .map((ind) => {
+          const isDaily = ind.frecuencia === "Diaria";
+          const dec = ind.unidad.includes("mill.") ? 0 : 2;
+          return `
+            <div class="ind-card ${isDaily ? "daily" : ""}">
+              <div>
+                <div class="ind-top">
+                  <span class="ind-name">${ind.nombre}</span>
+                  <span class="ind-badge">${ind.frecuencia} · ${fmtFecha(ind.fecha)}</span>
+                </div>
+                <div class="ind-val">${ind.valor !== null ? `${fmtNum(ind.valor, dec)} ${ind.unidad}` : "N/D"}</div>
+                <div class="ind-sec">${ind.secundario || ""}</div>
+              </div>
+              <div class="ind-desc"><strong>Uso PM:</strong> ${ind.uso_pm}</div>
             </div>
-            <div class="kpi-title">${c.title}</div>
-            <div class="kpi-value">${c.val !== null && c.val !== undefined ? `${fmtNum(c.val, c.dec)} ${c.unit}` : "N/D"}</div>
-            <div class="kpi-sub">Dato oficial verificado</div>
-          </div>
-        `
-        )
+          `;
+        })
         .join("");
-    }
 
-    function renderTablaBalanceReservas(rows) {
-      const box = document.getElementById("balance-reservas-box");
-      if (!box) return;
-      let ult = null;
-      for (let i = rows.length - 1; i >= 0; i--) {
-        if (rows[i].reservas_brutas_fin !== null && rows[i].reservas_brutas_fin !== undefined) {
-          ult = rows[i];
-          break;
-        }
-      }
-      if (!ult) {
-        box.innerHTML = "";
-        return;
-      }
-
-      box.innerHTML = `
-        <div class="balance-box">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-            <strong style="color:var(--navy); font-size:0.95rem;">Estado Contable del BCRA · Descomposición de Reservas (${fmtMes(ult.fecha)} · Millones de USD)</strong>
-            <span style="font-size:0.76rem; color:var(--muted);">API BCRA (id=1, id=18) + Balance Semanal BCRA</span>
-          </div>
-          <div style="overflow-x:auto;">
-            <table>
-              <thead>
-                <tr>
-                  <th>Rubro del Balance del BCRA</th>
-                  <th>Criterio Contable</th>
-                  <th style="text-align:right;">Saldo (Mill. USD)</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td><strong>(+) Reservas Internacionales Brutas</strong></td>
-                  <td>Activo total en oro, divisas y colocaciones realizables (API BCRA id=1)</td>
-                  <td style="text-align:right;"><strong>${fmtNum(ult.reservas_brutas_fin, 0)}</strong></td>
-                </tr>
-                <tr>
-                  <td>(-) Encajes / Cuentas Corrientes en Moneda Extranjera</td>
-                  <td>Pasivo con entidades financieras por depósitos privados en USD (API BCRA id=18)</td>
-                  <td style="text-align:right;">${ult.encajes_usd_bcra_fin !== null ? `-${fmtNum(Math.abs(ult.encajes_usd_bcra_fin), 0)}` : "N/D"}</td>
-                </tr>
-                <tr style="background:var(--tint);">
-                  <td><strong>(=) Reservas Brutas menos Encajes USD</strong></td>
-                  <td>Subtotal líquido neto de encajes bancarios</td>
-                  <td style="text-align:right;"><strong>${fmtNum(ult.reservas_netas_sin_encajes_fin, 0)}</strong></td>
-                </tr>
-                <tr>
-                  <td>(-) Swap de Monedas con el PBOC (China)</td>
-                  <td>Pasivo en moneda extranjera registrado en Balance Semanal BCRA</td>
-                  <td style="text-align:right;">${ult.swap_china_usd_fin !== null ? `-${fmtNum(Math.abs(ult.swap_china_usd_fin), 0)}` : "Pendiente CSV Balance"}</td>
-                </tr>
-                <tr>
-                  <td>(-) Depósitos Tesoro USD y Otros Pasivos Corto Plazo</td>
-                  <td>Obligaciones exigibles de corto plazo en moneda extranjera</td>
-                  <td style="text-align:right;">${(ult.depositos_tesoro_usd_fin !== null || ult.otros_pasivos_usd_cp_fin !== null) ? `-${fmtNum(Math.abs((ult.depositos_tesoro_usd_fin || 0) + (ult.otros_pasivos_usd_cp_fin || 0)), 0)}` : "Pendiente CSV Balance"}</td>
-                </tr>
-                <tr style="background:var(--tint);">
-                  <td><strong>(=) Reservas Netas Contables (Balance BCRA)</strong></td>
-                  <td>Brutas menos pasivos de corto plazo en Balance</td>
-                  <td style="text-align:right;"><strong>${fmtNum(ult.reservas_netas_contables_fin, 0)}</strong></td>
-                </tr>
-                <tr>
-                  <td>(-) Vencimientos Capital/Intereses a 12 meses (FMI, OO.II. y BOPREAL)</td>
-                  <td>Deducción adicional bajo criterio de liquidez neta a 1 año (FMI)</td>
-                  <td style="text-align:right;">${ult.obligaciones_usd_12m_fin !== null ? `-${fmtNum(Math.abs(ult.obligaciones_usd_12m_fin), 0)}` : "Pendiente CSV Balance"}</td>
-                </tr>
-                <tr style="background:#dcfce7;">
-                  <td><strong style="color:#166534;">(=) Reservas Internacionales Netas (Criterio FMI / Mercado)</strong></td>
-                  <td>Posición neta propia de divisas del Banco Central</td>
-                  <td style="text-align:right;"><strong style="color:#166534;">${fmtNum(ult.reservas_netas_fmi_fin, 0)}</strong></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      `;
-    }
-
-    function renderPulsoDiario(dRows) {
-      if (!Array.isArray(dRows) || dRows.length === 0) return;
-      const labels = dRows.map((r) => fmtFechaDMY(r.fecha));
-
-      drawChart("chart-diario-bcra", {
-        type: "line",
-        data: {
-          labels,
-          datasets: [
-            { label: "Reservas Brutas (mill. USD)", data: dRows.map((r) => r.reservas_brutas), borderColor: "#1e3a8a", borderWidth: 2.2, pointRadius: 0, yAxisID: "y" },
-            { label: "Reservas Netas de Encajes (mill. USD)", data: dRows.map((r) => r.reservas_netas_sin_encajes), borderColor: "#0f766e", borderDash: [4, 3], borderWidth: 2.0, pointRadius: 0, yAxisID: "y" },
-            { label: "Base Monetaria (mill. $)", data: dRows.map((r) => r.base_monetaria), borderColor: "#b45309", borderWidth: 2.0, pointRadius: 0, yAxisID: "y1" },
-          ],
-        },
-        options: chartOpts(false, false, true, false),
-      });
-
-      drawChart("chart-diario-fx", {
-        type: "line",
-        data: {
-          labels,
-          datasets: [
-            { label: "TC Mayorista Com. A 3500 ($)", data: dRows.map((r) => r.tc_mayorista), borderColor: "#1e3a8a", borderWidth: 2.2, pointRadius: 0, yAxisID: "y" },
-            { label: "Dólar CCL ($)", data: dRows.map((r) => r.dolar_ccl), borderColor: "#0f766e", borderWidth: 2.2, pointRadius: 0, yAxisID: "y" },
-            { label: "Brecha CCL (%)", data: dRows.map((r) => r.brecha_ccl), borderColor: "#991b1b", borderDash: [4, 3], borderWidth: 1.8, pointRadius: 0, yAxisID: "y1" },
-          ],
-        },
-        options: chartOpts(false, false, true, true),
-      });
-
-      const ultD = labels[labels.length - 1];
-      document.getElementById("footer-diario-bcra").textContent = `Último dato diario graficado: ${ultD}.`;
-      document.getElementById("footer-diario-fx").textContent = `Último dato diario graficado: ${ultD}.`;
-    }
-
-    function renderCharts(rawData, subSerie, baseFecha) {
-      const labels = subSerie.map((r) => fmtMes(r.fecha));
-
-      // I.1 Descomposición Reservas
-      drawChart("chart-reservas-balance", {
-        data: {
-          labels,
-          datasets: [
-            { type: "line", label: "Reservas Internacionales Brutas (USD)", data: subSerie.map((r) => r.reservas_brutas_fin), borderColor: "#1e3a8a", borderWidth: 2.4, pointRadius: 1.5, order: 0 },
-            { type: "line", label: "Reservas Netas de Encajes USD", data: subSerie.map((r) => r.reservas_netas_sin_encajes_fin), borderColor: "#0f766e", borderDash: [4, 3], borderWidth: 2.1, pointRadius: 1.5, order: 0 },
-            { type: "line", label: "Reservas Netas (Criterio FMI)", data: subSerie.map((r) => r.reservas_netas_fmi_fin), borderColor: "#166534", borderWidth: 2.5, pointRadius: 2, order: 0 },
-            { type: "bar", label: "(-) Encajes Bancarios USD", data: subSerie.map((r) => r.comp_neg_encajes_usd), backgroundColor: "rgba(180, 83, 9, 0.72)", stack: "pas" },
-            { type: "bar", label: "(-) Swap PBOC China", data: subSerie.map((r) => r.comp_neg_swap_usd), backgroundColor: "rgba(153, 27, 27, 0.72)", stack: "pas" },
-            { type: "bar", label: "(-) Depósitos Tesoro USD y Oblig. 12m", data: subSerie.map((r) => r.comp_neg_otros_pasivos_usd), backgroundColor: "rgba(71, 85, 105, 0.72)", stack: "pas" },
-          ],
-        },
-        options: chartOpts(false, true),
-      });
-
-      // I.2 Factores BM
-      drawChart("chart-bm-factores", {
-        data: {
-          labels,
-          datasets: [
-            { type: "line", label: "ΔBM Observada (fin vs. fin)", data: subSerie.map((r) => r.variacion_bm_mes), borderColor: "#0f172a", borderWidth: 2.3, pointRadius: 1.5, order: 0 },
-            { type: "bar", label: "Sector Externo (BCRA id=47)", data: subSerie.map((r) => r.factor_bm_externo_mes), backgroundColor: "#0f766e", stack: "bm" },
-            { type: "bar", label: "Adelantos Transitorios Tesoro", data: subSerie.map((r) => r.factor_bm_adelantos_tesoro_mes), backgroundColor: "#b45309", stack: "bm" },
-            { type: "bar", label: "Transferencia Utilidades Tesoro (separada)", data: subSerie.map((r) => r.factor_bm_utilidades_tesoro_mes), backgroundColor: "#6b21a8", stack: "bm" },
-            { type: "bar", label: "Operaciones Sistema Financiero", data: subSerie.map((r) => r.factor_bm_bcra_mes), backgroundColor: "#1e3a8a", stack: "bm" },
-            { type: "bar", label: "Residual / Otros", data: subSerie.map((r) => r.factor_bm_otros_mes), backgroundColor: "#991b1b", stack: "bm" },
-          ],
-        },
-        options: chartOpts(false, true),
-      });
-
-      // I.3 Verificación cierre BM
-      drawChart("chart-bm-cierre", {
-        type: "line",
-        data: {
-          labels,
-          datasets: [
-            { label: "ΔBM Observada ($)", data: subSerie.map((r) => r.variacion_bm_mes), borderColor: "#0f172a", borderWidth: 2.3, pointRadius: 1.5 },
-            { label: "Suma Factores + Residual ($)", data: subSerie.map((r) => r.verificacion_suma_bm_mes), borderColor: "#0f766e", borderDash: [5, 4], borderWidth: 2.1, pointRadius: 1.5 },
-            { label: "Error de Cierre ($)", data: subSerie.map((r) => r.error_cierre_bm_mes), borderColor: "#991b1b", borderWidth: 1.6, pointRadius: 1 },
-          ],
-        },
-        options: chartOpts(false),
-      });
-
-      // I.4 Pasivos remunerados vs Depósitos Tesoro
-      drawChart("chart-pasivos-bcra", {
-        type: "line",
-        data: {
-          labels,
-          datasets: [
-            { label: "Stock LEBAC / LELIQ / Pases / LEFI ($)", data: subSerie.map((r) => r.stock_reg_monetaria_fin), borderColor: "#991b1b", borderWidth: 2.3, pointRadius: 1.5 },
-            { label: "Depósitos Gobierno Nacional en BCRA ($)", data: subSerie.map((r) => r.depositos_gob_nac_bcra_fin), borderColor: "#1e3a8a", borderWidth: 2.3, pointRadius: 1.5 },
-          ],
-        },
-        options: chartOpts(false),
-      });
-
-      // II.1 Taylor & Fisher
-      drawChart("chart-taylor-fisher", {
-        type: "line",
-        data: {
-          labels,
-          datasets: [
-            { label: "Tasa Referencia Nominal (% TEA)", data: subSerie.map((r) => r.tasa_ref_tea_nom), borderColor: "#1e3a8a", borderWidth: 2.3, pointRadius: 1.5 },
-            { label: "Tasa Real Ex-Post MA3m (% TEA)", data: subSerie.map((r) => r.tasa_ref_real_ma3_tea), borderColor: "#0f766e", borderWidth: 2.4, pointRadius: 1.5 },
-            { label: "Tasa Real Ex-Ante 12m vs. REM (% TEA)", data: subSerie.map((r) => r.tasa_ref_real_exante_12m), borderColor: "#991b1b", borderDash: [4, 3], borderWidth: 2.1, pointRadius: 1.5 },
-          ],
-        },
-        options: chartOpts(true),
-      });
-
-      // II.2 IPC General, Núcleo y REM
-      drawChart("chart-ipc-rem", {
-        type: "line",
-        data: {
-          labels,
-          datasets: [
-            { label: "IPC Nivel General (% m/m)", data: subSerie.map((r) => r.ipc_mensual), borderColor: "#0f172a", borderWidth: 2.3, pointRadius: 1.5 },
-            { label: "IPC Núcleo (% m/m)", data: subSerie.map((r) => r.ipc_nucleo_mensual), borderColor: "#0f766e", borderWidth: 2.2, pointRadius: 1.5 },
-            { label: "Expectativa REM Próx. Mes (% m/m)", data: subSerie.map((r) => r.rem_inflacion_1m_prom), borderColor: "#991b1b", borderDash: [4, 3], borderWidth: 2.0, pointRadius: 1.5 },
-          ],
-        },
-        options: chartOpts(true),
-      });
-
-      // III.1 Demanda de dinero real y velocidad
-      document.getElementById("title-demanda").textContent =
-        `Saldos Monetarios Reales (Base ${fmtMes(baseFecha)} = 100) y Velocidad de Circulación`;
-
-      drawChart("chart-demanda-dinero", {
-        type: "line",
-        data: {
-          labels,
-          datasets: [
-            { label: "M2 Privado Real (Índice)", data: rebaseSerie(rawData, subSerie, "m2_priv_real", baseFecha), borderColor: "#0f766e", borderWidth: 2.3, pointRadius: 1.5, yAxisID: "y" },
-            { label: "Base Monetaria Real (Índice)", data: rebaseSerie(rawData, subSerie, "bm_real", baseFecha), borderColor: "#1e3a8a", borderWidth: 2.0, pointRadius: 1.5, yAxisID: "y" },
-            { label: "Velocidad Circulación Proxy (EMAE / M2 Real)", data: rebaseSerie(rawData, subSerie, "velocidad_circulacion_m2", baseFecha), borderColor: "#b45309", borderDash: [4, 3], borderWidth: 2.1, pointRadius: 1.5, yAxisID: "y1" },
-          ],
-        },
-        options: chartOpts(false, false, true, false),
-      });
-
-      // III.2 Fiscal 12m
-      drawChart("chart-fiscal-12m", {
-        type: "line",
-        data: {
-          labels,
-          datasets: [
-            { label: "Resultado Primario SPN · Acumulado 12m ($)", data: subSerie.map((r) => r.resultado_primario_spn_12m), borderColor: "#0f766e", backgroundColor: "rgba(15,118,110,0.08)", fill: true, borderWidth: 2.3, pointRadius: 1.5 },
-            { label: "Resultado Financiero SPN · Acumulado 12m ($)", data: subSerie.map((r) => r.resultado_financiero_spn_12m), borderColor: "#991b1b", borderWidth: 2.2, pointRadius: 1.5 },
-          ],
-        },
-        options: chartOpts(false),
-      });
-
-      // IV.1 ITCRM vs Brechas
-      drawChart("chart-itcrm-brecha", {
-        type: "line",
-        data: {
-          labels,
-          datasets: [
-            { label: "ITCRM Multilateral (Índice Dic-2015=100)", data: subSerie.map((r) => r.itcrm_prom), borderColor: "#1e3a8a", borderWidth: 2.3, pointRadius: 1.5, yAxisID: "y" },
-            { label: "Brecha Dólar CCL (%)", data: subSerie.map((r) => r.brecha_ccl), borderColor: "#991b1b", borderDash: [4, 3], borderWidth: 2.1, pointRadius: 1.5, yAxisID: "y1" },
-            { label: "Brecha Dólar MEP (%)", data: subSerie.map((r) => r.brecha_mep), borderColor: "#b45309", borderDash: [2, 2], borderWidth: 1.8, pointRadius: 1.5, yAxisID: "y1" },
-          ],
-        },
-        options: chartOpts(false, false, true, true),
-      });
-
-      // IV.2 Global
-      drawChart("chart-global-tasas", {
-        type: "line",
-        data: {
-          labels,
-          datasets: [
-            { label: "EE.UU. · Federal Funds (% TNA)", data: subSerie.map((r) => r.fed_funds_rate), borderColor: "#1e3a8a", borderWidth: 2.2, pointRadius: 1.5 },
-            { label: "EE.UU. · Tasa Real Ex-Post Fed (% EA)", data: subSerie.map((r) => r.fed_real_rate_ia), borderColor: "#0f766e", borderWidth: 2.4, pointRadius: 1.5 },
-            { label: "Zona Euro · Facilidad Depósito BCE (% TNA)", data: subSerie.map((r) => r.ecb_deposit_rate), borderColor: "#64748b", borderDash: [4, 3], borderWidth: 2.0, pointRadius: 1.5 },
-            { label: "Brasil · Selic / Interbancaria (% TNA)", data: subSerie.map((r) => r.bcb_selic_proxy), borderColor: "#b45309", borderWidth: 2.0, pointRadius: 1.5 },
-          ],
-        },
-        options: chartOpts(true),
-      });
-    }
-
-    function renderExplorer(subSerie) {
-      const sel = document.getElementById("sel-explorer");
-      const cfg = EXPLORER_VARS.find((v) => v.key === sel.value) || EXPLORER_VARS[0];
-      const labels = subSerie.map((r) => fmtMes(r.fecha));
-      const vals = subSerie.map((r) => (r[cfg.key] !== null && r[cfg.key] !== undefined ? Number(r[cfg.key]) : null));
-      const validos = vals.filter((v) => v !== null);
-
-      document.getElementById("explorer-title").textContent = cfg.label;
-      document.getElementById("explorer-stats").innerHTML = validos.length
-        ? `Último observado: <strong>${fmtNum(validos[validos.length - 1], 2)}</strong> · Mínimo: <strong>${fmtNum(Math.min(...validos), 2)}</strong> · Máximo: <strong>${fmtNum(Math.max(...validos), 2)}</strong> · Observaciones válidas: <strong>${validos.length}/${vals.length}</strong>`
-        : "Sin observaciones válidas en el período seleccionado.";
-
-      drawChart("chart-explorer", {
-        type: "line",
-        data: {
-          labels,
-          datasets: [{ label: cfg.label, data: vals, borderColor: "#0f766e", backgroundColor: "rgba(15,118,110,0.08)", fill: true, borderWidth: 2.3, pointRadius: 2 }],
-        },
-        options: chartOpts(cfg.isRate),
-      });
-    }
-
-    function renderFuentes(fuentesDetalle) {
-      const tbody = document.getElementById("tbody-fuentes");
-      if (!tbody || !fuentesDetalle) return;
-      tbody.innerHTML = Object.entries(fuentesDetalle)
-        .map(([k, info]) => {
-          const ok = info.estado === "ok";
-          const fechaExacta = info.ultima_fecha_diaria
-            ? fmtFechaDMY(info.ultima_fecha_diaria)
-            : info.ultima_obs
-            ? fmtMes(info.ultima_obs)
-            : "N/D";
-          const valExacto =
-            info.ultimo_valor_diario !== null && info.ultimo_valor_diario !== undefined
-              ? `${fmtNum(info.ultimo_valor_diario, 2)} ${info.unidad || ""}`
-              : info.ultimo_valor !== null && info.ultimo_valor !== undefined
-              ? `${fmtNum(info.ultimo_valor, 2)} ${info.unidad || ""}`
-              : "N/D";
+      document.getElementById("tbody-marco").innerHTML = list
+        .map((ind) => {
+          const dec = ind.unidad.includes("mill.") ? 0 : 2;
           return `
             <tr>
-              <td><strong>${info.nombre_completo || k}</strong></td>
-              <td>${info.frecuencia || "-"}</td>
-              <td>${info.organismo || "-"}</td>
-              <td><code>${info.id || "-"}</code></td>
-              <td><strong>${fechaExacta}</strong></td>
-              <td>${valExacto}</td>
-              <td><span class="${ok ? "badge-ok" : "badge-pend"}">${ok ? "Activo" : "Pendiente"}</span></td>
+              <td><strong>${ind.nombre}</strong></td>
+              <td>${ind.que_mide}</td>
+              <td>${ind.uso_pm}</td>
+              <td>${ind.frecuencia}</td>
+              <td><strong>${ind.valor !== null ? `${fmtNum(ind.valor, dec)} ${ind.unidad}` : "N/D"}</strong></td>
+              <td><strong>${fmtFecha(ind.fecha)}</strong></td>
             </tr>
           `;
         })
         .join("");
     }
 
-    function descargarCSVFiltrado() {
-      if (!globalPayload?.data?.length) return;
-      const desde = document.getElementById("sel-desde").value;
-      const hasta = document.getElementById("sel-hasta").value;
-      const rows = globalPayload.data.filter((r) => r.fecha >= desde && r.fecha <= hasta);
-      if (!rows.length) return;
+    function renderGraficos() {
+      const desde = document.getElementById("sel-ventana").value;
+      const dRows = (payload.diario || []).filter((r) => r.fecha >= desde);
+      const mRows = (payload.mensual || []).filter((r) => r.fecha >= desde);
+
+      const dLabels = dRows.map((r) => fmtFecha(r.fecha));
+      const mLabels = mRows.map((r) => fmtFecha(r.fecha));
+
+      const ultD = dLabels.length ? dLabels[dLabels.length - 1] : "N/D";
+      const ultM = mLabels.length ? mLabels[mLabels.length - 1] : "N/D";
+      [2, 3, 4, 5, 8, 9].forEach((n) => (document.getElementById(`tag-${n}`).textContent = `Diaria · últ. ${ultD}`));
+      [1, 6, 7].forEach((n) => (document.getElementById(`tag-${n}`).textContent = `Mensual · últ. ${ultM}`));
+
+      // 1. Inflación
+      draw("c-inflacion", {
+        type: "line",
+        data: {
+          labels: mLabels,
+          datasets: [
+            { label: "IPC Nivel General (% m/m)", data: mRows.map((r) => r.ipc_mensual), borderColor: "#991b1b", borderWidth: 2.3, pointRadius: 1.5, yAxisID: "y" },
+            { label: "IPC Núcleo (% m/m)", data: mRows.map((r) => r.ipc_nucleo_mensual), borderColor: "#0f766e", borderWidth: 2.0, pointRadius: 1.5, yAxisID: "y" },
+            { label: "IPC Interanual (% i.a.)", data: mRows.map((r) => r.ipc_interanual), borderColor: "#1e3a8a", borderDash: [4, 3], borderWidth: 2.0, pointRadius: 1.5, yAxisID: "y1" },
+          ],
+        },
+        options: opts(true, true, true),
+      });
+
+      // 2. Tasa de referencia
+      draw("c-referencia", {
+        type: "line",
+        data: {
+          labels: dLabels,
+          datasets: [
+            { label: "Tasa Política Monetaria (% TNA)", data: dRows.map((r) => r.tasa_pol_monetaria), borderColor: "#1e3a8a", borderWidth: 2.3, pointRadius: 0 },
+            { label: "Tasa TAMAR Referencia (% TNA)", data: dRows.map((r) => r.tasa_tamar), borderColor: "#0f766e", borderWidth: 2.2, pointRadius: 0 },
+          ],
+        },
+        options: opts(true, false),
+      });
+
+      // 3. Oferta monetaria
+      draw("c-oferta", {
+        type: "line",
+        data: {
+          labels: dLabels,
+          datasets: [
+            { label: "M2 Privado (mill. $)", data: dRows.map((r) => r.m2_privado), borderColor: "#0f766e", borderWidth: 2.2, pointRadius: 0, yAxisID: "y" },
+            { label: "Base Monetaria (mill. $)", data: dRows.map((r) => r.base_monetaria), borderColor: "#1e3a8a", borderWidth: 2.2, pointRadius: 0, yAxisID: "y" },
+            { label: "M2 Privado Var. % i.a.", data: dRows.map((r) => r.m2_privado_ia), borderColor: "#b45309", borderDash: [4, 3], borderWidth: 1.8, pointRadius: 0, yAxisID: "y1" },
+          ],
+        },
+        options: opts(false, true, true),
+      });
+
+      // 4. Tipo de cambio
+      draw("c-cambiario", {
+        type: "line",
+        data: {
+          labels: dLabels,
+          datasets: [
+            { label: "TC Mayorista Com. A 3500 ($)", data: dRows.map((r) => r.tc_mayorista), borderColor: "#1e3a8a", borderWidth: 2.2, pointRadius: 0, yAxisID: "y" },
+            { label: "Dólar CCL ($)", data: dRows.map((r) => r.dolar_ccl), borderColor: "#0f766e", borderWidth: 2.2, pointRadius: 0, yAxisID: "y" },
+            { label: "Brecha CCL (%)", data: dRows.map((r) => r.brecha_ccl), borderColor: "#991b1b", borderDash: [4, 3], borderWidth: 1.8, pointRadius: 0, yAxisID: "y1" },
+          ],
+        },
+        options: opts(false, true, true),
+      });
+
+      // 5. Crédito bancario
+      draw("c-credito", {
+        type: "line",
+        data: {
+          labels: dLabels,
+          datasets: [
+            { label: "Préstamos Sector Privado en Pesos (mill. $)", data: dRows.map((r) => r.prestamos_pesos), borderColor: "#1e3a8a", borderWidth: 2.2, pointRadius: 0, yAxisID: "y" },
+            { label: "Préstamos Sector Privado en USD (mill. USD)", data: dRows.map((r) => r.prestamos_usd), borderColor: "#0f766e", borderWidth: 2.2, pointRadius: 0, yAxisID: "y1" },
+          ],
+        },
+        options: opts(false, true, false),
+      });
+
+      // 6. Actividad económica
+      draw("c-actividad", {
+        type: "line",
+        data: {
+          labels: mLabels,
+          datasets: [
+            { label: "EMAE Nivel General (Índice 2004=100)", data: mRows.map((r) => r.emae), borderColor: "#1e3a8a", borderWidth: 2.2, pointRadius: 1.5, yAxisID: "y" },
+            { label: "EMAE Variación Interanual (% i.a.)", data: mRows.map((r) => r.emae_interanual), borderColor: "#0f766e", borderDash: [4, 3], borderWidth: 2.2, pointRadius: 1.5, yAxisID: "y1" },
+          ],
+        },
+        options: opts(false, true, true),
+      });
+
+      // 7. Expectativas de inflación
+      draw("c-expectativas", {
+        type: "line",
+        data: {
+          labels: mLabels,
+          datasets: [
+            { label: "REM Próximo Mes (% m/m)", data: mRows.map((r) => r.rem_1m), borderColor: "#991b1b", borderWidth: 2.2, pointRadius: 1.5, yAxisID: "y" },
+            { label: "IPC Observado (% m/m)", data: mRows.map((r) => r.ipc_mensual), borderColor: "#0f172a", borderDash: [3, 3], borderWidth: 1.8, pointRadius: 1.5, yAxisID: "y" },
+            { label: "REM Próximos 12 Meses (% i.a.)", data: mRows.map((r) => r.rem_12m), borderColor: "#b45309", borderWidth: 2.2, pointRadius: 1.5, yAxisID: "y1" },
+          ],
+        },
+        options: opts(true, true, true),
+      });
+
+      // 8. Tasas de mercado
+      draw("c-tasas-mkt", {
+        type: "line",
+        data: {
+          labels: dLabels,
+          datasets: [
+            { label: "Depósitos BADLAR (% TNA)", data: dRows.map((r) => r.tasa_badlar), borderColor: "#1e3a8a", borderWidth: 2.1, pointRadius: 0 },
+            { label: "Depósitos TAMAR (% TNA)", data: dRows.map((r) => r.tasa_tamar), borderColor: "#0f766e", borderWidth: 2.1, pointRadius: 0 },
+            { label: "Préstamos / Adelantos Cta. Cte. (% TNA)", data: dRows.map((r) => r.tasa_adelantos), borderColor: "#991b1b", borderWidth: 2.1, pointRadius: 0 },
+          ],
+        },
+        options: opts(true, false),
+      });
+
+      // 9. Reservas internacionales
+      draw("c-reservas", {
+        type: "line",
+        data: {
+          labels: dLabels,
+          datasets: [
+            { label: "Reservas Internacionales Brutas (mill. USD)", data: dRows.map((r) => r.reservas_brutas), borderColor: "#1e3a8a", borderWidth: 2.4, pointRadius: 0 },
+            { label: "Reservas Netas de Encajes Bancarios USD (mill. USD)", data: dRows.map((r) => r.reservas_netas_encajes), borderColor: "#0f766e", borderDash: [4, 3], borderWidth: 2.2, pointRadius: 0 },
+          ],
+        },
+        options: opts(false, false),
+      });
+    }
+
+    function descargarCSV(tipo) {
+      const rows = tipo === "diario" ? payload.diario : payload.mensual;
+      if (!rows || !rows.length) return;
       const cols = Object.keys(rows[0]);
-      const lines = [
-        cols.join(","),
-        ...rows.map((r) => cols.map((c) => (r[c] === null || r[c] === undefined ? "" : r[c])).join(",")),
-      ];
-      const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const csv = [cols.join(","), ...rows.map((r) => cols.map((c) => (r[c] ?? "")).join(","))].join("\n");
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `opm_series_${desde.slice(0, 7)}_${hasta.slice(0, 7)}.csv`;
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+      a.download = `opm_${tipo}_${new Date().toISOString().slice(0, 10)}.csv`;
       a.click();
     }
 
-    function actualizarVista() {
-      if (!globalPayload) return;
-      const rows = globalPayload.data || [];
-      const selDesde = document.getElementById("sel-desde");
-      const selHasta = document.getElementById("sel-hasta");
-      if (selDesde.value > selHasta.value) selHasta.value = selDesde.value;
-      const subSerie = rows.filter((r) => r.fecha >= selDesde.value && r.fecha <= selHasta.value);
-      const baseFecha = document.getElementById("sel-base").value;
-
-      renderKPIs(subSerie, globalPayload.pulso_diario || []);
-      renderTablaBalanceReservas(subSerie);
-      renderCharts(rows, subSerie, baseFecha);
-      renderExplorer(subSerie);
-    }
-
     async function init() {
-      try {
-        const resp = await fetch("opm_tablero.json", { cache: "no-store" });
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        globalPayload = await resp.json();
+      const res = await fetch("opm_tablero.json", { cache: "no-store" });
+      payload = await res.json();
 
-        document.getElementById("meta-corte-diario").textContent =
-          `Último corte diario BCRA: ${fmtFechaDMY(globalPayload.ultimo_corte_diario)}`;
-        document.getElementById("meta-updated").textContent =
-          `ETL ejecutado: ${globalPayload.updated_at || "N/D"}`;
-        const cov = globalPayload.cobertura_resumen;
-        document.getElementById("meta-cobertura").textContent =
-          cov ? `Cobertura: ${cov.activas}/${cov.total} series activas` : "Cobertura: N/D";
-        document.getElementById("meta-version").textContent =
-          `Metodología: ${globalPayload.version_metodologia || "N/D"}`;
+      document.getElementById("meta-corte").textContent =
+        `Último dato diario BCRA: ${fmtFecha(payload.ultimo_corte_diario)}`;
+      document.getElementById("meta-updated").textContent =
+        `ETL ejecutado: ${payload.updated_at || "N/D"}`;
 
-        renderAlertas(globalPayload.alertas_validacion || []);
-        renderFuentes(globalPayload.fuentes_detalle || {});
-        renderPulsoDiario(globalPayload.pulso_diario || []);
+      document.getElementById("sel-ventana").addEventListener("change", renderGraficos);
 
-        const rows = globalPayload.data || [];
-        const fechas = rows.map((r) => r.fecha);
-        const selDesde = document.getElementById("sel-desde");
-        const selHasta = document.getElementById("sel-hasta");
-        const selBase = document.getElementById("sel-base");
-
-        fechas.forEach((f) => {
-          selDesde.add(new Option(fmtMes(f), f));
-          selHasta.add(new Option(fmtMes(f), f));
-          selBase.add(new Option(fmtMes(f), f));
-        });
-
-        selDesde.value = fechas.includes("2022-01-01") ? "2022-01-01" : fechas[0] || "";
-        selHasta.value = fechas[fechas.length - 1] || "";
-        selBase.value = fechas.includes("2023-11-01") ? "2023-11-01" : selDesde.value;
-
-        const selExplorer = document.getElementById("sel-explorer");
-        EXPLORER_VARS.forEach((v) => selExplorer.add(new Option(v.label, v.key)));
-
-        selDesde.addEventListener("change", actualizarVista);
-        selHasta.addEventListener("change", actualizarVista);
-        selBase.addEventListener("change", actualizarVista);
-        selExplorer.addEventListener("change", actualizarVista);
-        document.getElementById("btn-csv").addEventListener("click", descargarCSVFiltrado);
-
-        actualizarVista();
-      } catch (err) {
-        renderAlertas([
-          `Error cargando opm_tablero.json (${err.message}). Ejecutá 'python etl_opm.py' primero y abrí el tablero mediante servidor HTTP (ej. 'python -m http.server 8000' o GitHub Pages).`,
-        ]);
-      }
+      renderMatriz();
+      renderGraficos();
     }
 
     init();
