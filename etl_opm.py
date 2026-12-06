@@ -15,7 +15,7 @@ from requests.adapters import HTTPAdapter
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-VERSION = "OPM v5.3 · Matriz Fundacional (Búsqueda Multi-Consulta DatosGob + Mercado + BCRA)"
+VERSION = "OPM v5.4 · Matriz Fundacional (Series Canónicas INDEC + Validación REM + BCRA)"
 FECHA_INICIO = "2021-01-01"
 OUTPUT_JSON = Path("opm_tablero.json")
 
@@ -245,6 +245,7 @@ def fetch_datos_gob(
     queries: list[str] | None = None,
     filtro_desc: str | None = None,
     exclude_desc: str | None = None,
+    solo_fallback_busqueda: bool = False,
     desde: str = FECHA_INICIO,
 ) -> tuple[pd.Series, str]:
     candidatos_locales: list[tuple[pd.Series, str, str]] = []
@@ -255,6 +256,11 @@ def fetch_datos_gob(
         s = fetch_datos_gob_id(sid, desde=desde)
         if not s.empty:
             candidatos_locales.append((s, sid, "Datos Gob"))
+
+    # Si ya tenemos series canónicas exactas y solo_fallback_busqueda=True, no mezclar con texto libre
+    if candidatos_locales and solo_fallback_busqueda:
+        s_best, sid_best, _ = combinar_por_frescura(candidatos_locales)
+        return s_best, sid_best
 
     if queries:
         metas = buscar_series_datos_gob(queries, filtro_desc=filtro_desc, exclude_desc=exclude_desc)
@@ -280,7 +286,6 @@ def _normalizar_escala_rem(s: pd.Series, es_12m: bool) -> pd.Series:
     if s.dropna().empty:
         return s
     ult = float(s.dropna().iloc[-1])
-    # Si viene expresado en decimal (ej. 0.22 = 22% o 0.021 = 2.1%), llevar a puntos porcentuales
     if es_12m and 0 < ult < 1.5:
         return s * 100.0
     if not es_12m and 0 < ult < 0.25:
@@ -300,7 +305,7 @@ def fetch_rem_datos_gob(desde: str = FECHA_INICIO) -> tuple[pd.Series, str, pd.S
             "Expectativas de Mercado IPC",
         ],
         filtro_desc=r"mediana",
-        exclude_desc=r"(nucleo|estacional|regulados|tipo de cambio|tasa|badlar|tamar|pib|pbi|desocupacion)",
+        exclude_desc=r"(nucleo|estacional|regulados|tipo de cambio|tasa|badlar|tamar|pib|pbi|desocupacion|respecto|anterior|diferencia|desvio|percentil|maximo|minimo)",
         limit_api=100,
     )
 
@@ -313,11 +318,19 @@ def fetch_rem_datos_gob(desde: str = FECHA_INICIO) -> tuple[pd.Series, str, pd.S
         if ("12 meses" in texto or "12_m" in texto or "interanual" in texto) and len(cand_12) < 3:
             s_try = fetch_datos_gob_id(sid, desde=desde)
             if not s_try.empty:
-                cand_12.append((_normalizar_escala_rem(s_try, True), sid, "REM BCRA"))
+                s_norm = _normalizar_escala_rem(s_try, True)
+                ult = float(s_norm.dropna().iloc[-1])
+                if 5.0 <= ult <= 200.0:
+                    cand_12.append((s_norm, sid, "REM BCRA"))
+
         elif ("mensual" in texto or "1 mes" in texto or "1_m" in texto or "prox" in texto) and len(cand_1) < 3:
             s_try = fetch_datos_gob_id(sid, desde=desde)
             if not s_try.empty:
-                cand_1.append((_normalizar_escala_rem(s_try, False), sid, "REM BCRA"))
+                s_norm = _normalizar_escala_rem(s_try, False)
+                ult = float(s_norm.dropna().iloc[-1])
+                # Validar que sea una proyección mensual real (> 0.3% m/m) y no una diferencia de 0.0 p.p.
+                if 0.3 <= ult <= 30.0:
+                    cand_1.append((s_norm, sid, "REM BCRA"))
 
         if len(cand_12) >= 2 and len(cand_1) >= 2:
             break
@@ -479,9 +492,9 @@ def build_observatorio():
             [r"cuentas corrientes.*moneda extranjera", r"encajes.*moneda extranjera"],
             [18, 108],
             [],
-            ["cuentas corrientes en moneda extranjera", "efectivo minimo moneda extranjera"],
-            r"(cuentas corrientes|efectivo minimo|encajes).*moneda extranjera",
-            r"variacion",
+            ["efectivo minimo moneda extranjera", "cuentas corrientes en moneda extranjera", "encajes moneda extranjera"],
+            r"(cuentas corrientes|efectivo minimo|encaje).*(moneda extranjera|dolares|usd)",
+            r"(variacion|tasa|pesos)",
             "Encajes / Ctas. Ctes. USD en BCRA",
             "Millones de USD",
         ),
@@ -547,7 +560,10 @@ def build_observatorio():
     df_d = pd.DataFrame(series_diarias).sort_index()
     if not df_d.empty:
         if "reservas_brutas" in df_d.columns and "encajes_usd" in df_d.columns:
-            df_d["reservas_netas_encajes"] = df_d["reservas_brutas"] - df_d["encajes_usd"].abs()
+            res_neta = df_d["reservas_brutas"] - df_d["encajes_usd"].abs()
+            # Validar que el descuento de encajes produzca un saldo neto positivo y razonable
+            if not res_neta.dropna().empty and 5000.0 < float(res_neta.dropna().iloc[-1]) < float(df_d["reservas_brutas"].dropna().iloc[-1]):
+                df_d["reservas_netas_encajes"] = res_neta
         if "dolar_ccl" in df_d.columns and "tc_mayorista" in df_d.columns:
             df_d["brecha_ccl"] = ((df_d["dolar_ccl"] / df_d["tc_mayorista"]) - 1.0) * 100.0
 
@@ -563,7 +579,7 @@ def build_observatorio():
         if "prestamos_pesos" in df_d.columns:
             df_d["prestamos_pesos_ia"] = df_d["prestamos_pesos"].pct_change(250, fill_method=None) * 100.0
 
-    # --- B. SERIES MENSUALES (INDEC & REM BCRA) ---
+    # --- B. SERIES MENSUALES (INDEC CANÓNICO & REM BCRA) ---
     hoy = datetime.now().strftime("%Y-%m-%d")
     idx_m = pd.date_range(FECHA_INICIO, hoy, freq="MS")
     df_m = pd.DataFrame(index=idx_m)
@@ -577,7 +593,8 @@ def build_observatorio():
     ]
 
     for clave, sids, q_busq, nombre, org, unidad in specs_mensuales:
-        s_dg, sid_ok = fetch_datos_gob(sids, queries=q_busq)
+        # solo_fallback_busqueda=True evita que texto libre sobreescriba el índice base 2004=100 o 2016=100
+        s_dg, sid_ok = fetch_datos_gob(sids, queries=q_busq, solo_fallback_busqueda=True)
         if not s_dg.empty:
             s_mes = s_dg.resample("MS").last().reindex(df_m.index)
             df_m[clave] = s_mes
