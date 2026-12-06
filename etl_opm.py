@@ -15,7 +15,7 @@ from requests.adapters import HTTPAdapter
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-VERSION = "OPM v5.2 · Matriz Fundacional (Prioridad por Frescura + Buscador DatosGob + Mercado)"
+VERSION = "OPM v5.3 · Matriz Fundacional (Búsqueda Multi-Consulta DatosGob + Mercado + BCRA)"
 FECHA_INICIO = "2021-01-01"
 OUTPUT_JSON = Path("opm_tablero.json")
 
@@ -37,7 +37,7 @@ def crear_sesion() -> requests.Session:
     s = requests.Session()
     s.headers.update(
         {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
             "Accept": "application/json, text/plain, */*",
             "Accept-Language": "es-AR,es;q=0.9",
         }
@@ -83,7 +83,7 @@ def combinar_por_frescura(candidatos: list[tuple[pd.Series, str, str]]) -> tuple
 
 
 # ==============================================================================
-# 1. CONECTORES OFICIALES (BCRA v3/v2, DATOS ARGENTINA, ARGENTINADATOS)
+# 1. CONECTORES OFICIALES (BCRA, DATOS ARGENTINA, ARGENTINADATOS)
 # ==============================================================================
 
 def cargar_catalogo_bcra() -> list[dict]:
@@ -92,7 +92,7 @@ def cargar_catalogo_bcra() -> list[dict]:
         "https://api.bcra.gob.ar/estadisticas/v2.0/principalesvariables",
     ]:
         try:
-            r = SESSION.get(url, timeout=12, verify=False)
+            r = SESSION.get(url, timeout=8, verify=False)
             if r.status_code == 200:
                 payload = r.json()
                 res = payload.get("results", payload if isinstance(payload, list) else [])
@@ -135,13 +135,13 @@ def fetch_bcra_serie(var_id: int, spot_item: dict | None = None, desde: str = FE
     offset = 0
     limit = 1000
 
-    for _ in range(5):
+    for _ in range(4):
         url = (
             f"https://api.bcra.gob.ar/estadisticas/v3.0/monetarias/{var_id}"
             f"?desde={desde}&hasta={hasta}&limit={limit}&offset={offset}"
         )
         try:
-            r = SESSION.get(url, timeout=10, verify=False)
+            r = SESSION.get(url, timeout=8, verify=False)
             if r.status_code != 200:
                 break
             results = r.json().get("results", [])
@@ -158,23 +158,6 @@ def fetch_bcra_serie(var_id: int, spot_item: dict | None = None, desde: str = FE
             offset += limit
         except Exception:
             break
-
-    if not fechas:
-        try:
-            r2 = SESSION.get(
-                f"https://api.bcra.gob.ar/estadisticas/v2.0/datosvariable/{var_id}/{desde}/{hasta}",
-                timeout=10,
-                verify=False,
-            )
-            if r2.status_code == 200:
-                for item in r2.json().get("results", []):
-                    f_str = item.get("fecha") or item.get("date")
-                    v_num = item.get("valor") if "valor" in item else item.get("value")
-                    if f_str is not None and v_num is not None:
-                        fechas.append(pd.to_datetime(f_str))
-                        valores.append(float(v_num))
-        except Exception:
-            pass
 
     if spot_item and int(spot_item.get("idVariable") or spot_item.get("id") or -1) == var_id:
         f_spot = spot_item.get("fecha") or spot_item.get("date")
@@ -207,52 +190,84 @@ def fetch_datos_gob_id(sid: str, desde: str = FECHA_INICIO) -> pd.Series:
     return pd.Series(dtype=float)
 
 
+def _extraer_meta_hit(hit: dict) -> dict:
+    if isinstance(hit.get("field"), dict):
+        meta = dict(hit["field"])
+        if "id" not in meta and "id" in hit:
+            meta["id"] = hit["id"]
+        return meta
+    return hit
+
+
+def buscar_series_datos_gob(
+    queries: list[str],
+    filtro_desc: str | None = None,
+    exclude_desc: str | None = None,
+    limit_api: int = 100,
+) -> list[dict]:
+    rx_in = re.compile(filtro_desc, re.IGNORECASE) if filtro_desc else None
+    rx_out = re.compile(exclude_desc, re.IGNORECASE) if exclude_desc else None
+    encontrados: dict[str, dict] = {}
+
+    for q in queries:
+        try:
+            rq = SESSION.get(
+                f"https://apis.datos.gob.ar/series/api/search/?q={quote(q)}&limit={limit_api}",
+                timeout=18,
+                verify=False,
+            )
+            if rq.status_code != 200:
+                continue
+            raw_list = rq.json().get("data") or rq.json().get("result") or []
+            for raw_hit in raw_list:
+                meta = _extraer_meta_hit(raw_hit)
+                sid = str(meta.get("id") or "").strip()
+                if not sid or sid in encontrados:
+                    continue
+                texto = _norm(
+                    f"{sid} {meta.get('title', '')} {meta.get('description', '')} {meta.get('dataset_title', '')}"
+                )
+                if rx_in and not rx_in.search(texto):
+                    continue
+                if rx_out and rx_out.search(texto):
+                    continue
+                encontrados[sid] = meta
+        except Exception:
+            continue
+
+    lista = list(encontrados.values())
+    lista.sort(key=lambda m: str(m.get("time_index_end") or ""), reverse=True)
+    return lista
+
+
 def fetch_datos_gob(
     ids_candidatos: list[str],
-    query: str | None = None,
+    queries: list[str] | None = None,
     filtro_desc: str | None = None,
     exclude_desc: str | None = None,
     desde: str = FECHA_INICIO,
 ) -> tuple[pd.Series, str]:
     candidatos_locales: list[tuple[pd.Series, str, str]] = []
+    probados: set[str] = set()
 
     for sid in ids_candidatos:
+        probados.add(sid)
         s = fetch_datos_gob_id(sid, desde=desde)
         if not s.empty:
             candidatos_locales.append((s, sid, "Datos Gob"))
 
-    if query:
-        try:
-            rq = SESSION.get(
-                f"https://apis.datos.gob.ar/series/api/search/?q={quote(query)}&limit=30",
-                timeout=18,
-                verify=False,
-            )
-            if rq.status_code == 200:
-                hits = rq.json().get("data", [])
-                hits.sort(key=lambda h: str(h.get("field", {}).get("time_index_end") or ""), reverse=True)
-                rx_in = re.compile(filtro_desc, re.IGNORECASE) if filtro_desc else None
-                rx_out = re.compile(exclude_desc, re.IGNORECASE) if exclude_desc else None
-
-                probados = set(ids_candidatos)
-                for hit in hits:
-                    field = hit.get("field", {})
-                    sid_found = field.get("id") or hit.get("id")
-                    if not sid_found or sid_found in probados:
-                        continue
-                    desc_found = _norm(f"{field.get('title', '')} {field.get('description', '')}")
-                    if rx_in and not rx_in.search(desc_found):
-                        continue
-                    if rx_out and rx_out.search(desc_found):
-                        continue
-                    probados.add(sid_found)
-                    s_alt = fetch_datos_gob_id(sid_found, desde=desde)
-                    if not s_alt.empty:
-                        candidatos_locales.append((s_alt, sid_found, "Datos Gob"))
-                        if len(candidatos_locales) >= 2:
-                            break
-        except Exception:
-            pass
+    if queries:
+        metas = buscar_series_datos_gob(queries, filtro_desc=filtro_desc, exclude_desc=exclude_desc)
+        for meta in metas[:8]:
+            sid_found = str(meta.get("id") or "").strip()
+            if not sid_found or sid_found in probados:
+                continue
+            probados.add(sid_found)
+            s_alt = fetch_datos_gob_id(sid_found, desde=desde)
+            if not s_alt.empty:
+                candidatos_locales.append((s_alt, sid_found, "Datos Gob"))
+                if len(candidatos_locales) >= 2:
+                    break
 
     if candidatos_locales:
         s_best, sid_best, _ = combinar_por_frescura(candidatos_locales)
@@ -261,46 +276,51 @@ def fetch_datos_gob(
     return pd.Series(dtype=float), (ids_candidatos[0] if ids_candidatos else "N/D")
 
 
+def _normalizar_escala_rem(s: pd.Series, es_12m: bool) -> pd.Series:
+    if s.dropna().empty:
+        return s
+    ult = float(s.dropna().iloc[-1])
+    # Si viene expresado en decimal (ej. 0.22 = 22% o 0.021 = 2.1%), llevar a puntos porcentuales
+    if es_12m and 0 < ult < 1.5:
+        return s * 100.0
+    if not es_12m and 0 < ult < 0.25:
+        return s * 100.0
+    return s
+
+
 def fetch_rem_datos_gob(desde: str = FECHA_INICIO) -> tuple[pd.Series, str, pd.Series, str]:
     cand_12: list[tuple[pd.Series, str, str]] = []
     cand_1: list[tuple[pd.Series, str, str]] = []
 
-    for sid in ["430.1_MEDIANA_IP_12_M_0_0_27_97", "430.1_MEDIANA_IP_12_M_0_0_27_64", "430.1_MEDIANA_IP_12_M_0_0_27_88"]:
-        s = fetch_datos_gob_id(sid, desde=desde)
-        if not s.empty:
-            cand_12.append((s, sid, "REM BCRA"))
+    metas = buscar_series_datos_gob(
+        queries=[
+            "IPC Nivel General Mediana",
+            "Mediana IPC 12 meses",
+            "Relevamiento de Expectativas de Mercado Mediana",
+            "Expectativas de Mercado IPC",
+        ],
+        filtro_desc=r"mediana",
+        exclude_desc=r"(nucleo|estacional|regulados|tipo de cambio|tasa|badlar|tamar|pib|pbi|desocupacion)",
+        limit_api=100,
+    )
 
-    for sid in ["430.1_MEDIANA_IP_1_M_0_0_26_92", "430.1_MEDIANA_IP_1_M_0_0_26_61", "430.1_MEDIANA_IP_1_M_0_0_26_83"]:
-        s = fetch_datos_gob_id(sid, desde=desde)
-        if not s.empty:
-            cand_1.append((s, sid, "REM BCRA"))
-
-    for url_rem in [
-        "https://apis.datos.gob.ar/series/api/search/?dataset_id=430.1&limit=100",
-        f"https://apis.datos.gob.ar/series/api/search/?q={quote('rem mediana inflacion')}&limit=40",
-    ]:
-        try:
-            rq = SESSION.get(url_rem, timeout=18, verify=False)
-            if rq.status_code != 200:
-                continue
-            hits = rq.json().get("data", [])
-            hits.sort(key=lambda h: str(h.get("field", {}).get("time_index_end") or ""), reverse=True)
-            for hit in hits:
-                field = hit.get("field", {})
-                sid = field.get("id") or hit.get("id") or ""
-                desc = _norm(f"{field.get('title', '')} {field.get('description', '')}")
-                if "mediana" not in desc and "MEDIANA" not in sid:
-                    continue
-                if ("12" in desc or "_12_M_" in sid) and len(cand_12) < 2:
-                    s_try = fetch_datos_gob_id(sid, desde=desde)
-                    if not s_try.empty:
-                        cand_12.append((s_try, sid, "REM BCRA"))
-                elif ("1 mes" in desc or "mensual" in desc or "proximo mes" in desc or "_1_M_" in sid) and len(cand_1) < 2:
-                    s_try = fetch_datos_gob_id(sid, desde=desde)
-                    if not s_try.empty:
-                        cand_1.append((s_try, sid, "REM BCRA"))
-        except Exception:
+    for meta in metas:
+        sid = str(meta.get("id") or "").strip()
+        texto = _norm(f"{sid} {meta.get('title', '')} {meta.get('description', '')}")
+        if not sid:
             continue
+
+        if ("12 meses" in texto or "12_m" in texto or "interanual" in texto) and len(cand_12) < 3:
+            s_try = fetch_datos_gob_id(sid, desde=desde)
+            if not s_try.empty:
+                cand_12.append((_normalizar_escala_rem(s_try, True), sid, "REM BCRA"))
+        elif ("mensual" in texto or "1 mes" in texto or "1_m" in texto or "prox" in texto) and len(cand_1) < 3:
+            s_try = fetch_datos_gob_id(sid, desde=desde)
+            if not s_try.empty:
+                cand_1.append((_normalizar_escala_rem(s_try, False), sid, "REM BCRA"))
+
+        if len(cand_12) >= 2 and len(cand_1) >= 2:
+            break
 
     s12, id12, _ = combinar_por_frescura(cand_12)
     s1, id1, _ = combinar_por_frescura(cand_1)
@@ -348,8 +368,8 @@ def build_observatorio():
             "tasa_pol_monetaria",
             [r"tasa de politica monetaria.*% n\.a", r"politica monetaria.*tna"],
             [6],
-            ["89.1_TIB_0_0_20", "89.2_TS_POL_MON_0_D_23"],
-            "tasa de politica monetaria",
+            ["89.2_TS_POL_MON_0_D_23", "89.1_TIB_0_0_20"],
+            ["tasa de politica monetaria", "politica monetaria bcra"],
             r"politica monetaria",
             r"variacion",
             "Tasa de Política Monetaria (BCRA)",
@@ -360,7 +380,7 @@ def build_observatorio():
             [r"tamar.*bancos privados.*% n\.a", r"tamar.*bancos privados"],
             [44, 45, 43],
             [],
-            "tamar bancos privados",
+            ["tamar bancos privados", "tamar"],
             r"tamar",
             r"variacion",
             "Tasa TAMAR Bancos Privados",
@@ -371,7 +391,7 @@ def build_observatorio():
             [r"badlar.*bancos privados.*% n\.a"],
             [7],
             ["89.2_TS_INTELAR_0_D_20"],
-            "badlar bancos privados",
+            ["badlar bancos privados", "tasa badlar"],
             r"badlar",
             r"variacion",
             "Tasa BADLAR Bancos Privados",
@@ -382,7 +402,7 @@ def build_observatorio():
             [r"adelantos en cuenta corriente.*% n\.a", r"prestamos personales.*% n\.a"],
             [12, 13, 14],
             ["89.2_TS_ADELANT_0_D_24"],
-            "adelantos en cuenta corriente tasa",
+            ["adelantos en cuenta corriente", "tasa prestamos personales"],
             r"(adelantos|prestamos personales)",
             r"(saldo|monto|variacion)",
             "Tasa Préstamos / Adelantos Cta. Cte.",
@@ -392,10 +412,10 @@ def build_observatorio():
             "base_monetaria",
             [r"^base monetaria.*total", r"base monetaria.*millones"],
             [15],
-            ["172.3_BASE_MONET_0_D_16", "331.2_BASE_MONETARIA_0_D_14"],
-            "base monetaria",
+            [],
+            ["base monetaria total", "base monetaria millones", "base monetaria"],
             r"base monetaria",
-            r"(variacion|factor|porcent|pib|pbi)",
+            r"(variacion|factor|porcent|pib|pbi|usd|dolar)",
             "Base Monetaria Total",
             "Millones de $",
         ),
@@ -403,10 +423,10 @@ def build_observatorio():
             "m2_privado",
             [r"m2 privado.*pesos", r"^m2 privado"],
             [28],
-            ["172.3_M2_PRIVADO_0_D_14", "331.2_M2_PRIVADO_0_D_10"],
-            "m2 privado",
-            r"m2.*privado",
-            r"(variacion|porcent|pib|pbi)",
+            [],
+            ["m2 privado", "agregados monetarios m2", "medios de pago m2"],
+            r"\bm2\b",
+            r"(variacion|porcent|pib|pbi|real)",
             "M2 Privado Transaccional",
             "Millones de $",
         ),
@@ -415,7 +435,7 @@ def build_observatorio():
             [r"tipo de cambio mayorista", r"comunicacion.*3500"],
             [5],
             ["168.1_T_CAMBIOR_D_0_0_26"],
-            "tipo de cambio referencia comunicacion 3500",
+            ["tipo de cambio referencia comunicacion 3500", "tipo de cambio mayorista"],
             r"(3500|mayorista|referencia)",
             r"(variacion|real|multilateral)",
             "Tipo de Cambio Mayorista (Com. A 3500)",
@@ -425,10 +445,10 @@ def build_observatorio():
             "prestamos_pesos",
             [r"prestamos.*sector privado.*pesos"],
             [24],
-            ["172.3_PRESTAMOS_S_0_D_24", "331.2_PRESTAMOS_SECTOR_PRIVADO_0_D_25"],
-            "prestamos sector privado pesos",
-            r"prestamos.*privado",
-            r"(variacion|tasa|porcent|dolares|moneda extranjera)",
+            [],
+            ["prestamos al sector privado en pesos", "prestamos sector privado pesos", "prestamos al sector privado"],
+            r"prestamos.*(privado|pesos)",
+            r"(variacion|tasa|porcent|dolares|moneda extranjera|usd)",
             "Préstamos al Sector Privado en Pesos",
             "Millones de $",
         ),
@@ -436,9 +456,9 @@ def build_observatorio():
             "prestamos_usd",
             [r"prestamos.*sector privado.*moneda extranjera", r"prestamos.*sector privado.*dolares"],
             [25, 26],
-            ["172.3_PRESTAMOS_S_0_D_28"],
-            "prestamos sector privado dolares",
-            r"prestamos.*privado.*(dolares|moneda extranjera)",
+            [],
+            ["prestamos al sector privado en dolares", "prestamos moneda extranjera sector privado"],
+            r"prestamos.*(dolares|moneda extranjera)",
             r"(variacion|tasa|porcent)",
             "Préstamos al Sector Privado en USD",
             "Millones de USD",
@@ -447,10 +467,10 @@ def build_observatorio():
             "reservas_brutas",
             [r"reservas internacionales.*bcra"],
             [1],
-            ["174.1_RRII_ART_D_0_0_24", "92.2_RRII_0_0_24", "172.3_RESERVAS_I_0_D_27"],
-            "reservas internacionales bcra",
+            [],
+            ["reservas internacionales del bcra", "reservas internacionales", "stock de reservas internacionales"],
             r"reservas internacionales",
-            r"(variacion|oro|divisas)",
+            r"(variacion|oro|divisas|netas)",
             "Reservas Internacionales Brutas",
             "Millones de USD",
         ),
@@ -458,16 +478,16 @@ def build_observatorio():
             "encajes_usd",
             [r"cuentas corrientes.*moneda extranjera", r"encajes.*moneda extranjera"],
             [18, 108],
-            ["172.3_CUENTAS_CO_0_D_33"],
-            "cuentas corrientes en moneda extranjera",
-            r"(cuentas corrientes|encajes).*moneda extranjera",
+            [],
+            ["cuentas corrientes en moneda extranjera", "efectivo minimo moneda extranjera"],
+            r"(cuentas corrientes|efectivo minimo|encajes).*moneda extranjera",
             r"variacion",
             "Encajes / Ctas. Ctes. USD en BCRA",
             "Millones de USD",
         ),
     ]
 
-    for clave, patrones, fbacks, dg_ids, dg_query, f_in, f_out, nombre, unidad in specs_bcra:
+    for clave, patrones, fbacks, dg_ids, dg_queries, f_in, f_out, nombre, unidad in specs_bcra:
         candidatos: list[tuple[pd.Series, str, str]] = []
         ids_cand, spot = resolver_bcra(catalogo, patrones, fbacks)
 
@@ -477,11 +497,10 @@ def build_observatorio():
                 candidatos.append((s_try, f"BCRA id={bid}", "BCRA"))
                 break
 
-        s_dg, sid_dg = fetch_datos_gob(dg_ids, query=dg_query, filtro_desc=f_in, exclude_desc=f_out)
+        s_dg, sid_dg = fetch_datos_gob(dg_ids, queries=dg_queries, filtro_desc=f_in, exclude_desc=f_out)
         if not s_dg.empty:
             candidatos.append((s_dg, sid_dg, "BCRA / Datos Gob"))
 
-        # Incorporar fuentes diarias de mercado para priorizar siempre el último corte hábil
         if clave == "tc_mayorista":
             s_may_ad = fetch_argentinadatos("cotizaciones/dolares/mayorista", ["venta", "compra"])
             if not s_may_ad.empty:
@@ -532,7 +551,6 @@ def build_observatorio():
         if "dolar_ccl" in df_d.columns and "tc_mayorista" in df_d.columns:
             df_d["brecha_ccl"] = ((df_d["dolar_ccl"] / df_d["tc_mayorista"]) - 1.0) * 100.0
 
-        # Tasa de referencia activa: prioriza política monetaria / TAMAR si están vigentes, o BADLAR al último día hábil
         cand_ref = []
         for col_r in ["tasa_pol_monetaria", "tasa_tamar", "tasa_badlar"]:
             if col_r in df_d.columns and not df_d[col_r].dropna().empty:
@@ -552,14 +570,14 @@ def build_observatorio():
     df_m.index.name = "fecha"
 
     specs_mensuales = [
-        ("ipc_general", ["148.3_INIVELNAL_DICI_M_26"], "ipc nivel general nacional diciembre 2016", "IPC Nacional Nivel General", "INDEC", "Índice Dic-2016=100"),
-        ("ipc_nucleo", ["148.3_INUCLEONAL_DICI_M_19"], "ipc nucleo nacional diciembre 2016", "IPC Nacional Núcleo", "INDEC", "Índice Dic-2016=100"),
-        ("emae", ["143.3_NO_PR_2004_A_21"], "emae nivel general", "EMAE Nivel General", "INDEC", "Índice 2004=100"),
-        ("emae_desest", ["143.3_NO_PR_2004_A_31"], "emae desestacionalizado", "EMAE Desestacionalizado", "INDEC", "Índice 2004=100"),
+        ("ipc_general", ["148.3_INIVELNAL_DICI_M_26"], ["ipc nivel general nacional diciembre 2016"], "IPC Nacional Nivel General", "INDEC", "Índice Dic-2016=100"),
+        ("ipc_nucleo", ["148.3_INUCLEONAL_DICI_M_19"], ["ipc nucleo nacional diciembre 2016"], "IPC Nacional Núcleo", "INDEC", "Índice Dic-2016=100"),
+        ("emae", ["143.3_NO_PR_2004_A_21"], ["emae nivel general"], "EMAE Nivel General", "INDEC", "Índice 2004=100"),
+        ("emae_desest", ["143.3_NO_PR_2004_A_31"], ["emae desestacionalizado"], "EMAE Desestacionalizado", "INDEC", "Índice 2004=100"),
     ]
 
     for clave, sids, q_busq, nombre, org, unidad in specs_mensuales:
-        s_dg, sid_ok = fetch_datos_gob(sids, query=q_busq)
+        s_dg, sid_ok = fetch_datos_gob(sids, queries=q_busq)
         if not s_dg.empty:
             s_mes = s_dg.resample("MS").last().reindex(df_m.index)
             df_m[clave] = s_mes
@@ -645,7 +663,7 @@ def build_observatorio():
     _, v_bad_ref = _ult_d("tasa_badlar")
 
     f_m2, v_m2 = _ult_d("m2_privado")
-    _, v_bm = _ult_d("base_monetaria")
+    f_bm, v_bm = _ult_d("base_monetaria")
 
     f_tc, v_tc = _ult_d("tc_mayorista")
     _, v_brecha = _ult_d("brecha_ccl")
@@ -682,6 +700,7 @@ def build_observatorio():
             "valor": v_ipc,
             "unidad": "% m/m",
             "secundario": f"Interanual: {v_ipc_ia:.1f}%" if v_ipc_ia is not None else "INDEC IPC Nacional",
+            "fuente_id": fuentes_detalle["ipc_general"]["id"],
         },
         {
             "id": "tasa_referencia",
@@ -693,6 +712,7 @@ def build_observatorio():
             "valor": v_ref,
             "unidad": "% TNA",
             "secundario": sec_ref,
+            "fuente_id": fuentes_detalle["tasa_pol_monetaria"]["id"],
         },
         {
             "id": "oferta_monetaria",
@@ -700,10 +720,11 @@ def build_observatorio():
             "que_mide": "Cantidad de dinero en circulación (Base Monetaria y M2 Privado)",
             "uso_pm": "Permite observar si la liquidez crece por encima o por debajo de la actividad económica.",
             "frecuencia": "Diaria",
-            "fecha": f_m2 or _ult_d("base_monetaria")[0],
+            "fecha": f_m2 or f_bm,
             "valor": v_m2 if v_m2 is not None else v_bm,
             "unidad": "mill. $ (M2)" if v_m2 is not None else "mill. $ (BM)",
-            "secundario": f"Base Monetaria: ${v_bm:,.0f} mill." if v_bm is not None else "BCRA",
+            "secundario": f"Base Monetaria: ${v_bm:,.0f} mill." if v_bm is not None else "BCRA / Datos Gob",
+            "fuente_id": fuentes_detalle["m2_privado"]["id"] if v_m2 is not None else fuentes_detalle["base_monetaria"]["id"],
         },
         {
             "id": "tipo_cambio",
@@ -715,6 +736,7 @@ def build_observatorio():
             "valor": v_tc,
             "unidad": "$ / USD",
             "secundario": f"Brecha CCL: {v_brecha:.1f}%" if v_brecha is not None else "Com. A 3500",
+            "fuente_id": fuentes_detalle["tc_mayorista"]["id"],
         },
         {
             "id": "credito_bancario",
@@ -725,7 +747,8 @@ def build_observatorio():
             "fecha": f_cred,
             "valor": v_cred,
             "unidad": "mill. $",
-            "secundario": f"En USD: US$ {v_cred_usd:,.0f} mill." if v_cred_usd is not None else "BCRA",
+            "secundario": f"En USD: US$ {v_cred_usd:,.0f} mill." if v_cred_usd is not None else "BCRA / Datos Gob",
+            "fuente_id": fuentes_detalle["prestamos_pesos"]["id"],
         },
         {
             "id": "actividad_economica",
@@ -737,6 +760,7 @@ def build_observatorio():
             "valor": v_act,
             "unidad": "% i.a.",
             "secundario": f"Índice EMAE: {v_emae_idx:.1f}" if v_emae_idx is not None else "INDEC",
+            "fuente_id": fuentes_detalle["emae"]["id"],
         },
         {
             "id": "expectativas_inflacion",
@@ -748,6 +772,7 @@ def build_observatorio():
             "valor": v_rem12,
             "unidad": "% i.a. (12m)",
             "secundario": f"Próx. mes: {v_rem1:.1f}% m/m" if v_rem1 is not None else "REM BCRA",
+            "fuente_id": fuentes_detalle["rem_12m"]["id"],
         },
         {
             "id": "tasas_mercado",
@@ -759,6 +784,7 @@ def build_observatorio():
             "valor": v_bad,
             "unidad": "% TNA (BADLAR)",
             "secundario": f"Adelantos: {v_adel:.1f}% TNA" if v_adel is not None else "BCRA / Mercado",
+            "fuente_id": fuentes_detalle["tasa_badlar"]["id"],
         },
         {
             "id": "reservas_internacionales",
@@ -769,7 +795,8 @@ def build_observatorio():
             "fecha": f_res,
             "valor": v_res,
             "unidad": "mill. USD",
-            "secundario": f"Netas encajes: US$ {v_res_net:,.0f} mill." if v_res_net is not None else "BCRA",
+            "secundario": f"Netas encajes: US$ {v_res_net:,.0f} mill." if v_res_net is not None else "BCRA / Datos Gob",
+            "fuente_id": fuentes_detalle["reservas_brutas"]["id"],
         },
     ]
 
