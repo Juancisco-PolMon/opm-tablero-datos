@@ -1,7 +1,7 @@
 {
   "version": "OPM v5.4 · Matriz Fundacional (Series Canónicas INDEC + Validación REM + BCRA)",
-  "updated_at": "2026-12-07 23:29 UTC",
-  "ultimo_corte_diario": "2026-12-07",
+  "updated_at": "2026-12-08 23:29 UTC",
+  "ultimo_corte_diario": "2026-12-08",
   "indicadores_9": [
     {
       "id": "inflacion",
@@ -45,7 +45,7 @@
       "que_mide": "Precio de la moneda local frente al dólar estadounidense",
       "uso_pm": "Incide en precios transables e inflación; refleja expectativas y flujos de capital.",
       "frecuencia": "Diaria",
-      "fecha": "2026-12-07",
+      "fecha": "2026-12-08",
       "valor": 1621.0,
       "unidad": "$ / USD",
       "secundario": "Brecha CCL: 7.9%",
@@ -179,7 +179,7 @@
       "frecuencia": "Diaria",
       "id": "ArgentinaDatos mayorista",
       "unidad": "$ / USD",
-      "ultima_fecha": "2026-12-07",
+      "ultima_fecha": "2026-12-08",
       "ultimo_valor": 1621.0,
       "estado": "ok"
     },
@@ -229,7 +229,7 @@
       "frecuencia": "Diaria",
       "id": "dolares/contadoconliqui",
       "unidad": "$ / USD",
-      "ultima_fecha": "2026-12-07",
+      "ultima_fecha": "2026-12-08",
       "ultimo_valor": 1749.1,
       "estado": "ok"
     },
@@ -17625,6 +17625,14 @@
     },
     {
       "fecha": "2026-12-07",
+      "tasa_badlar": null,
+      "tc_mayorista": 1621.0,
+      "dolar_ccl": 1749.1,
+      "brecha_ccl": 7.9025,
+      "tasa_referencia_activa": null
+    },
+    {
+      "fecha": "2026-12-08",
       "tasa_badlar": null,
       "tc_mayorista": 1621.0,
       "dolar_ccl": 1749.1,
