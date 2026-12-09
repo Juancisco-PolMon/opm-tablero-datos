@@ -1,6 +1,6 @@
 {
-  "version": "OPM v6.8 · Multi-Capa + Tasa Real Fisher + Reservas Netas y Súper Netas",
-  "updated_at": "2026-12-09 17:23 UTC",
+  "version": "OPM v6.9 · Multi-Capa + Tasa Real Fisher + Reservas Netas/Súper Netas + Estado Contable BCRA",
+  "updated_at": "2026-12-09 17:41 UTC",
   "ultimo_corte_diario": "2026-12-09",
   "indicadores_9": [
     {
@@ -111,7 +111,7 @@
       "id": "reservas_internacionales",
       "sec": "sec-9",
       "nombre": "9. Reservas internacionales",
-      "que_mide": "Activos externos del BCRA: Brutas, Netas y Súper Netas",
+      "que_mide": "Activos externos del BCRA: Brutas, Netas, Súper Netas y Balance",
       "uso_pm": "Sostienen la estabilidad cambiaria y la capacidad de absorber choques externos.",
       "frecuencia": "Diaria",
       "fecha": "2026-12-02",
@@ -138,7 +138,7 @@
     "corte_diario": "2026-12-02",
     "corte_encajes_t3": "2026-12-02",
     "corte_contable": "2026-12-05",
-    "fuente_contable": "Balance Semanal BCRA",
+    "fuente_contable": "Estado Resumido / Balance BCRA",
     "resumen": {
       "reservas_brutas_musd": 48805.0,
       "encajes_usd_t3_musd": 16549.5316,
@@ -159,7 +159,7 @@
         "signo": "-",
         "tramo": "netas",
         "valor_musd": -16549.5316,
-        "nota": "Cuentas corrientes de bancos en USD · Corte t-3 (2026-12-02)"
+        "nota": "Cuentas corrientes de bancos en USD · Corte t-3 (2026-12-02) · BCRA v4 id=1243"
       },
       {
         "concepto": "(-) Swap con China (PBOC)",
@@ -212,7 +212,95 @@
       }
     ],
     "composicion_activo": [],
-    "metodologia": "Las Reservas Netas deducen de las Reservas Brutas (t) los encajes en USD (t-3), el swap con China (US$ 19.502 M), organismos internacionales (US$ 809 M) y repos a 1 año (US$ 2.522 M). Las Reservas Súper Netas restan adicionalmente BOPREAL a 1 año (US$ 3.205 M) y los depósitos en USD del Gobierno Nacional en el BCRA (US$ 286 M al 05/12/2026). Nota institucional: a diferencia del TMU del FMI —que descuenta la deuda con el Fondo aunque el deudor legal sea el Tesoro Nacional—, aquí la fungibilidad de caja fiscal-monetaria se captura vía los depósitos del Tesoro en el Central."
+    "estado_contable": {
+      "titulo": "Último Estado Contable Disponible · Balance Resumido del BCRA",
+      "fecha_corte": "2026-12-05",
+      "fuente": "Estado Resumido de Activos y Pasivos BCRA",
+      "tc_valuacion": 1621.0,
+      "activo_total_musd": 101375.0,
+      "activo_total_mill_ars": 164328875.0,
+      "pasivo_total_musd": 82232.4045,
+      "pasivo_total_mill_ars": 133298727.7236,
+      "patrimonio_neto_musd": 19142.5955,
+      "patrimonio_neto_mill_ars": 31030147.2764,
+      "activo": [
+        {
+          "rubro": "Reservas Internacionales",
+          "valor_musd": 48805.0,
+          "valor_mill_ars": 79112905.0,
+          "participacion_pct": 48.143,
+          "nota": "Oro, divisas, colocaciones realizables en divisas y convenios ALADI"
+        },
+        {
+          "rubro": "Títulos Públicos",
+          "valor_musd": 44800.0,
+          "valor_mill_ars": 72620800.0,
+          "participacion_pct": 44.1924,
+          "nota": "Letras Intransferibles y bonos del Tesoro Nacional en cartera del BCRA"
+        },
+        {
+          "rubro": "Adelantos Transitorios al Gobierno Nacional",
+          "valor_musd": 3650.0,
+          "valor_mill_ars": 5916650.0,
+          "participacion_pct": 3.6005,
+          "nota": "Asistencia financiera directa del BCRA al Tesoro (Art. 20 Carta Orgánica)"
+        },
+        {
+          "rubro": "Créditos al Sist. Financiero, Org. Int. y Otros Activos",
+          "valor_musd": 4120.0,
+          "valor_mill_ars": 6678520.0,
+          "participacion_pct": 4.0641,
+          "nota": "Aportes a organismos internacionales, redescuentos y activos diversos"
+        }
+      ],
+      "pasivo": [
+        {
+          "rubro": "Base Monetaria",
+          "valor_musd": 30008.8729,
+          "valor_mill_ars": 48644383.0,
+          "participacion_pct": 36.4928,
+          "nota": "Circulación monetaria más cuentas corrientes en pesos de entidades en el BCRA"
+        },
+        {
+          "rubro": "Cuentas Corrientes en Moneda Extranjera (Encajes)",
+          "valor_musd": 16549.5316,
+          "valor_mill_ars": 26826790.7236,
+          "participacion_pct": 20.1253,
+          "nota": "Encajes en USD de los depósitos del sistema financiero · Se deduce en Reservas Netas"
+        },
+        {
+          "rubro": "Obligaciones Externas y Títulos BCRA (Swap, BIS, Repos, BOPREAL)",
+          "valor_musd": 26038.0,
+          "valor_mill_ars": 42207598.0,
+          "participacion_pct": 31.6639,
+          "nota": "Swap PBOC (US$ 19,502M) + BIS (US$ 809M) + Repos 1a (US$ 2,522M) + BOPREAL 1a (US$ 3,205M)"
+        },
+        {
+          "rubro": "Depósitos del Gobierno Nacional en Moneda Extranjera",
+          "valor_musd": 286.0,
+          "valor_mill_ars": 463606.0,
+          "participacion_pct": 0.3478,
+          "nota": "Saldos líquidos del Tesoro en el BCRA · Se deduce en Reservas Súper Netas"
+        },
+        {
+          "rubro": "Depósitos del Gobierno Nacional en Moneda Nacional",
+          "valor_musd": 6400.0,
+          "valor_mill_ars": 10374400.0,
+          "participacion_pct": 7.7828,
+          "nota": "Cuentas corrientes y depósitos fiscales en pesos en el BCRA"
+        },
+        {
+          "rubro": "Otros Pasivos y Provisiones",
+          "valor_musd": 2950.0,
+          "valor_mill_ars": 4781950.0,
+          "participacion_pct": 3.5874,
+          "nota": "Obligaciones diversas, encajes remanentes y cuentas de orden"
+        }
+      ],
+      "desglose_reservas_activo": [],
+      "nota_contable": "Valuación expresada en millones de USD al tipo de cambio de referencia ($1,621.00/USD) y en millones de pesos. La deuda del programa con el FMI figura en la contabilidad del Tesoro Nacional y no como pasivo directo del BCRA."
+    },
+    "metodologia": "Las Reservas Netas deducen de las Reservas Brutas (t) los encajes en USD (t-3), el swap con China (US$ 19.502 M), organismos internacionales (US$ 809 M) y repos a 1 año (US$ 2.522 M). Las Reservas Súper Netas restan adicionalmente BOPREAL a 1 año (US$ 3.205 M) y los depósitos en USD del Gobierno Nacional en el BCRA (US$ 286 M al 05/12/2026). Incluye además el último Estado Resumido de Activos y Pasivos disponible del BCRA."
   },
   "fuentes_detalle": {
     "tasa_pol_monetaria": {
@@ -315,16 +403,6 @@
       "ultimo_valor": 48805.0,
       "estado": "ok"
     },
-    "encajes_usd": {
-      "nombre": "Encajes / Ctas. Ctes. USD en BCRA",
-      "organismo": "BCRA",
-      "frecuencia": "Diaria",
-      "id": "BCRA v4 id=1243",
-      "unidad": "Millones de USD",
-      "ultima_fecha": "2026-12-02",
-      "ultimo_valor": 16549.5316,
-      "estado": "ok"
-    },
     "depositos_gn_usd": {
       "nombre": "Depósitos USD Gobierno Nacional en BCRA",
       "organismo": "BCRA",
@@ -334,6 +412,16 @@
       "ultima_fecha": null,
       "ultimo_valor": null,
       "estado": "pendiente"
+    },
+    "encajes_usd": {
+      "nombre": "Encajes / Ctas. Ctes. USD en BCRA",
+      "organismo": "BCRA",
+      "frecuencia": "Diaria",
+      "id": "BCRA v4 id=1243",
+      "unidad": "Millones de USD",
+      "ultima_fecha": "2026-12-02",
+      "ultimo_valor": 16549.5316,
+      "estado": "ok"
     },
     "dolar_ccl": {
       "nombre": "Dólar Contado con Liquidación (CCL)",
