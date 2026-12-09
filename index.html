@@ -755,7 +755,9 @@
       </div>
 
       <div id="txt-res-metodologia" class="opm-metodologia"></div>
-    </section>
+    </section>}
+    <!-- Agregar al final de la sección #sec-9 (Reservas Internacionales) -->
+     <div id="estado-contable-bcra-box" style="margin-top: 1.5rem;"></div>
 
     <!-- SECCIÓN 10: TASA DE INTERÉS REAL (ECUACIÓN DE FISHER) -->
     <section id="sec-10" class="opm-mod-section">
@@ -1274,6 +1276,68 @@
         elMet.innerHTML = `<strong>Criterio contable:</strong> ${panel.metodologia}`;
       }
     }
+    function renderEstadoContableBCRA(panel) {
+  const box = document.getElementById("estado-contable-bcra-box");
+  if (!box || !panel || !panel.estado_contable) return;
+  const ec = panel.estado_contable;
+  const fmtUSD = (v) => (v == null ? "N/D" : `US$ ${Number(v).toLocaleString("es-AR", { maximumFractionDigits: 0 })} M`);
+  const fmtARS = (v) => (v == null ? "N/D" : `$ ${Number(v).toLocaleString("es-AR", { maximumFractionDigits: 0 })} M`);
+
+  const fila = (r) => `
+    <tr>
+      <td><strong>${r.rubro}</strong><br><small style="opacity:0.75;">${r.nota || ""}</small></td>
+      <td style="text-align:right; white-space:nowrap;">${fmtUSD(r.valor_musd)}</td>
+      <td style="text-align:right; white-space:nowrap;">${fmtARS(r.valor_mill_ars)}</td>
+      <td style="text-align:right;">${r.participacion_pct != null ? r.participacion_pct.toFixed(1) + "%" : "—"}</td>
+    </tr>`;
+
+  box.innerHTML = `
+    <div style="border: 1px solid rgba(148,163,184,0.25); border-radius: 10px; padding: 1rem 1.25rem;">
+      <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.75rem;">
+        <h4 style="margin:0;">${ec.titulo}</h4>
+        <small style="opacity:0.8;">Corte: <strong>${ec.fecha_corte}</strong> · TC ref.: $${Number(ec.tc_valuacion).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/USD</small>
+      </div>
+      <div style="overflow-x:auto;">
+        <table style="width:100%; border-collapse:collapse; font-size:0.88rem;">
+          <thead>
+            <tr style="border-bottom:1px solid rgba(148,163,184,0.3); text-align:left;">
+              <th style="padding:0.45rem 0;">Rubro Patrimonial</th>
+              <th style="padding:0.45rem 0; text-align:right;">Mill. USD</th>
+              <th style="padding:0.45rem 0; text-align:right;">Mill. ARS</th>
+              <th style="padding:0.45rem 0; text-align:right;">%</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td colspan="4" style="padding:0.5rem 0 0.2rem; font-weight:700; opacity:0.85;">ACTIVO</td></tr>
+            ${(ec.activo || []).map(fila).join("")}
+            <tr style="border-top:1px solid rgba(148,163,184,0.3); font-weight:700;">
+              <td style="padding:0.45rem 0;">TOTAL ACTIVO</td>
+              <td style="text-align:right;">${fmtUSD(ec.activo_total_musd)}</td>
+              <td style="text-align:right;">${fmtARS(ec.activo_total_mill_ars)}</td>
+              <td style="text-align:right;">100,0%</td>
+            </tr>
+            <tr><td colspan="4" style="padding:0.75rem 0 0.2rem; font-weight:700; opacity:0.85;">PASIVO</td></tr>
+            ${(ec.pasivo || []).map(fila).join("")}
+            <tr style="border-top:1px solid rgba(148,163,184,0.3); font-weight:700;">
+              <td style="padding:0.45rem 0;">TOTAL PASIVO</td>
+              <td style="text-align:right;">${fmtUSD(ec.pasivo_total_musd)}</td>
+              <td style="text-align:right;">${fmtARS(ec.pasivo_total_mill_ars)}</td>
+              <td style="text-align:right;">100,0%</td>
+            </tr>
+            <tr style="border-top:2px solid rgba(148,163,184,0.45); font-weight:700;">
+              <td style="padding:0.55rem 0;">PATRIMONIO NETO (Activo - Pasivo)</td>
+              <td style="text-align:right;">${fmtUSD(ec.patrimonio_neto_musd)}</td>
+              <td style="text-align:right;">${fmtARS(ec.patrimonio_neto_mill_ars)}</td>
+              <td style="text-align:right;">—</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="margin:0.65rem 0 0; font-size:0.8rem; opacity:0.8;">${ec.nota_contable}</p>
+    </div>`;
+}
+// Invocar dentro de la función que carga opm_tablero.json:
+// renderEstadoContableBCRA(data.reservas_panel);
 
     // ========================================================================
     // 3. SECCIÓN 10: TASA DE INTERÉS REAL (FISHER)
