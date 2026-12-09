@@ -27,7 +27,7 @@ logging.basicConfig(
 )
 log = logging.getLogger("opm_etl")
 
-VERSION = "OPM v6.3 · Arquitectura Multi-Capa (BCRA v4.0 + INDEC Directo + ArgentinaDatos)"
+VERSION = "OPM v6.4 · Arquitectura Multi-Capa + Tasa Real Fisher (BCRA v4.0 + INDEC + ArgentinaDatos)"
 FECHA_INICIO = "2021-01-01"
 OUTPUT_JSON = Path("opm_tablero.json")
 
@@ -381,7 +381,6 @@ def fetch_indec_emae_oficial(desde: str = FECHA_INICIO) -> tuple[pd.Series, pd.S
                     found_month: int | None = None
                     found_mcol: int | None = None
 
-                    # Buscar celda de mes en las primeras 4 columnas
                     for c_idx in range(min(4, len(row_vals))):
                         cell = row_vals[c_idx]
                         if cell is None or (isinstance(cell, float) and np.isnan(cell)):
@@ -398,7 +397,6 @@ def fetch_indec_emae_oficial(desde: str = FECHA_INICIO) -> tuple[pd.Series, pd.S
                     if month_col_idx is None:
                         month_col_idx = found_mcol
 
-                    # Buscar año en las columnas a la izquierda del mes (o en la misma fila)
                     for y_col in range(0, found_mcol + 1):
                         y_cell = row_vals[y_col]
                         if y_cell is None or (isinstance(y_cell, float) and np.isnan(y_cell)):
@@ -432,7 +430,6 @@ def fetch_indec_emae_oficial(desde: str = FECHA_INICIO) -> tuple[pd.Series, pd.S
                     vals = [nm[c_idx] for _, _, nm in registros if c_idx in nm]
                     if len(vals) < 24:
                         continue
-                    # Los índices EMAE base 2004=100 oscilan entre 70 y 250 (las variaciones % están entre -30 y +30)
                     if 70.0 <= vals[-1] <= 250.0 and 70.0 <= float(np.median(vals)) <= 250.0:
                         hdr_parts = []
                         for hr in range(max(0, first_data_row - 6), first_data_row):
@@ -630,7 +627,7 @@ def obtener_series_rem(catalogo_bcra: list[dict], desde: str = FECHA_INICIO) -> 
 
 
 # ==============================================================================
-# 5. PIPELINE PRINCIPAL DE LOS 9 INDICADORES CANÓNICOS
+# 5. PIPELINE PRINCIPAL DE LOS INDICADORES CANÓNICOS
 # ==============================================================================
 
 def build_observatorio():
@@ -937,11 +934,10 @@ def build_observatorio():
                 "ultimo_valor": None,
                 "estado": "pendiente",
             }
-    # B.4 Cruce Tasa de Interés vs. Inflación (Tasa Real Ex-Ante y Ex-Post)
-    if not df_d.empty and "tasa_referencia_activa" in df_d.columns:
-        # Promedio mensual de la TNA de referencia (en % TNA)
+
+    # B.4 Cruce Tasa de Interés vs. Inflación (Tasa Real Ex-Ante y Ex-Post - Ecuación de Fisher)
+    if not df_d.empty and "tasa_referencia_activa" in df_d.columns and not df_d["tasa_referencia_activa"].dropna().empty:
         tna_mensual = df_d["tasa_referencia_activa"].resample("MS").mean().reindex(df_m.index)
-        # Propagar el último dato diario vigente al mes en curso si aún no cerró el mes
         ult_tna_vigente = float(df_d["tasa_referencia_activa"].dropna().iloc[-1])
         if pd.isna(tna_mensual.iloc[-1]):
             tna_mensual.iloc[-1] = ult_tna_vigente
@@ -953,31 +949,47 @@ def build_observatorio():
         df_m["tem_referencia"] = tem_dec * 100.0
         df_m["tea_referencia"] = tea_dec * 100.0
 
-        # 1. Tasa Real Ex-Ante 12 meses (TEA vs. REM 12m)
         if "rem_12m" in df_m.columns:
             rem12_dec = df_m["rem_12m"] / 100.0
             df_m["tasa_real_ex_ante_12m"] = (((1.0 + tea_dec) / (1.0 + rem12_dec)) - 1.0) * 100.0
         else:
             df_m["tasa_real_ex_ante_12m"] = np.nan
 
-        # 2. Tasa Real Ex-Ante mensual (TEM vs. REM próximo mes)
         if "rem_1m" in df_m.columns:
             rem1_dec = df_m["rem_1m"] / 100.0
             df_m["tasa_real_ex_ante_1m"] = (((1.0 + tem_dec) / (1.0 + rem1_dec)) - 1.0) * 100.0
         else:
             df_m["tasa_real_ex_ante_1m"] = np.nan
 
-        # 3. Tasa Real Ex-Post mensual (TEM vs. IPC mensual observado)
         if "ipc_mensual" in df_m.columns:
             ipc_m_dec = df_m["ipc_mensual"] / 100.0
             df_m["tasa_real_ex_post_1m"] = (((1.0 + tem_dec) / (1.0 + ipc_m_dec)) - 1.0) * 100.0
         else:
             df_m["tasa_real_ex_post_1m"] = np.nan
     else:
-        for col_tr in ["tna_referencia_prom", "tem_referencia", "tea_referencia", "tasa_real_ex_ante_12m", "tasa_real_ex_ante_1m", "tasa_real_ex_post_1m"]:
+        for col_tr in [
+            "tna_referencia_prom",
+            "tem_referencia",
+            "tea_referencia",
+            "tasa_real_ex_ante_12m",
+            "tasa_real_ex_ante_1m",
+            "tasa_real_ex_post_1m",
+        ]:
             df_m[col_tr] = np.nan
- 
-    # --- C. RESUMEN EJECUTIVO DE LOS 9 INDICADORES CANÓNICOS ---
+
+    f_tr_chk, v_tr_chk = _ultimo_par(df_m["tasa_real_ex_ante_12m"])
+    fuentes_detalle["tasa_interes_real"] = {
+        "nombre": "Tasa de Interés Real (Ex-Ante 12m Fisher)",
+        "organismo": "OPM / BCRA / INDEC",
+        "frecuencia": "Mensual",
+        "id": "Cruce BCRA v4 + REM + IPC",
+        "unidad": "% real i.a.",
+        "ultima_fecha": f_tr_chk[:7] if f_tr_chk else None,
+        "ultimo_valor": v_tr_chk,
+        "estado": "ok" if v_tr_chk is not None else "pendiente",
+    }
+
+    # --- C. RESUMEN EJECUTIVO DE LOS INDICADORES CANÓNICOS ---
     def _ult_d(col):
         if df_d.empty or col not in df_d.columns:
             return None, None
@@ -1017,15 +1029,21 @@ def build_observatorio():
     f_res, v_res = _ult_d("reservas_brutas")
     _, v_res_net = _ult_d("reservas_netas_encajes")
 
-    sec_ref = (
-        f"TAMAR ref.: {v_tam:.2f}% TNA"
-        if v_tam is not None
-        else (f"Tasa testigo BADLAR: {v_bad_ref:.2f}% TNA" if v_bad_ref is not None else "BCRA")
-        f_tr_ante, v_tr_ante = _ult_m("tasa_real_ex_ante_12m")
-        f_tr_post, v_tr_post = _ult_m("tasa_real_ex_post_1m")
-        _, v_tea_ref = _ult_m("tea_referencia")
-    )
-    
+    f_tr_ante, v_tr_ante = _ult_m("tasa_real_ex_ante_12m")
+    f_tr_post, v_tr_post = _ult_m("tasa_real_ex_post_1m")
+    _, v_tea_ref = _ult_m("tea_referencia")
+
+    if v_tam is not None:
+        sec_ref = f"TAMAR ref.: {v_tam:.2f}% TNA"
+    elif v_bad_ref is not None:
+        sec_ref = f"Tasa testigo BADLAR: {v_bad_ref:.2f}% TNA"
+    else:
+        sec_ref = "BCRA"
+
+    if v_tr_post is not None and v_tea_ref is not None:
+        sec_tr = f"Ex-Post últ. IPC: {v_tr_post:+.2f}% m/m · TEA: {v_tea_ref:.1f}%"
+    else:
+        sec_tr = "Ecuación de Fisher (BCRA / INDEC)"
 
     indicadores_9 = [
         {
@@ -1145,7 +1163,6 @@ def build_observatorio():
             "secundario": f"Netas encajes: US$ {v_res_net:,.0f} mill." if v_res_net is not None else "BCRA",
             "fuente_id": fuentes_detalle["reservas_brutas"]["id"],
         },
-    ]
         {
             "id": "tasa_interes_real",
             "sec": "sec-10",
@@ -1156,13 +1173,10 @@ def build_observatorio():
             "fecha": f_tr_ante or f_tr_post,
             "valor": v_tr_ante if v_tr_ante is not None else v_tr_post,
             "unidad": "% real (Ex-Ante 12m)",
-            "secundario": (
-                f"Ex-Post últ. IPC: {v_tr_post:+.2f}% m/m · TEA: {v_tea_ref:.1f}%"
-                if (v_tr_post is not None and v_tea_ref is not None)
-                else "Ecuación de Fisher (BCRA / INDEC)"
-            ),
+            "secundario": sec_tr,
             "fuente_id": "Cruce BCRA v4 + REM + IPC",
         },
+    ]
 
     df_d_out = df_d.reset_index().rename(columns={"index": "fecha"}) if not df_d.empty else pd.DataFrame()
     if not df_d_out.empty:
@@ -1186,7 +1200,7 @@ def build_observatorio():
     with open(OUTPUT_JSON, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
 
-    log.info("=== RESUMEN DE EJECUCIÓN OPM v6.3 ===")
+    log.info("=== RESUMEN DE EJECUCIÓN OPM v6.4 ===")
     for k, info in fuentes_detalle.items():
         log.info(
             f" - {k:<18} | estado={info['estado']:<9} | fecha={str(info['ultima_fecha']):<10} | valor={info['ultimo_valor']} | fuente={info['id']}"
