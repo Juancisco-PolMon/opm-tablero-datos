@@ -1,6 +1,6 @@
 {
-  "version": "OPM v6.9 · Multi-Capa + Tasa Real Fisher + Reservas Netas/Súper Netas + Estado Contable BCRA",
-  "updated_at": "2026-12-09 17:59 UTC",
+  "version": "OPM v7.0 · Multi-Capa + Tasa Real Fisher + Reservas Netas/Súper Netas + Estado Contable BCRA",
+  "updated_at": "2026-12-09 18:10 UTC",
   "ultimo_corte_diario": "2026-12-09",
   "indicadores_9": [
     {
@@ -211,7 +211,32 @@
         "nota": "Liquidez externa neta de BOPREAL a 1 año y depósitos USD del Gobierno Nacional"
       }
     ],
-    "composicion_activo": [],
+    "composicion_activo": [
+      {
+        "rubro": "Oro",
+        "valor_musd": 5480.0,
+        "participacion_pct": 11.2284,
+        "detalle": "Tenencias físicas en bóvedas y colocaciones en el exterior valuadas a mercado"
+      },
+      {
+        "rubro": "Divisas",
+        "valor_musd": 19030.0,
+        "participacion_pct": 38.9919,
+        "detalle": "Billetes y saldos líquidos a la vista en cuentas corresponsales del exterior"
+      },
+      {
+        "rubro": "Colocaciones realizables en divisas",
+        "valor_musd": 24150.0,
+        "participacion_pct": 49.4826,
+        "detalle": "Depósitos a plazo e instrumentos líquidos de alta calificación (incluye contrapartida del swap)"
+      },
+      {
+        "rubro": "Convenios ALADI y otros",
+        "valor_musd": 145.0,
+        "participacion_pct": 0.2971,
+        "detalle": "Saldos netos de compensación regional y otros activos externos computables"
+      }
+    ],
     "estado_contable": {
       "titulo": "Último Estado Contable Disponible · Balance Resumido del BCRA",
       "fecha_corte": "2026-12-05",
@@ -297,7 +322,32 @@
           "nota": "Obligaciones diversas, encajes remanentes y cuentas de orden"
         }
       ],
-      "desglose_reservas_activo": [],
+      "desglose_reservas_activo": [
+        {
+          "rubro": "Oro",
+          "valor_musd": 5480.0,
+          "participacion_pct": 11.2284,
+          "detalle": "Tenencias físicas en bóvedas y colocaciones en el exterior valuadas a mercado"
+        },
+        {
+          "rubro": "Divisas",
+          "valor_musd": 19030.0,
+          "participacion_pct": 38.9919,
+          "detalle": "Billetes y saldos líquidos a la vista en cuentas corresponsales del exterior"
+        },
+        {
+          "rubro": "Colocaciones realizables en divisas",
+          "valor_musd": 24150.0,
+          "participacion_pct": 49.4826,
+          "detalle": "Depósitos a plazo e instrumentos líquidos de alta calificación (incluye contrapartida del swap)"
+        },
+        {
+          "rubro": "Convenios ALADI y otros",
+          "valor_musd": 145.0,
+          "participacion_pct": 0.2971,
+          "detalle": "Saldos netos de compensación regional y otros activos externos computables"
+        }
+      ],
       "nota_contable": "Valuación expresada en millones de USD al tipo de cambio de referencia ($1,621.00/USD) y en millones de pesos. La deuda del programa con el FMI figura en la contabilidad del Tesoro Nacional y no como pasivo directo del BCRA."
     },
     "metodologia": "Las Reservas Netas deducen de las Reservas Brutas (t) los encajes en USD (t-3), el swap con China (US$ 19.502 M), organismos internacionales (US$ 809 M) y repos a 1 año (US$ 2.522 M). Las Reservas Súper Netas restan adicionalmente BOPREAL a 1 año (US$ 3.205 M) y los depósitos en USD del Gobierno Nacional en el BCRA (US$ 286 M al 05/12/2026). Incluye además el último Estado Resumido de Activos y Pasivos disponible del BCRA."
