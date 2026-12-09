@@ -26,37 +26,44 @@ logging.basicConfig(
 )
 log = logging.getLogger("opm_etl")
 
-VERSION = "OPM v6.5 · Multi-Capa + Tasa Real Fisher + Balance Reservas FMI (BCRA v4.0 + INDEC + ArgentinaDatos)"
+VERSION = "OPM v6.7 · Multi-Capa + Tasa Real Fisher + Reservas Netas FMI y Súper Netas"
 FECHA_INICIO = "2021-01-01"
 OUTPUT_JSON = Path("opm_tablero.json")
 
+# ==============================================================================
+# PARÁMETROS CONTABLES DE PASIVOS EN MONEDA EXTRANJERA (EN MILLONES DE USD)
+# ==============================================================================
+# Valores auditados del Estado Resumido de Activos y Pasivos / Notas del BCRA:
+# - Tramo 1 (Reservas Netas):
+#     * Encajes en moneda extranjera (t-3): extraído dinámicamente vía BCRA v4.0
+#     * Swap con China (PBOC - stock total): US$ 19.502 millones
+#     * Organismos internacionales (BIS y otros): US$ 809 millones
+#     * Repos a 1 año (pases pasivos): US$ 2.522 millones
+# - Tramo 2 (Reservas Súper Netas):
+#     * BOPREAL con vencimiento a 1 año: US$ 3.205 millones
+#     * Depósitos en USD del Gobierno Nacional: dinámico vía BCRA/Balance (o respaldo)
+PARAMETROS_PASIVOS_BCRA = {
+    "fecha_nota_contable": "2026-12-01",
+    "swap_china_musd": 19502.0,
+    "organismos_int_musd": 809.0,
+    "repos_1a_musd": 2522.0,
+    "bopreal_1a_musd": 3205.0,
+    "depositos_gn_usd_fallback": 1850.0,
+}
+
 MESES_ES = {
-    "enero": 1,
-    "ene": 1,
-    "febrero": 2,
-    "feb": 2,
-    "marzo": 3,
-    "mar": 3,
-    "abril": 4,
-    "abr": 4,
-    "mayo": 5,
-    "may": 5,
-    "junio": 6,
-    "jun": 6,
-    "julio": 7,
-    "jul": 7,
-    "agosto": 8,
-    "ago": 8,
-    "septiembre": 9,
-    "setiembre": 9,
-    "sep": 9,
-    "set": 9,
-    "octubre": 10,
-    "oct": 10,
-    "noviembre": 11,
-    "nov": 11,
-    "diciembre": 12,
-    "dic": 12,
+    "enero": 1, "ene": 1,
+    "febrero": 2, "feb": 2,
+    "marzo": 3, "mar": 3,
+    "abril": 4, "abr": 4,
+    "mayo": 5, "may": 5,
+    "junio": 6, "jun": 6,
+    "julio": 7, "jul": 7,
+    "agosto": 8, "ago": 8,
+    "septiembre": 9, "setiembre": 9, "sep": 9, "set": 9,
+    "octubre": 10, "oct": 10,
+    "noviembre": 11, "nov": 11,
+    "diciembre": 12, "dic": 12,
 }
 
 
@@ -175,6 +182,8 @@ def combinar_por_frescura(candidatos: list[tuple[pd.Series, str, str]]) -> tuple
 
 
 def _ultimo_par(s: pd.Series) -> tuple[str | None, float | None]:
+    if s is None:
+        return None, None
     s_clean = s.dropna()
     if s_clean.empty:
         return None, None
@@ -633,14 +642,14 @@ def obtener_series_rem(catalogo_bcra: list[dict], desde: str = FECHA_INICIO) -> 
 
 
 # ==============================================================================
-# 5. MÓDULO CONTABLE DE RESERVAS INTERNACIONALES (CRITERIO FMI + COMPOSICIÓN)
+# 5. MÓDULO CONTABLE DE RESERVAS: BRUTAS, NETAS (FMI) Y SÚPER NETAS
 # ==============================================================================
 
 def _parse_balance_bcra_excel() -> dict:
     """
-    Descarga el Balance histórico/mensual oficial del BCRA (balbcrhis.xls / balser.xls),
-    recorre tanto el bloque de Activo como el bloque de Pasivo ('conclusión'),
-    y extrae las partidas del último cierre disponible en miles de pesos.
+    Descarga el Balance histórico/mensual oficial del BCRA (balbcrhis.xls / balser.xls)
+    para extraer la composición del activo (Oro, Divisas, Colocaciones, ALADI)
+    y los depósitos en moneda extranjera del Gobierno Nacional.
     """
     urls_bal = [
         "https://www.bcra.gob.ar/archivos/Pdfs/PublicacionesEstadisticas/balbcrhis.xls",
@@ -659,7 +668,6 @@ def _parse_balance_bcra_excel() -> dict:
                 if df_raw is None or df_raw.empty or df_raw.shape[1] < 5:
                     continue
 
-                # Detectar bloques horizontales dentro de la hoja (Activo vs. Pasivo conclusión)
                 block_starts = [0]
                 for r_idx in range(1, len(df_raw)):
                     row_txt = _norm(" ".join(str(x) for x in df_raw.iloc[r_idx, :4].tolist() if pd.notna(x)))
@@ -729,7 +737,6 @@ def _parse_balance_bcra_excel() -> dict:
                     first_dr = data_rows[0][1]
                     last_dt, _, last_nums = data_rows[-1]
 
-                    # Reconstruir encabezados de cada columna numérica
                     col_headers: dict[int, str] = {}
                     for c_idx in last_nums:
                         parts = []
@@ -756,14 +763,8 @@ def _parse_balance_bcra_excel() -> dict:
                             bucket["aladi"] = val
                         elif ("cuentas corrientes" in hdr or "efectivo minimo" in hdr) and "extranjera" in hdr and "encajes" not in bucket:
                             bucket["encajes"] = val
-                        elif ("otras entidades" in hdr or "swap" in hdr) and "oblig_otras_ent" not in bucket:
-                            bucket["oblig_otras_ent"] = val
-                        elif ("asignaciones" in hdr and "deg" in hdr) and "deg" not in bucket:
-                            bucket["deg"] = val
-                        elif ("organismos internacionales" in hdr) and "organismos" not in bucket:
-                            bucket["organismos"] = val
-                        elif ("otros pasivos" in hdr) and "otros_pasivos" not in bucket:
-                            bucket["otros_pasivos"] = val
+                        elif ("gobierno nacional" in hdr and "extranjera" in hdr) and "dep_gn_usd" not in bucket:
+                            bucket["dep_gn_usd"] = val
 
                 if registros_por_periodo:
                     ultimo_per = max(registros_por_periodo.keys())
@@ -785,19 +786,49 @@ def _parse_balance_bcra_excel() -> dict:
 
 def construir_panel_reservas(df_d: pd.DataFrame, catalogo_bcra: list[dict]) -> dict:
     """
-    Construye el módulo completo de Reservas Internacionales:
-      1. Seguimiento diario: Brutas vs. Netas de Encajes (BCRA v4.0)
-      2. Puente contable hasta el Criterio FMI (Balance BCRA + BCRA v4.0)
-      3. Composición del Activo de Reservas (Oro, Divisas, Colocaciones, ALADI/Otros)
+    Construye el módulo completo de Reservas Internacionales en 2 tramos:
+      Tramo 1 (Netas):
+        Brutas(t) - Encajes(t-3) - Swap China (19.502) - Organismos Int. (809) - Repos 1 año (2.522)
+      Tramo 2 (Súper Netas):
+        Netas - BOPREAL 1 año (3.205) - Depósitos en USD del Gobierno Nacional
     """
-    f_brutas, v_brutas = _ultimo_par(df_d["reservas_brutas"]) if (not df_d.empty and "reservas_brutas" in df_d.columns) else (None, None)
-    f_enc, v_enc = _ultimo_par(df_d["encajes_usd"]) if (not df_d.empty and "encajes_usd" in df_d.columns) else (None, None)
-    _, v_tc = _ultimo_par(df_d["tc_mayorista"]) if (not df_d.empty and "tc_mayorista" in df_d.columns) else (None, None)
+    f_brutas, v_brutas = (
+        _ultimo_par(df_d["reservas_brutas"])
+        if (not df_d.empty and "reservas_brutas" in df_d.columns)
+        else (None, None)
+    )
+    _, v_tc = (
+        _ultimo_par(df_d["tc_mayorista"])
+        if (not df_d.empty and "tc_mayorista" in df_d.columns)
+        else (None, None)
+    )
 
-    v_enc_abs = abs(v_enc) if v_enc is not None else None
+    # Encajes en USD con rezago operativo t-3 ruedas hábiles
+    f_enc_t3: str | None = None
+    v_enc_t3: float | None = None
+    if not df_d.empty and "encajes_usd" in df_d.columns:
+        s_enc_raw = df_d["encajes_usd"].dropna()
+        if not s_enc_raw.empty:
+            if "encajes_usd_t3" in df_d.columns and not df_d["encajes_usd_t3"].dropna().empty:
+                _, v_enc_t3 = _ultimo_par(df_d["encajes_usd_t3"])
+                idx_match = s_enc_raw[np.isclose(s_enc_raw.values, v_enc_t3, rtol=1e-5)]
+                f_enc_t3 = idx_match.index.max().strftime("%Y-%m-%d") if not idx_match.empty else s_enc_raw.index.max().strftime("%Y-%m-%d")
+            else:
+                idx_pos = max(0, len(s_enc_raw) - 4) if (f_brutas and s_enc_raw.index.max().strftime("%Y-%m-%d") == f_brutas) else (len(s_enc_raw) - 1)
+                f_enc_t3 = s_enc_raw.index[idx_pos].strftime("%Y-%m-%d")
+                v_enc_t3 = abs(float(s_enc_raw.iloc[idx_pos]))
+
+    v_enc_abs = abs(v_enc_t3) if v_enc_t3 is not None else None
     v_neta_enc = (v_brutas - v_enc_abs) if (v_brutas is not None and v_enc_abs is not None) else None
 
-    # Intentar también extraer partidas de composición directamente desde catálogo BCRA v4.0 si existen
+    # Depósitos en USD del Gobierno Nacional
+    f_dep_gn: str | None = None
+    v_dep_gn_api: float | None = None
+    if not df_d.empty and "depositos_gn_usd" in df_d.columns and not df_d["depositos_gn_usd"].dropna().empty:
+        f_dep_gn, v_dep_gn_api = _ultimo_par(df_d["depositos_gn_usd"])
+        v_dep_gn_api = abs(v_dep_gn_api)
+
+    # Composición del activo desde catálogo BCRA v4.0 si existe
     comp_v4: dict[str, float] = {}
     if catalogo_bcra:
         specs_comp = [
@@ -818,7 +849,6 @@ def construir_panel_reservas(df_d: pd.DataFrame, catalogo_bcra: list[dict]) -> d
     periodo_bal = bal_info.get("periodo")
     fuente_bal = bal_info.get("fuente", "Balance Semanal BCRA")
 
-    # Determinar factor de conversión de miles de pesos a millones de USD
     tc_cierre = v_tc
     if periodo_bal and not df_d.empty and "tc_mayorista" in df_d.columns:
         tc_mes = df_d.loc[df_d.index.strftime("%Y-%m") == periodo_bal, "tc_mayorista"].dropna()
@@ -831,11 +861,9 @@ def construir_panel_reservas(df_d: pd.DataFrame, catalogo_bcra: list[dict]) -> d
         if not br_mes.empty:
             brutas_ref_bal = float(br_mes.iloc[-1])
 
-    # Calibración automática de escala (miles de $ vs millones de $)
     divisor_usd = (1000.0 * tc_cierre) if tc_cierre else None
     if divisor_usd and "brutas" in partidas_ars and brutas_ref_bal and brutas_ref_bal > 0:
         ratio_est = partidas_ars["brutas"] / brutas_ref_bal
-        # Si el balance vino en millones de pesos en lugar de miles, ratio_est ~ tc_cierre
         if abs(ratio_est - tc_cierre) < abs(ratio_est - 1000.0 * tc_cierre):
             divisor_usd = tc_cierre
 
@@ -844,20 +872,20 @@ def construir_panel_reservas(df_d: pd.DataFrame, catalogo_bcra: list[dict]) -> d
             return None
         return abs(float(partidas_ars[key])) / divisor_usd
 
-    # 1. Composición del Activo de Reservas (en millones de USD y %)
+    # 1. Composición del Activo de Reservas
     oro_usd = comp_v4.get("oro") or _to_musd("oro")
     divisas_usd = comp_v4.get("divisas") or _to_musd("divisas")
     colocaciones_usd = comp_v4.get("colocaciones") or _to_musd("colocaciones")
     aladi_usd = _to_musd("aladi")
 
-    brutas_base_comp = brutas_ref_bal or _to_musd("brutas") or v_brutas
+    brutas_base_comp = v_brutas or brutas_ref_bal or _to_musd("brutas")
     composicion_activo = []
     suma_identificada = 0.0
 
     for label_c, val_c, desc_c in [
         ("Oro", oro_usd, "Tenencias físicas en bóvedas y colocaciones en el exterior valuadas a mercado"),
         ("Divisas", divisas_usd, "Billetes y saldos líquidos a la vista en cuentas corresponsales del exterior"),
-        ("Colocaciones realizables en divisas", colocaciones_usd, "Depósitos a plazo e instrumentos líquidos de alta calificación (incluye tramo activado del swap)"),
+        ("Colocaciones realizables en divisas", colocaciones_usd, "Depósitos a plazo e instrumentos líquidos de alta calificación (incluye contrapartida del swap)"),
         ("Convenios ALADI y otros", aladi_usd, "Saldos netos de compensación regional y otros activos externos computables"),
     ]:
         if val_c is not None and val_c > 0:
@@ -883,75 +911,123 @@ def construir_panel_reservas(df_d: pd.DataFrame, catalogo_bcra: list[dict]) -> d
             }
         )
 
-    # 2. Puente Contable de Reservas Netas (Criterio FMI)
-    # Partimos del corte contable (o diario vigente si el balance aún no cerró el mes corriente)
-    brutas_puente = brutas_base_comp
-    encajes_puente = _to_musd("encajes") or v_enc_abs
-    swap_otras_ent = _to_musd("oblig_otras_ent")
-    otros_pasivos_fx = _to_musd("otros_pasivos")
-    deg_y_org = sum(x for x in [_to_musd("deg"), _to_musd("organismos")] if x is not None) if (
-        _to_musd("deg") is not None or _to_musd("organismos") is not None
-    ) else None
+    # 2. Puente Contable Completo: Reservas Netas y Reservas Súper Netas
+    brutas_puente = v_brutas or brutas_base_comp
+    encajes_puente = v_enc_abs if v_enc_abs is not None else _to_musd("encajes")
 
-    # Consolidar líneas bilaterales / swap PBOC
-    swap_total_puente = None
-    if swap_otras_ent is not None or otros_pasivos_fx is not None:
-        swap_total_puente = (swap_otras_ent or 0.0) + (otros_pasivos_fx or 0.0)
+    swap_china = float(PARAMETROS_PASIVOS_BCRA["swap_china_musd"])
+    org_internacionales = float(PARAMETROS_PASIVOS_BCRA["organismos_int_musd"])
+    repos_1a = float(PARAMETROS_PASIVOS_BCRA["repos_1a_musd"])
 
-    reservas_netas_fmi = None
+    reservas_netas = None
     if brutas_puente is not None and encajes_puente is not None:
-        reservas_netas_fmi = brutas_puente - encajes_puente - (swap_total_puente or 0.0) - (deg_y_org or 0.0)
+        reservas_netas = brutas_puente - encajes_puente - swap_china - org_internacionales - repos_1a
+
+    bopreal_1a = float(PARAMETROS_PASIVOS_BCRA["bopreal_1a_musd"])
+    dep_gn_bal = _to_musd("dep_gn_usd")
+    if v_dep_gn_api is not None:
+        depositos_gn_usd = v_dep_gn_api
+        origen_dep_gn = f"Serie BCRA v4 ({f_dep_gn})"
+    elif dep_gn_bal is not None:
+        depositos_gn_usd = dep_gn_bal
+        origen_dep_gn = f"Balance BCRA ({periodo_bal})"
+    else:
+        depositos_gn_usd = float(PARAMETROS_PASIVOS_BCRA["depositos_gn_usd_fallback"])
+        origen_dep_gn = f"Nota Contable BCRA ({PARAMETROS_PASIVOS_BCRA['fecha_nota_contable']})"
+
+    reservas_super_netas = None
+    if reservas_netas is not None:
+        reservas_super_netas = reservas_netas - bopreal_1a - depositos_gn_usd
+
+    nota_corte_enc = f"Corte t-3 ({f_enc_t3})" if f_enc_t3 else "Rezago operativo t-3 ruedas"
+    nota_param = f"Balance / Nota BCRA ({PARAMETROS_PASIVOS_BCRA['fecha_nota_contable']})"
 
     puente_fmi = [
         {
-            "concepto": "(+) Reservas Internacionales Brutas",
+            "concepto": "(+) Reservas Internacionales Brutas (t)",
             "signo": "+",
+            "tramo": "base",
             "valor_musd": brutas_puente,
-            "nota": "Stock total de activos externos registrados en el balance del BCRA",
+            "nota": f"Stock total de activos externos al corte diario ({f_brutas or 'N/D'})",
         },
         {
-            "concepto": "(-) Encajes en moneda extranjera",
+            "concepto": "(-) Encajes en moneda extranjera (t-3)",
             "signo": "-",
+            "tramo": "netas",
             "valor_musd": -encajes_puente if encajes_puente is not None else None,
-            "nota": "Cuentas corrientes y efectivo mínimo de entidades financieras en USD",
+            "nota": f"Cuentas corrientes de bancos en USD · {nota_corte_enc}",
         },
         {
-            "concepto": "(-) Swap PBOC y otras líneas bilaterales / repos",
+            "concepto": "(-) Swap con China (PBOC)",
             "signo": "-",
-            "valor_musd": -swap_total_puente if swap_total_puente is not None else None,
-            "nota": "Obligaciones con otras entidades y pasivos bilaterales en moneda extranjera",
+            "tramo": "netas",
+            "valor_musd": -swap_china,
+            "nota": f"Stock total de la línea bilateral con el PBOC · {nota_param}",
         },
         {
-            "concepto": "(-) Asignaciones de DEG y obligaciones con organismos",
+            "concepto": "(-) Organismos internacionales (BIS)",
             "signo": "-",
-            "valor_musd": -deg_y_org if deg_y_org is not None else None,
-            "nota": "Pasivos de corto plazo con organismos internacionales y asignaciones DEG (FMI)",
+            "tramo": "netas",
+            "valor_musd": -org_internacionales,
+            "nota": f"Facilidades con el Banco de Pagos Internacionales y otros org. · {nota_param}",
         },
         {
-            "concepto": "(=) Reservas Netas (Criterio FMI)",
+            "concepto": "(-) Repos a 1 año (pases pasivos)",
+            "signo": "-",
+            "tramo": "netas",
+            "valor_musd": -repos_1a,
+            "nota": f"Operaciones REPO con bancos internacionales a 12m · {nota_param}",
+        },
+        {
+            "concepto": "(=) Reservas Netas",
             "signo": "=",
-            "valor_musd": reservas_netas_fmi,
-            "nota": "Activos externos propios de libre disponibilidad netos de pasivos exigibles",
+            "tramo": "subtotal_netas",
+            "valor_musd": reservas_netas,
+            "nota": "Brutas (t) menos encajes (t-3), swap con China, organismos int. y repos a 1 año",
+        },
+        {
+            "concepto": "(-) BOPREAL con vencimiento a 1 año",
+            "signo": "-",
+            "tramo": "super_netas",
+            "valor_musd": -bopreal_1a,
+            "nota": f"Amortizaciones e intereses de títulos BCRA exigibles en 12m · {nota_param}",
+        },
+        {
+            "concepto": "(-) Depósitos en USD del Gobierno Nacional",
+            "signo": "-",
+            "tramo": "super_netas",
+            "valor_musd": -depositos_gn_usd,
+            "nota": f"Saldos del Tesoro Nacional en el BCRA · {origen_dep_gn}",
+        },
+        {
+            "concepto": "(=) Reservas Súper Netas",
+            "signo": "=",
+            "tramo": "total_super_netas",
+            "valor_musd": reservas_super_netas,
+            "nota": "Liquidez externa neta de BOPREAL a 1 año y depósitos USD del Gobierno Nacional",
         },
     ]
 
     return {
         "corte_diario": f_brutas,
-        "corte_contable": periodo_bal or (f_brutas[:7] if f_brutas else None),
+        "corte_encajes_t3": f_enc_t3,
+        "corte_contable": periodo_bal or PARAMETROS_PASIVOS_BCRA["fecha_nota_contable"],
         "fuente_contable": fuente_bal,
         "resumen": {
             "reservas_brutas_musd": v_brutas,
-            "encajes_usd_musd": v_enc_abs,
+            "encajes_usd_t3_musd": v_enc_abs,
             "reservas_netas_encajes_musd": v_neta_enc,
-            "reservas_netas_fmi_musd": reservas_netas_fmi,
+            "reservas_netas_fmi_musd": reservas_netas,
+            "reservas_super_netas_musd": reservas_super_netas,
         },
         "puente_fmi": puente_fmi,
         "composicion_activo": composicion_activo,
         "metodologia": (
-            "Las reservas brutas y los encajes en moneda extranjera se actualizan diariamente vía BCRA v4.0. "
-            "La composición del activo y los pasivos descontados bajo el criterio FMI (swap de monedas con el PBOC, "
-            "líneas bilaterales, asignaciones de DEG y obligaciones con organismos) se extraen del último cierre "
-            "del Balance del BCRA valuados al Tipo de Cambio Mayorista (Com. A 3500)."
+            "Las Reservas Netas deducen de las Reservas Brutas (t) los encajes en USD (t-3), el swap con China "
+            "(US$ 19.502 M), organismos internacionales (US$ 809 M) y repos a 1 año (US$ 2.522 M). Las Reservas Súper Netas "
+            "restan adicionalmente BOPREAL a 1 año (US$ 3.205 M) y los depósitos en USD del Gobierno Nacional en el BCRA. "
+            "Nota institucional: a diferencia del TMU del FMI —que descuenta la deuda con el Fondo aunque el deudor legal sea "
+            "el Tesoro Nacional—, aquí la fungibilidad de caja fiscal-monetaria se captura vía los depósitos del Tesoro en el Central."
         ),
     }
 
@@ -1055,6 +1131,14 @@ def build_observatorio():
             "Encajes / Ctas. Ctes. USD en BCRA",
             "Millones de USD",
         ),
+        (
+            "depositos_gn_usd",
+            [r"depositos.*gobierno nacional.*moneda extranjera", r"depositos.*sector publico.*dolares"],
+            [],
+            r"(variacion|tasa|pesos)",
+            "Depósitos USD Gobierno Nacional en BCRA",
+            "Millones de USD",
+        ),
     ]
 
     for clave, patrones, fbacks, excl_bcra, nombre, unidad in specs_bcra:
@@ -1111,10 +1195,14 @@ def build_observatorio():
 
     df_d = pd.DataFrame(series_diarias).sort_index()
     if not df_d.empty:
+        # Alineación t-3 para encajes diarios vs reservas brutas
         if "reservas_brutas" in df_d.columns and "encajes_usd" in df_d.columns:
-            res_neta = df_d["reservas_brutas"] - df_d["encajes_usd"].abs()
-            if not res_neta.dropna().empty and 5000.0 < float(res_neta.dropna().iloc[-1]) < float(df_d["reservas_brutas"].dropna().iloc[-1]):
+            enc_t3_serie = df_d["encajes_usd"].abs().ffill(limit=2).shift(3)
+            df_d["encajes_usd_t3"] = enc_t3_serie
+            res_neta = df_d["reservas_brutas"] - enc_t3_serie
+            if not res_neta.dropna().empty:
                 df_d["reservas_netas_encajes"] = res_neta
+
         if "dolar_ccl" in df_d.columns and "tc_mayorista" in df_d.columns:
             df_d["brecha_ccl"] = ((df_d["dolar_ccl"] / df_d["tc_mayorista"]) - 1.0) * 100.0
 
@@ -1319,21 +1407,33 @@ def build_observatorio():
         "estado": "ok" if v_tr_chk is not None else "pendiente",
     }
 
-    # --- C. PANEL CONTABLE DE RESERVAS INTERNACIONALES (CRITERIO FMI + COMPOSICIÓN) ---
+    # --- C. PANEL CONTABLE DE RESERVAS (NETAS + SÚPER NETAS + COMPOSICIÓN) ---
     reservas_panel = construir_panel_reservas(df_d, catalogo)
     v_res_fmi = reservas_panel["resumen"].get("reservas_netas_fmi_musd")
+    v_res_super = reservas_panel["resumen"].get("reservas_super_netas_musd")
+
     fuentes_detalle["reservas_netas_fmi"] = {
-        "nombre": "Reservas Internacionales Netas (Criterio FMI)",
+        "nombre": "Reservas Internacionales Netas",
         "organismo": "OPM / Balance BCRA",
-        "frecuencia": "Mensual / Semanal",
-        "id": reservas_panel.get("fuente_contable", "Balance BCRA"),
+        "frecuencia": "Diaria / Contable",
+        "id": "Brutas(t) - Encajes(t-3) - Swap - Org.Int - Repos",
         "unidad": "mill. USD",
-        "ultima_fecha": reservas_panel.get("corte_contable"),
+        "ultima_fecha": reservas_panel.get("corte_diario"),
         "ultimo_valor": v_res_fmi,
         "estado": "ok" if v_res_fmi is not None else "pendiente",
     }
+    fuentes_detalle["reservas_super_netas"] = {
+        "nombre": "Reservas Internacionales Súper Netas",
+        "organismo": "OPM / Balance BCRA",
+        "frecuencia": "Diaria / Contable",
+        "id": "Netas - BOPREAL 1a - Dep. GN USD",
+        "unidad": "mill. USD",
+        "ultima_fecha": reservas_panel.get("corte_diario"),
+        "ultimo_valor": v_res_super,
+        "estado": "ok" if v_res_super is not None else "pendiente",
+    }
 
-    # --- D. RESUMEN EJECUTIVO DE LOS INDICADORES CANÓNICOS ---
+    # --- D. RESUMEN EJECUTIVO DE LOS 10 INDICADORES CANÓNICOS ---
     def _ult_d(col):
         if df_d.empty or col not in df_d.columns:
             return None, None
@@ -1371,7 +1471,6 @@ def build_observatorio():
     _, v_adel = _ult_d("tasa_adelantos")
 
     f_res, v_res = _ult_d("reservas_brutas")
-    _, v_res_net = _ult_d("reservas_netas_encajes")
 
     f_tr_ante, v_tr_ante = _ult_m("tasa_real_ex_ante_12m")
     f_tr_post, v_tr_post = _ult_m("tasa_real_ex_post_1m")
@@ -1389,10 +1488,10 @@ def build_observatorio():
     else:
         sec_tr = "Ecuación de Fisher (BCRA / INDEC)"
 
-    if v_res_fmi is not None:
-        sec_res = f"Netas FMI: US$ {v_res_fmi:,.0f} mill."
-    elif v_res_net is not None:
-        sec_res = f"Netas encajes: US$ {v_res_net:,.0f} mill."
+    if v_res_fmi is not None and v_res_super is not None:
+        sec_res = f"Netas: US$ {v_res_fmi:,.0f}M · Súper Netas: US$ {v_res_super:,.0f}M"
+    elif v_res_fmi is not None:
+        sec_res = f"Netas: US$ {v_res_fmi:,.0f} mill."
     else:
         sec_res = "BCRA"
 
@@ -1505,7 +1604,7 @@ def build_observatorio():
             "id": "reservas_internacionales",
             "sec": "sec-9",
             "nombre": "9. Reservas internacionales",
-            "que_mide": "Activos externos disponibles del Banco Central (Brutas, Netas FMI y composición)",
+            "que_mide": "Activos externos del BCRA: Brutas, Netas y Súper Netas",
             "uso_pm": "Sostienen la estabilidad cambiaria y la capacidad de absorber choques externos.",
             "frecuencia": "Diaria",
             "fecha": f_res,
@@ -1552,10 +1651,10 @@ def build_observatorio():
     with open(OUTPUT_JSON, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
 
-    log.info("=== RESUMEN DE EJECUCIÓN OPM v6.5 ===")
+    log.info("=== RESUMEN DE EJECUCIÓN OPM v6.7 ===")
     for k, info in fuentes_detalle.items():
         log.info(
-            f" - {k:<18} | estado={info['estado']:<9} | fecha={str(info['ultima_fecha']):<10} | valor={info['ultimo_valor']} | fuente={info['id']}"
+            f" - {k:<20} | estado={info['estado']:<9} | fecha={str(info['ultima_fecha']):<10} | valor={info['ultimo_valor']} | fuente={info['id']}"
         )
 
 
