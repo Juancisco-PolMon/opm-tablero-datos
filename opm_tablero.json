@@ -1,6 +1,6 @@
 {
-  "version": "OPM v6.7 · Multi-Capa + Tasa Real Fisher + Reservas Netas FMI y Súper Netas",
-  "updated_at": "2026-12-09 17:08 UTC",
+  "version": "OPM v6.8 · Multi-Capa + Tasa Real Fisher + Reservas Netas y Súper Netas",
+  "updated_at": "2026-12-09 17:23 UTC",
   "ultimo_corte_diario": "2026-12-09",
   "indicadores_9": [
     {
@@ -117,7 +117,7 @@
       "fecha": "2026-12-02",
       "valor": 48805.0,
       "unidad": "mill. USD",
-      "secundario": "Netas: US$ 9,422M · Súper Netas: US$ 4,367M",
+      "secundario": "Netas: US$ 9,422M · Súper Netas: US$ 5,931M",
       "fuente_id": "BCRA v4 id=1"
     },
     {
@@ -137,14 +137,14 @@
   "reservas_panel": {
     "corte_diario": "2026-12-02",
     "corte_encajes_t3": "2026-12-02",
-    "corte_contable": "2026-12-01",
+    "corte_contable": "2026-12-05",
     "fuente_contable": "Balance Semanal BCRA",
     "resumen": {
       "reservas_brutas_musd": 48805.0,
       "encajes_usd_t3_musd": 16549.5316,
       "reservas_netas_encajes_musd": 32255.4684,
       "reservas_netas_fmi_musd": 9422.4684,
-      "reservas_super_netas_musd": 4367.4684
+      "reservas_super_netas_musd": 5931.4684
     },
     "puente_fmi": [
       {
@@ -166,21 +166,21 @@
         "signo": "-",
         "tramo": "netas",
         "valor_musd": -19502.0,
-        "nota": "Stock total de la línea bilateral con el PBOC · Balance / Nota BCRA (2026-12-01)"
+        "nota": "Stock total de la línea bilateral con el PBOC · Balance / Nota BCRA (2026-12-05)"
       },
       {
         "concepto": "(-) Organismos internacionales (BIS)",
         "signo": "-",
         "tramo": "netas",
         "valor_musd": -809.0,
-        "nota": "Facilidades con el Banco de Pagos Internacionales y otros org. · Balance / Nota BCRA (2026-12-01)"
+        "nota": "Facilidades con el Banco de Pagos Internacionales y otros org. · Balance / Nota BCRA (2026-12-05)"
       },
       {
         "concepto": "(-) Repos a 1 año (pases pasivos)",
         "signo": "-",
         "tramo": "netas",
         "valor_musd": -2522.0,
-        "nota": "Operaciones REPO con bancos internacionales a 12m · Balance / Nota BCRA (2026-12-01)"
+        "nota": "Operaciones REPO con bancos internacionales a 12m · Balance / Nota BCRA (2026-12-05)"
       },
       {
         "concepto": "(=) Reservas Netas",
@@ -194,25 +194,25 @@
         "signo": "-",
         "tramo": "super_netas",
         "valor_musd": -3205.0,
-        "nota": "Amortizaciones e intereses de títulos BCRA exigibles en 12m · Balance / Nota BCRA (2026-12-01)"
+        "nota": "Amortizaciones e intereses de títulos BCRA exigibles en 12m · Balance / Nota BCRA (2026-12-05)"
       },
       {
         "concepto": "(-) Depósitos en USD del Gobierno Nacional",
         "signo": "-",
         "tramo": "super_netas",
-        "valor_musd": -1850.0,
-        "nota": "Saldos del Tesoro Nacional en el BCRA · Nota Contable BCRA (2026-12-01)"
+        "valor_musd": -286.0,
+        "nota": "Saldos del Tesoro Nacional en el BCRA · Estado Resumido / Cuenta Tesoro BCRA (2026-12-05)"
       },
       {
         "concepto": "(=) Reservas Súper Netas",
         "signo": "=",
         "tramo": "total_super_netas",
-        "valor_musd": 4367.4684,
+        "valor_musd": 5931.4684,
         "nota": "Liquidez externa neta de BOPREAL a 1 año y depósitos USD del Gobierno Nacional"
       }
     ],
     "composicion_activo": [],
-    "metodologia": "Las Reservas Netas deducen de las Reservas Brutas (t) los encajes en USD (t-3), el swap con China (US$ 19.502 M), organismos internacionales (US$ 809 M) y repos a 1 año (US$ 2.522 M). Las Reservas Súper Netas restan adicionalmente BOPREAL a 1 año (US$ 3.205 M) y los depósitos en USD del Gobierno Nacional en el BCRA. Nota institucional: a diferencia del TMU del FMI —que descuenta la deuda con el Fondo aunque el deudor legal sea el Tesoro Nacional—, aquí la fungibilidad de caja fiscal-monetaria se captura vía los depósitos del Tesoro en el Central."
+    "metodologia": "Las Reservas Netas deducen de las Reservas Brutas (t) los encajes en USD (t-3), el swap con China (US$ 19.502 M), organismos internacionales (US$ 809 M) y repos a 1 año (US$ 2.522 M). Las Reservas Súper Netas restan adicionalmente BOPREAL a 1 año (US$ 3.205 M) y los depósitos en USD del Gobierno Nacional en el BCRA (US$ 286 M al 05/12/2026). Nota institucional: a diferencia del TMU del FMI —que descuenta la deuda con el Fondo aunque el deudor legal sea el Tesoro Nacional—, aquí la fungibilidad de caja fiscal-monetaria se captura vía los depósitos del Tesoro en el Central."
   },
   "fuentes_detalle": {
     "tasa_pol_monetaria": {
@@ -412,7 +412,7 @@
       "id": "Netas - BOPREAL 1a - Dep. GN USD",
       "unidad": "mill. USD",
       "ultima_fecha": "2026-12-02",
-      "ultimo_valor": 4367.4684,
+      "ultimo_valor": 5931.4684,
       "estado": "ok"
     }
   },
