@@ -937,7 +937,46 @@ def build_observatorio():
                 "ultimo_valor": None,
                 "estado": "pendiente",
             }
+    # B.4 Cruce Tasa de Interés vs. Inflación (Tasa Real Ex-Ante y Ex-Post)
+    if not df_d.empty and "tasa_referencia_activa" in df_d.columns:
+        # Promedio mensual de la TNA de referencia (en % TNA)
+        tna_mensual = df_d["tasa_referencia_activa"].resample("MS").mean().reindex(df_m.index)
+        # Propagar el último dato diario vigente al mes en curso si aún no cerró el mes
+        ult_tna_vigente = float(df_d["tasa_referencia_activa"].dropna().iloc[-1])
+        if pd.isna(tna_mensual.iloc[-1]):
+            tna_mensual.iloc[-1] = ult_tna_vigente
 
+        df_m["tna_referencia_prom"] = tna_mensual
+        tem_dec = (tna_mensual / 100.0) * (30.0 / 365.0)
+        tea_dec = ((1.0 + tem_dec) ** 12) - 1.0
+
+        df_m["tem_referencia"] = tem_dec * 100.0
+        df_m["tea_referencia"] = tea_dec * 100.0
+
+        # 1. Tasa Real Ex-Ante 12 meses (TEA vs. REM 12m)
+        if "rem_12m" in df_m.columns:
+            rem12_dec = df_m["rem_12m"] / 100.0
+            df_m["tasa_real_ex_ante_12m"] = (((1.0 + tea_dec) / (1.0 + rem12_dec)) - 1.0) * 100.0
+        else:
+            df_m["tasa_real_ex_ante_12m"] = np.nan
+
+        # 2. Tasa Real Ex-Ante mensual (TEM vs. REM próximo mes)
+        if "rem_1m" in df_m.columns:
+            rem1_dec = df_m["rem_1m"] / 100.0
+            df_m["tasa_real_ex_ante_1m"] = (((1.0 + tem_dec) / (1.0 + rem1_dec)) - 1.0) * 100.0
+        else:
+            df_m["tasa_real_ex_ante_1m"] = np.nan
+
+        # 3. Tasa Real Ex-Post mensual (TEM vs. IPC mensual observado)
+        if "ipc_mensual" in df_m.columns:
+            ipc_m_dec = df_m["ipc_mensual"] / 100.0
+            df_m["tasa_real_ex_post_1m"] = (((1.0 + tem_dec) / (1.0 + ipc_m_dec)) - 1.0) * 100.0
+        else:
+            df_m["tasa_real_ex_post_1m"] = np.nan
+    else:
+        for col_tr in ["tna_referencia_prom", "tem_referencia", "tea_referencia", "tasa_real_ex_ante_12m", "tasa_real_ex_ante_1m", "tasa_real_ex_post_1m"]:
+            df_m[col_tr] = np.nan
+ 
     # --- C. RESUMEN EJECUTIVO DE LOS 9 INDICADORES CANÓNICOS ---
     def _ult_d(col):
         if df_d.empty or col not in df_d.columns:
@@ -982,7 +1021,11 @@ def build_observatorio():
         f"TAMAR ref.: {v_tam:.2f}% TNA"
         if v_tam is not None
         else (f"Tasa testigo BADLAR: {v_bad_ref:.2f}% TNA" if v_bad_ref is not None else "BCRA")
+        f_tr_ante, v_tr_ante = _ult_m("tasa_real_ex_ante_12m")
+        f_tr_post, v_tr_post = _ult_m("tasa_real_ex_post_1m")
+        _, v_tea_ref = _ult_m("tea_referencia")
     )
+    
 
     indicadores_9 = [
         {
@@ -1103,6 +1146,23 @@ def build_observatorio():
             "fuente_id": fuentes_detalle["reservas_brutas"]["id"],
         },
     ]
+        {
+            "id": "tasa_interes_real",
+            "sec": "sec-10",
+            "nombre": "10. Tasa de interés real",
+            "que_mide": "Rendimiento efectivo de la tasa de referencia descontando inflación esperada (REM) y observada (IPC)",
+            "uso_pm": "Determina si la política monetaria es contractiva (tasa real positiva) o expansiva (tasa real negativa).",
+            "frecuencia": "Mensual",
+            "fecha": f_tr_ante or f_tr_post,
+            "valor": v_tr_ante if v_tr_ante is not None else v_tr_post,
+            "unidad": "% real (Ex-Ante 12m)",
+            "secundario": (
+                f"Ex-Post últ. IPC: {v_tr_post:+.2f}% m/m · TEA: {v_tea_ref:.1f}%"
+                if (v_tr_post is not None and v_tea_ref is not None)
+                else "Ecuación de Fisher (BCRA / INDEC)"
+            ),
+            "fuente_id": "Cruce BCRA v4 + REM + IPC",
+        },
 
     df_d_out = df_d.reset_index().rename(columns={"index": "fecha"}) if not df_d.empty else pd.DataFrame()
     if not df_d_out.empty:
