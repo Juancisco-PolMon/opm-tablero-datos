@@ -1,6 +1,6 @@
 {
-  "version": "OPM v6.3 · Arquitectura Multi-Capa (BCRA v4.0 + INDEC Directo + ArgentinaDatos)",
-  "updated_at": "2026-12-09 14:54 UTC",
+  "version": "OPM v6.4 · Arquitectura Multi-Capa + Tasa Real Fisher (BCRA v4.0 + INDEC + ArgentinaDatos)",
+  "updated_at": "2026-12-09 15:41 UTC",
   "ultimo_corte_diario": "2026-12-09",
   "indicadores_9": [
     {
@@ -119,6 +119,19 @@
       "unidad": "mill. USD",
       "secundario": "Netas encajes: US$ 32,255 mill.",
       "fuente_id": "BCRA v4 id=1"
+    },
+    {
+      "id": "tasa_interes_real",
+      "sec": "sec-10",
+      "nombre": "10. Tasa de interés real",
+      "que_mide": "Rendimiento efectivo de la tasa de referencia descontando inflación esperada (REM) y observada (IPC)",
+      "uso_pm": "Determina si la política monetaria es contractiva (tasa real positiva) o expansiva (tasa real negativa).",
+      "frecuencia": "Mensual",
+      "fecha": "2026-11",
+      "valor": 2.2156,
+      "unidad": "% real (Ex-Ante 12m)",
+      "secundario": "Ex-Post últ. IPC: -0.21% m/m · TEA: 26.9%",
+      "fuente_id": "Cruce BCRA v4 + REM + IPC"
     }
   ],
   "fuentes_detalle": {
@@ -281,6 +294,16 @@
       "ultima_fecha": null,
       "ultimo_valor": null,
       "estado": "pendiente"
+    },
+    "tasa_interes_real": {
+      "nombre": "Tasa de Interés Real (Ex-Ante 12m Fisher)",
+      "organismo": "OPM / BCRA / INDEC",
+      "frecuencia": "Mensual",
+      "id": "Cruce BCRA v4 + REM + IPC",
+      "unidad": "% real i.a.",
+      "ultima_fecha": "2026-11",
+      "ultimo_valor": 2.2156,
+      "estado": "ok"
     }
   },
   "diario": [
@@ -43678,7 +43701,13 @@
       "emae_interanual": null,
       "emae_mensual": null,
       "rem_12m": 49.4,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 34.1219,
+      "tem_referencia": 2.8045,
+      "tea_referencia": 39.363,
+      "tasa_real_ex_ante_12m": -6.7182,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -1.1495
     },
     {
       "fecha": "2021-02-01",
@@ -43692,7 +43721,13 @@
       "emae_interanual": null,
       "emae_mensual": -1.0477,
       "rem_12m": 45.0,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 34.1007,
+      "tem_referencia": 2.8028,
+      "tea_referencia": 39.3347,
+      "tasa_real_ex_ante_12m": -3.9071,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.7695
     },
     {
       "fecha": "2021-03-01",
@@ -43706,7 +43741,13 @@
       "emae_interanual": null,
       "emae_mensual": 1.761,
       "rem_12m": 43.1,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 34.0682,
+      "tem_referencia": 2.8001,
+      "tea_referencia": 39.2912,
+      "tasa_real_ex_ante_12m": -2.6616,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -1.9083
     },
     {
       "fecha": "2021-04-01",
@@ -43720,7 +43761,13 @@
       "emae_interanual": null,
       "emae_mensual": -0.9605,
       "rem_12m": 43.3,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 34.0969,
+      "tem_referencia": 2.8025,
+      "tea_referencia": 39.3296,
+      "tasa_real_ex_ante_12m": -2.7707,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -1.2464
     },
     {
       "fecha": "2021-05-01",
@@ -43734,7 +43781,13 @@
       "emae_interanual": null,
       "emae_mensual": -0.4391,
       "rem_12m": 43.3,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 34.1151,
+      "tem_referencia": 2.804,
+      "tea_referencia": 39.354,
+      "tasa_real_ex_ante_12m": -2.7537,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.4802
     },
     {
       "fecha": "2021-06-01",
@@ -43748,7 +43801,13 @@
       "emae_interanual": null,
       "emae_mensual": 1.7926,
       "rem_12m": 42.9,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 34.119,
+      "tem_referencia": 2.8043,
+      "tea_referencia": 39.3592,
+      "tasa_real_ex_ante_12m": -2.4778,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.3834
     },
     {
       "fecha": "2021-07-01",
@@ -43762,7 +43821,13 @@
       "emae_interanual": null,
       "emae_mensual": 0.1511,
       "rem_12m": 43.2,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 34.131,
+      "tem_referencia": 2.8053,
+      "tea_referencia": 39.3751,
+      "tasa_real_ex_ante_12m": -2.671,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.189
     },
     {
       "fecha": "2021-08-01",
@@ -43776,7 +43841,13 @@
       "emae_interanual": null,
       "emae_mensual": 1.1718,
       "rem_12m": 43.7,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 34.1577,
+      "tem_referencia": 2.8075,
+      "tea_referencia": 39.4109,
+      "tasa_real_ex_ante_12m": -2.9847,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": 0.3
     },
     {
       "fecha": "2021-09-01",
@@ -43790,7 +43861,13 @@
       "emae_interanual": null,
       "emae_mensual": 0.7207,
       "rem_12m": 45.6,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 34.1591,
+      "tem_referencia": 2.8076,
+      "tea_referencia": 39.4127,
+      "tasa_real_ex_ante_12m": -4.2495,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.669
     },
     {
       "fecha": "2021-10-01",
@@ -43804,7 +43881,13 @@
       "emae_interanual": null,
       "emae_mensual": -0.562,
       "rem_12m": 48.6,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 34.1414,
+      "tem_referencia": 2.8061,
+      "tea_referencia": 39.3891,
+      "tasa_real_ex_ante_12m": -6.1984,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.6704
     },
     {
       "fecha": "2021-11-01",
@@ -43818,7 +43901,13 @@
       "emae_interanual": null,
       "emae_mensual": 1.4235,
       "rem_12m": 52.3,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 34.1756,
+      "tem_referencia": 2.809,
+      "tea_referencia": 39.4348,
+      "tasa_real_ex_ante_12m": -8.4473,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": 0.3014
     },
     {
       "fecha": "2021-12-01",
@@ -43832,7 +43921,13 @@
       "emae_interanual": null,
       "emae_mensual": 3.0771,
       "rem_12m": 54.8,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 34.2,
+      "tem_referencia": 2.811,
+      "tea_referencia": 39.4675,
+      "tasa_real_ex_ante_12m": -9.9047,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.9528
     },
     {
       "fecha": "2022-01-01",
@@ -43846,7 +43941,13 @@
       "emae_interanual": 6.1712,
       "emae_mensual": -1.0683,
       "rem_12m": 53.9,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 36.9256,
+      "tem_referencia": 3.035,
+      "tea_referencia": 43.1582,
+      "tasa_real_ex_ante_12m": -6.9797,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.8326
     },
     {
       "fecha": "2022-02-01",
@@ -43860,7 +43961,13 @@
       "emae_interanual": 9.197,
       "emae_mensual": 1.6688,
       "rem_12m": 52.9,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 38.3158,
+      "tem_referencia": 3.1492,
+      "tea_referencia": 45.075,
+      "tasa_real_ex_ante_12m": -5.1177,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -1.4811
     },
     {
       "fecha": "2022-03-01",
@@ -43874,7 +43981,13 @@
       "emae_interanual": 5.4632,
       "emae_mensual": -0.2955,
       "rem_12m": 55.4,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 40.5417,
+      "tem_referencia": 3.3322,
+      "tea_referencia": 48.193,
+      "tasa_real_ex_ante_12m": -4.6377,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -3.1563
     },
     {
       "fecha": "2022-04-01",
@@ -43888,7 +44001,13 @@
       "emae_interanual": 7.0483,
       "emae_mensual": 1.2164,
       "rem_12m": 56.1,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 43.273,
+      "tem_referencia": 3.5567,
+      "tea_referencia": 52.103,
+      "tasa_real_ex_ante_12m": -2.5605,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -2.305
     },
     {
       "fecha": "2022-05-01",
@@ -43902,7 +44021,13 @@
       "emae_interanual": 8.9436,
       "emae_mensual": -0.1468,
       "rem_12m": 60.1,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 45.5219,
+      "tem_referencia": 3.7415,
+      "tea_referencia": 55.393,
+      "tasa_real_ex_ante_12m": -2.94,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -1.2926
     },
     {
       "fecha": "2022-06-01",
@@ -43916,7 +44041,13 @@
       "emae_interanual": 8.3738,
       "emae_mensual": 1.4631,
       "rem_12m": 68.8,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 48.2062,
+      "tem_referencia": 3.9622,
+      "tea_referencia": 59.4055,
+      "tasa_real_ex_ante_12m": -5.5654,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -1.2705
     },
     {
       "fecha": "2022-07-01",
@@ -43930,7 +44061,13 @@
       "emae_interanual": 7.0349,
       "emae_mensual": -0.9916,
       "rem_12m": 83.7,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 51.0714,
+      "tem_referencia": 4.1977,
+      "tea_referencia": 63.7929,
+      "tasa_real_ex_ante_12m": -10.8367,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -2.9817
     },
     {
       "fecha": "2022-08-01",
@@ -43944,7 +44081,13 @@
       "emae_interanual": 7.4416,
       "emae_mensual": -0.6163,
       "rem_12m": 90.5,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 60.4886,
+      "tem_referencia": 4.9717,
+      "tea_referencia": 79.005,
+      "tasa_real_ex_ante_12m": -6.0341,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -1.8956
     },
     {
       "fecha": "2022-09-01",
@@ -43958,7 +44101,13 @@
       "emae_interanual": 5.5757,
       "emae_mensual": -0.5291,
       "rem_12m": 94.1,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 66.4881,
+      "tem_referencia": 5.4648,
+      "tea_referencia": 89.3604,
+      "tasa_real_ex_ante_12m": -2.4418,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.6923
     },
     {
       "fecha": "2022-10-01",
@@ -43972,7 +44121,13 @@
       "emae_interanual": 5.0458,
       "emae_mensual": -1.2032,
       "rem_12m": 98.8,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 69.0625,
+      "tem_referencia": 5.6764,
+      "tea_referencia": 93.97,
+      "tasa_real_ex_ante_12m": -2.4296,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.5867
     },
     {
       "fecha": "2022-11-01",
@@ -43986,7 +44141,13 @@
       "emae_interanual": 2.9764,
       "emae_mensual": -0.6268,
       "rem_12m": 100.7,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 69.1786,
+      "tem_referencia": 5.6859,
+      "tea_referencia": 94.1803,
+      "tasa_real_ex_ante_12m": -3.2485,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": 0.7492
     },
     {
       "fecha": "2022-12-01",
@@ -44000,7 +44161,13 @@
       "emae_interanual": -0.7125,
       "emae_mensual": 0.3418,
       "rem_12m": 98.4,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 69.3,
+      "tem_referencia": 5.6959,
+      "tea_referencia": 94.4004,
+      "tasa_real_ex_ante_12m": -2.0159,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": 0.567
     },
     {
       "fecha": "2023-01-01",
@@ -44014,7 +44181,13 @@
       "emae_interanual": 2.4325,
       "emae_mensual": 0.6072,
       "rem_12m": 98.5,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 69.4688,
+      "tem_referencia": 5.7098,
+      "tea_referencia": 94.7068,
+      "tasa_real_ex_ante_12m": -1.9109,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.2738
     },
     {
       "fecha": "2023-02-01",
@@ -44028,7 +44201,13 @@
       "emae_interanual": -0.423,
       "emae_mensual": 0.3964,
       "rem_12m": 103.5,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 69.7743,
+      "tem_referencia": 5.7349,
+      "tea_referencia": 95.2626,
+      "tasa_real_ex_ante_12m": -4.0479,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.8116
     },
     {
       "fecha": "2023-03-01",
@@ -44042,7 +44221,13 @@
       "emae_interanual": 0.7368,
       "emae_mensual": 0.5125,
       "rem_12m": 113.3,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 70.9801,
+      "tem_referencia": 5.834,
+      "tea_referencia": 97.4702,
+      "tasa_real_ex_ante_12m": -7.4214,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -1.7326
     },
     {
       "fecha": "2023-04-01",
@@ -44056,7 +44241,13 @@
       "emae_interanual": -4.8218,
       "emae_mensual": -2.3788,
       "rem_12m": 146.5,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 74.2361,
+      "tem_referencia": 6.1016,
+      "tea_referencia": 103.5463,
+      "tasa_real_ex_ante_12m": -17.4255,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -2.1203
     },
     {
       "fecha": "2023-05-01",
@@ -44070,7 +44261,13 @@
       "emae_interanual": -6.6055,
       "emae_mensual": -1.3198,
       "rem_12m": 171.1,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 90.0469,
+      "tem_referencia": 7.4011,
+      "tea_referencia": 135.5621,
+      "tasa_real_ex_ante_12m": -13.1088,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.37
     },
     {
       "fecha": "2023-06-01",
@@ -44084,7 +44281,13 @@
       "emae_interanual": -5.4872,
       "emae_mensual": 0.321,
       "rem_12m": 161.4,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 92.4469,
+      "tem_referencia": 7.5984,
+      "tea_referencia": 140.8066,
+      "tasa_real_ex_ante_12m": -7.8781,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": 1.5079
     },
     {
       "fecha": "2023-07-01",
@@ -44098,7 +44301,13 @@
       "emae_interanual": -1.4709,
       "emae_mensual": 2.004,
       "rem_12m": 154.9,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 92.6012,
+      "tem_referencia": 7.6111,
+      "tea_referencia": 141.1475,
+      "tasa_real_ex_ante_12m": -5.3953,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": 1.2334
     },
     {
       "fecha": "2023-08-01",
@@ -44112,7 +44321,13 @@
       "emae_interanual": 0.3013,
       "emae_mensual": 0.9972,
       "rem_12m": 197.5,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 104.017,
+      "tem_referencia": 8.5493,
+      "tea_referencia": 167.6249,
+      "tasa_real_ex_ante_12m": -10.042,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -3.4258
     },
     {
       "fecha": "2023-09-01",
@@ -44126,7 +44341,13 @@
       "emae_interanual": -0.5108,
       "emae_mensual": -0.2754,
       "rem_12m": 185.9,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 113.7351,
+      "tem_referencia": 9.3481,
+      "tea_referencia": 192.2365,
+      "tasa_real_ex_ante_12m": 2.2163,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -2.9742
     },
     {
       "fecha": "2023-10-01",
@@ -44140,7 +44361,13 @@
       "emae_interanual": 0.6546,
       "emae_mensual": -1.2909,
       "rem_12m": 195.6,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 122.0812,
+      "tem_referencia": 10.0341,
+      "tea_referencia": 215.0115,
+      "tasa_real_ex_ante_12m": 6.5668,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": 1.6012
     },
     {
       "fecha": "2023-11-01",
@@ -44154,7 +44381,13 @@
       "emae_interanual": -1.1242,
       "emae_mensual": -1.029,
       "rem_12m": 226.7,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 129.35,
+      "tem_referencia": 10.6315,
+      "tea_referencia": 236.1599,
+      "tasa_real_ex_ante_12m": 2.8956,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -1.9224
     },
     {
       "fecha": "2023-12-01",
@@ -44168,7 +44401,13 @@
       "emae_interanual": -4.6779,
       "emae_mensual": -2.3084,
       "rem_12m": 213.0,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 121.1711,
+      "tem_referencia": 9.9593,
+      "tea_referencia": 212.451,
+      "tasa_real_ex_ante_12m": -0.1754,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -12.3831
     },
     {
       "fecha": "2024-01-01",
@@ -44182,7 +44421,13 @@
       "emae_interanual": -3.958,
       "emae_mensual": 0.0623,
       "rem_12m": 183.2,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 109.1676,
+      "tem_referencia": 8.9727,
+      "tea_referencia": 180.4217,
+      "tasa_real_ex_ante_12m": -0.981,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -9.6412
     },
     {
       "fecha": "2024-02-01",
@@ -44196,7 +44441,13 @@
       "emae_interanual": -2.7698,
       "emae_mensual": 0.5589,
       "rem_12m": 146.9,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 108.8947,
+      "tem_referencia": 8.9503,
+      "tea_referencia": 179.7299,
+      "tasa_real_ex_ante_12m": 13.2968,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -3.7542
     },
     {
       "fecha": "2024-03-01",
@@ -44210,7 +44461,13 @@
       "emae_interanual": -8.1703,
       "emae_mensual": -1.1903,
       "rem_12m": 120.0,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 85.4145,
+      "tem_referencia": 7.0204,
+      "tea_referencia": 125.7341,
+      "tasa_real_ex_ante_12m": 2.6064,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -3.5853
     },
     {
       "fecha": "2024-04-01",
@@ -44224,7 +44481,13 @@
       "emae_interanual": -1.8677,
       "emae_mensual": -1.0207,
       "rem_12m": 88.0,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 62.6688,
+      "tem_referencia": 5.1509,
+      "tea_referencia": 82.7064,
+      "tasa_real_ex_ante_12m": -2.8157,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -3.354
     },
     {
       "fecha": "2024-05-01",
@@ -44238,7 +44501,13 @@
       "emae_interanual": 1.9233,
       "emae_mensual": 1.4394,
       "rem_12m": 68.9,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 35.5852,
+      "tem_referencia": 2.9248,
+      "tea_referencia": 41.3322,
+      "tasa_real_ex_ante_12m": -16.322,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -1.2238
     },
     {
       "fecha": "2024-06-01",
@@ -44252,7 +44521,13 @@
       "emae_interanual": -3.4328,
       "emae_mensual": 0.2662,
       "rem_12m": 63.3,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 33.4265,
+      "tem_referencia": 2.7474,
+      "tea_referencia": 38.436,
+      "tasa_real_ex_ante_12m": -15.2259,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -1.7711
     },
     {
       "fecha": "2024-07-01",
@@ -44266,7 +44541,13 @@
       "emae_interanual": -0.3671,
       "emae_mensual": 2.9761,
       "rem_12m": 53.7,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 36.9062,
+      "tem_referencia": 3.0334,
+      "tea_referencia": 43.1317,
+      "tasa_real_ex_ante_12m": -6.8759,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.9294
     },
     {
       "fecha": "2024-08-01",
@@ -44280,7 +44561,13 @@
       "emae_interanual": -3.0548,
       "emae_mensual": 0.6964,
       "rem_12m": 44.7,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 38.8438,
+      "tem_referencia": 3.1926,
+      "tea_referencia": 45.8091,
+      "tasa_real_ex_ante_12m": 0.7665,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.9668
     },
     {
       "fecha": "2024-09-01",
@@ -44294,7 +44581,13 @@
       "emae_interanual": -2.4362,
       "emae_mensual": -0.2378,
       "rem_12m": 40.9,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 39.381,
+      "tem_referencia": 3.2368,
+      "tea_referencia": 46.5595,
+      "tasa_real_ex_ante_12m": 4.0167,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.2543
     },
     {
       "fecha": "2024-10-01",
@@ -44308,7 +44601,13 @@
       "emae_interanual": 0.4,
       "emae_mensual": 0.7352,
       "rem_12m": 35.0,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 43.4318,
+      "tem_referencia": 3.5697,
+      "tea_referencia": 52.3332,
+      "tasa_real_ex_ante_12m": 12.8394,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": 0.8469
     },
     {
       "fecha": "2024-11-01",
@@ -44322,7 +44621,13 @@
       "emae_interanual": 1.2382,
       "emae_mensual": 1.0995,
       "rem_12m": 29.4,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 38.7632,
+      "tem_referencia": 3.186,
+      "tea_referencia": 45.6968,
+      "tasa_real_ex_ante_12m": 12.5941,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": 0.7676
     },
     {
       "fecha": "2024-12-01",
@@ -44336,7 +44641,13 @@
       "emae_interanual": 6.6993,
       "emae_mensual": 0.41,
       "rem_12m": 25.9,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 35.3849,
+      "tem_referencia": 2.9083,
+      "tea_referencia": 41.0611,
+      "tasa_real_ex_ante_12m": 12.0421,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": 0.2029
     },
     {
       "fecha": "2025-01-01",
@@ -44350,7 +44661,13 @@
       "emae_interanual": 6.6413,
       "emae_mensual": 0.1292,
       "rem_12m": 21.9,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 33.5966,
+      "tem_referencia": 2.7614,
+      "tea_referencia": 38.6623,
+      "tasa_real_ex_ante_12m": 13.7508,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": 0.5493
     },
     {
       "fecha": "2025-02-01",
@@ -44364,7 +44681,13 @@
       "emae_interanual": 5.9492,
       "emae_mensual": 1.2834,
       "rem_12m": 22.2,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 29.9625,
+      "tem_referencia": 2.4627,
+      "tea_referencia": 33.9023,
+      "tasa_real_ex_ante_12m": 9.5764,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": 0.0612
     },
     {
       "fecha": "2025-03-01",
@@ -44378,7 +44701,13 @@
       "emae_interanual": 5.7687,
       "emae_mensual": -2.7664,
       "rem_12m": 24.5,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 30.8438,
+      "tem_referencia": 2.5351,
+      "tea_referencia": 35.0426,
+      "tasa_real_ex_ante_12m": 8.468,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -1.1233
     },
     {
       "fecha": "2025-04-01",
@@ -44392,7 +44721,13 @@
       "emae_interanual": 7.9332,
       "emae_mensual": 1.7789,
       "rem_12m": 26.3,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 34.7928,
+      "tem_referencia": 2.8597,
+      "tea_referencia": 40.2626,
+      "tasa_real_ex_ante_12m": 11.0551,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": 0.0581
     },
     {
       "fecha": "2025-05-01",
@@ -44406,7 +44741,13 @@
       "emae_interanual": 5.2979,
       "emae_mensual": -0.0477,
       "rem_12m": 20.9,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 34.1625,
+      "tem_referencia": 2.8079,
+      "tea_referencia": 39.4173,
+      "tasa_real_ex_ante_12m": 15.3162,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": 1.2885
     },
     {
       "fecha": "2025-06-01",
@@ -44420,7 +44761,13 @@
       "emae_interanual": 6.4009,
       "emae_mensual": -0.8024,
       "rem_12m": 20.8,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 33.7072,
+      "tem_referencia": 2.7705,
+      "tea_referencia": 38.8096,
+      "tasa_real_ex_ante_12m": 14.9086,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": 1.152
     },
     {
       "fecha": "2025-07-01",
@@ -44434,7 +44781,13 @@
       "emae_interanual": 2.7528,
       "emae_mensual": 0.7465,
       "rem_12m": 21.1,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 34.4119,
+      "tem_referencia": 2.8284,
+      "tea_referencia": 39.7513,
+      "tasa_real_ex_ante_12m": 15.4016,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": 0.9111
     },
     {
       "fecha": "2025-08-01",
@@ -44448,7 +44801,13 @@
       "emae_interanual": 2.1014,
       "emae_mensual": 0.8873,
       "rem_12m": 20.9,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 53.4031,
+      "tem_referencia": 4.3893,
+      "tea_referencia": 67.4448,
+      "tasa_real_ex_ante_12m": 38.4986,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": 2.4429
     },
     {
       "fecha": "2025-09-01",
@@ -44462,7 +44821,13 @@
       "emae_interanual": 4.7704,
       "emae_mensual": 0.2885,
       "rem_12m": 21.9,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 52.0653,
+      "tem_referencia": 4.2793,
+      "tea_referencia": 65.3406,
+      "tasa_real_ex_ante_12m": 35.6362,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": 2.1345
     },
     {
       "fecha": "2025-10-01",
@@ -44476,7 +44841,13 @@
       "emae_interanual": 3.1934,
       "emae_mensual": -0.1909,
       "rem_12m": 20.8,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 50.7614,
+      "tem_referencia": 4.1722,
+      "tea_referencia": 63.3129,
+      "tasa_real_ex_ante_12m": 35.1928,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": 1.8301
     },
     {
       "fecha": "2025-11-01",
@@ -44490,7 +44861,13 @@
       "emae_interanual": -0.1411,
       "emae_mensual": -0.3011,
       "rem_12m": 21.0,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 33.8897,
+      "tem_referencia": 2.7855,
+      "tea_referencia": 39.0529,
+      "tasa_real_ex_ante_12m": 14.9197,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": 0.2785
     },
     {
       "fecha": "2025-12-01",
@@ -44504,7 +44881,13 @@
       "emae_interanual": 3.481,
       "emae_mensual": 1.9945,
       "rem_12m": 20.1,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 27.8224,
+      "tem_referencia": 2.2868,
+      "tea_referencia": 31.1697,
+      "tasa_real_ex_ante_12m": 9.2171,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.4993
     },
     {
       "fecha": "2026-01-01",
@@ -44518,7 +44901,13 @@
       "emae_interanual": 2.0102,
       "emae_mensual": 0.0914,
       "rem_12m": 21.0,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 33.8899,
+      "tem_referencia": 2.7855,
+      "tea_referencia": 39.0531,
+      "tasa_real_ex_ante_12m": 14.9199,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.1113
     },
     {
       "fecha": "2026-02-01",
@@ -44532,7 +44921,13 @@
       "emae_interanual": -1.4518,
       "emae_mensual": -2.0313,
       "rem_12m": 22.3,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 33.0035,
+      "tem_referencia": 2.7126,
+      "tea_referencia": 37.875,
+      "tasa_real_ex_ante_12m": 12.735,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.1821
     },
     {
       "fecha": "2026-03-01",
@@ -44546,7 +44941,13 @@
       "emae_interanual": 6.416,
       "emae_mensual": 2.4628,
       "rem_12m": 23.8,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 29.0594,
+      "tem_referencia": 2.3884,
+      "tea_referencia": 32.7429,
+      "tasa_real_ex_ante_12m": 7.2236,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.9783
     },
     {
       "fecha": "2026-04-01",
@@ -44560,7 +44961,13 @@
       "emae_interanual": 2.1287,
       "emae_mensual": -1.6499,
       "rem_12m": 24.2,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 23.3844,
+      "tem_referencia": 1.922,
+      "tea_referencia": 25.6653,
+      "tasa_real_ex_ante_12m": 1.1798,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.6608
     },
     {
       "fecha": "2026-05-01",
@@ -44574,7 +44981,13 @@
       "emae_interanual": 0.7085,
       "emae_mensual": -0.6977,
       "rem_12m": 23.3,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 22.8125,
+      "tem_referencia": 1.875,
+      "tea_referencia": 24.9716,
+      "tasa_real_ex_ante_12m": 1.3557,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.2204
     },
     {
       "fecha": "2026-06-01",
@@ -44588,7 +45001,13 @@
       "emae_interanual": 3.1378,
       "emae_mensual": 0.5051,
       "rem_12m": 22.3,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 22.1756,
+      "tem_referencia": 1.8227,
+      "tea_referencia": 24.2032,
+      "tasa_real_ex_ante_12m": 1.5562,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.0759
     },
     {
       "fecha": "2026-07-01",
@@ -44602,7 +45021,13 @@
       "emae_interanual": -1.523,
       "emae_mensual": -2.4919,
       "rem_12m": 21.8,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 22.5536,
+      "tem_referencia": 1.8537,
+      "tea_referencia": 24.6587,
+      "tasa_real_ex_ante_12m": 2.3471,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.2412
     },
     {
       "fecha": "2026-08-01",
@@ -44616,7 +45041,13 @@
       "emae_interanual": -1.6325,
       "emae_mensual": 0.4201,
       "rem_12m": 21.0,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 24.3062,
+      "tem_referencia": 1.9978,
+      "tea_referencia": 26.791,
+      "tasa_real_ex_ante_12m": 4.7859,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": 0.2928
     },
     {
       "fecha": "2026-09-01",
@@ -44630,7 +45061,13 @@
       "emae_interanual": -1.2,
       "emae_mensual": 1.0762,
       "rem_12m": 21.1,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 23.7898,
+      "tem_referencia": 1.9553,
+      "tea_referencia": 26.1592,
+      "tasa_real_ex_ante_12m": 4.1777,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": 0.0543
     },
     {
       "fecha": "2026-10-01",
@@ -44644,7 +45081,13 @@
       "emae_interanual": null,
       "emae_mensual": null,
       "rem_12m": 21.8,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 24.2143,
+      "tem_referencia": 1.9902,
+      "tea_referencia": 26.6783,
+      "tasa_real_ex_ante_12m": 4.0051,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": -0.2053
     },
     {
       "fecha": "2026-11-01",
@@ -44658,7 +45101,13 @@
       "emae_interanual": null,
       "emae_mensual": null,
       "rem_12m": 23.5,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 23.8529,
+      "tem_referencia": 1.9605,
+      "tea_referencia": 26.2363,
+      "tasa_real_ex_ante_12m": 2.2156,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": null
     },
     {
       "fecha": "2026-12-01",
@@ -44672,7 +45121,13 @@
       "emae_interanual": null,
       "emae_mensual": null,
       "rem_12m": null,
-      "rem_1m": null
+      "rem_1m": null,
+      "tna_referencia_prom": 24.375,
+      "tem_referencia": 2.0034,
+      "tea_referencia": 26.8753,
+      "tasa_real_ex_ante_12m": null,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": null
     }
   ]
 }
