@@ -1,4 +1,6 @@
+import io
 import json
+import logging
 import math
 import re
 import ssl
@@ -12,13 +14,25 @@ import pandas as pd
 import requests
 import urllib3
 from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-VERSION = "OPM v6.0 · Matriz Fundacional (BCRA API v4.0 + Datos Argentina + Mercado)"
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%H:%M:%S",
+)
+log = logging.getLogger("opm_etl")
+
+VERSION = "OPM v6.1 · Arquitectura Resiliente Multi-Fuente (BCRA v4.0 + INDEC/DatosGob + Mercado)"
 FECHA_INICIO = "2021-01-01"
 OUTPUT_JSON = Path("opm_tablero.json")
 
+
+# ==============================================================================
+# 1. CAPA DE TRANSPORTE HTTP AISLADA (BCRA LEGACY TLS vs. WEB/CDN ESTÁNDAR)
+# ==============================================================================
 
 class LegacyTLSAdapter(HTTPAdapter):
     def init_poolmanager(self, *args, **kwargs):
@@ -33,23 +47,56 @@ class LegacyTLSAdapter(HTTPAdapter):
         return super().init_poolmanager(*args, **kwargs)
 
 
-def crear_sesion() -> requests.Session:
+def _build_retry() -> Retry:
+    return Retry(
+        total=4,
+        connect=3,
+        read=3,
+        status=4,
+        backoff_factor=1.2,
+        status_forcelist=[408, 429, 500, 502, 503, 504],
+        allowed_methods=frozenset(["GET"]),
+        raise_on_status=False,
+    )
+
+
+def crear_sesion_bcra() -> requests.Session:
     s = requests.Session()
     s.headers.update(
         {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
             "Accept": "application/json, text/plain, */*",
             "Accept-Language": "es-AR,es;q=0.9",
         }
     )
-    adapter = LegacyTLSAdapter(max_retries=2)
+    adapter = LegacyTLSAdapter(max_retries=_build_retry())
     s.mount("https://", adapter)
     s.mount("http://", adapter)
     return s
 
 
-SESSION = crear_sesion()
+def crear_sesion_web() -> requests.Session:
+    s = requests.Session()
+    s.headers.update(
+        {
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "Accept": "application/json, text/csv, text/plain, */*",
+            "Accept-Language": "es-AR,es;q=0.9",
+        }
+    )
+    adapter = HTTPAdapter(max_retries=_build_retry())
+    s.mount("https://", adapter)
+    s.mount("http://", adapter)
+    return s
 
+
+SESSION_BCRA = crear_sesion_bcra()
+SESSION_WEB = crear_sesion_web()
+
+
+# ==============================================================================
+# 2. UTILIDADES DE NORMALIZACIÓN Y VALIDACIÓN DE INVARIANTES
+# ==============================================================================
 
 def _norm(txt: str) -> str:
     txt = unicodedata.normalize("NFKD", str(txt or "")).encode("ascii", "ignore").decode("ascii")
@@ -70,6 +117,21 @@ def _sanitizar(obj):
     return obj
 
 
+def _validar_serie(s: pd.Series, min_val: float | None = None, max_val: float | None = None) -> pd.Series:
+    if s is None or s.empty:
+        return pd.Series(dtype=float)
+    s_clean = pd.to_numeric(s, errors="coerce").replace([np.inf, -np.inf], np.nan).dropna()
+    if s_clean.empty:
+        return pd.Series(dtype=float)
+    s_clean = s_clean[~s_clean.index.duplicated(keep="last")].sort_index()
+    ult = float(s_clean.iloc[-1])
+    if min_val is not None and ult < min_val:
+        return pd.Series(dtype=float)
+    if max_val is not None and ult > max_val:
+        return pd.Series(dtype=float)
+    return s_clean
+
+
 def combinar_por_frescura(candidatos: list[tuple[pd.Series, str, str]]) -> tuple[pd.Series, str, str]:
     validos = [(s.dropna(), sid, org) for s, sid, org in candidatos if s is not None and not s.dropna().empty]
     if not validos:
@@ -82,28 +144,43 @@ def combinar_por_frescura(candidatos: list[tuple[pd.Series, str, str]]) -> tuple
     return s_merged.sort_index(), id_top, org_top
 
 
+def _ultimo_par(s: pd.Series) -> tuple[str | None, float | None]:
+    s_clean = s.dropna()
+    if s_clean.empty:
+        return None, None
+    return s_clean.index.max().strftime("%Y-%m-%d"), float(s_clean.iloc[-1])
+
+
 # ==============================================================================
-# 1. CONECTORES OFICIALES (BCRA v4.0, DATOS ARGENTINA, ARGENTINADATOS)
+# 3. CONECTORES OFICIALES (BCRA v4.0 PAGINADO, DATOS ARGENTINA JSON/CSV, MERCADO)
 # ==============================================================================
 
 def cargar_catalogo_bcra() -> list[dict]:
-    for url in [
-        "https://api.bcra.gob.ar/estadisticas/v4.0/Monetarias?Limit=3000",
-        "https://api.bcra.gob.ar/estadisticas/v4.0/monetarias?limit=3000",
-        "https://api.bcra.gob.ar/estadisticas/v3.0/monetarias",
-    ]:
+    catalogo: list[dict] = []
+    limit = 1000
+    offset = 0
+
+    for _ in range(5):
+        url = f"https://api.bcra.gob.ar/estadisticas/v4.0/Monetarias?Limit={limit}&Offset={offset}"
         try:
-            r = SESSION.get(url, timeout=15, verify=False)
-            if r.status_code == 200:
-                payload = r.json()
-                res = payload.get("results", payload if isinstance(payload, list) else [])
-                if isinstance(res, list) and res:
-                    print(f"[BCRA] Catálogo cargado ({len(res)} variables) desde {url}")
-                    return res
+            r = SESSION_BCRA.get(url, timeout=15, verify=False)
+            if r.status_code != 200:
+                log.warning(f"[BCRA v4] Catálogo HTTP {r.status_code} en offset={offset}")
+                break
+            batch = r.json().get("results", [])
+            if not isinstance(batch, list) or not batch:
+                break
+            catalogo.extend(batch)
+            if len(batch) < limit:
+                break
+            offset += limit
         except Exception as e:
-            print(f"[BCRA] Error catálogo {url}: {e}")
-            continue
-    return []
+            log.warning(f"[BCRA v4] Error catálogo offset={offset}: {e}")
+            break
+
+    if catalogo:
+        log.info(f"[BCRA v4] Catálogo completo indexado: {len(catalogo)} variables")
+    return catalogo
 
 
 def resolver_bcra(
@@ -133,7 +210,6 @@ def resolver_bcra(
                 continue
             ult_f = str(item.get("ultFechaInformado") or item.get("fecha") or "")
             matches.append((ult_f, int(vid)))
-        # Priorizar dentro del catálogo la serie con fecha más reciente
         matches.sort(key=lambda t: t[0], reverse=True)
         for _, vid_int in matches:
             if vid_int not in ids:
@@ -159,14 +235,13 @@ def fetch_bcra_serie(var_id: int, spot_item: dict | None = None, desde: str = FE
             f"?Desde={desde}&Hasta={hasta}&Limit={limit}&Offset={offset}"
         )
         try:
-            r = SESSION.get(url, timeout=15, verify=False)
+            r = SESSION_BCRA.get(url, timeout=15, verify=False)
             if r.status_code != 200:
                 break
             results = r.json().get("results", [])
             if not results:
                 break
 
-            # Formato BCRA v4.0: results[0]["detalle"] = [{"fecha": ..., "valor": ...}, ...]
             if isinstance(results[0], dict) and isinstance(results[0].get("detalle"), list):
                 detalle = results[0]["detalle"]
                 for item in detalle:
@@ -178,7 +253,6 @@ def fetch_bcra_serie(var_id: int, spot_item: dict | None = None, desde: str = FE
                 if len(detalle) < limit:
                     break
             else:
-                # Compatibilidad con formato plano v3.0
                 for item in results:
                     f_str = item.get("fecha") or item.get("date")
                     v_num = item.get("valor") if "valor" in item else item.get("value")
@@ -188,16 +262,12 @@ def fetch_bcra_serie(var_id: int, spot_item: dict | None = None, desde: str = FE
                 if len(results) < limit:
                     break
             offset += limit
-        except Exception:
+        except Exception as e:
+            log.debug(f"[BCRA v4] Fallo serie id={var_id}: {e}")
             break
 
-    # Inyectar dato spot oficial del catálogo v4.0 (ultFechaInformado / ultValorInformado)
     if spot_item:
-        f_spot = (
-            spot_item.get("ultFechaInformado")
-            or spot_item.get("fecha")
-            or spot_item.get("date")
-        )
+        f_spot = spot_item.get("ultFechaInformado") or spot_item.get("fecha") or spot_item.get("date")
         v_spot = (
             spot_item.get("ultValorInformado")
             if "ultValorInformado" in spot_item
@@ -216,18 +286,42 @@ def fetch_bcra_serie(var_id: int, spot_item: dict | None = None, desde: str = FE
 
 
 def fetch_datos_gob_id(sid: str, desde: str = FECHA_INICIO) -> pd.Series:
-    url = f"https://apis.datos.gob.ar/series/api/series/?ids={sid}&start_date={desde}&limit=5000&format=json"
+    # 1. Intento JSON oficial
+    url_json = f"https://apis.datos.gob.ar/series/api/series/?ids={sid}&start_date={desde}&limit=5000&format=json"
     try:
-        r = SESSION.get(url, timeout=18, verify=False)
+        r = SESSION_WEB.get(url_json, timeout=20)
         if r.status_code == 200:
             data = r.json().get("data", [])
-            fechas = [pd.to_datetime(row[0]) for row in data if row[1] is not None]
-            valores = [float(row[1]) for row in data if row[1] is not None]
+            fechas = [pd.to_datetime(row[0]) for row in data if len(row) >= 2 and row[1] is not None]
+            valores = [float(row[1]) for row in data if len(row) >= 2 and row[1] is not None]
             if fechas:
                 s = pd.Series(valores, index=pd.DatetimeIndex(fechas)).sort_index()
                 return s[~s.index.duplicated(keep="last")]
-    except Exception:
-        pass
+        else:
+            log.warning(f"[DatosGob JSON] {sid} respondió HTTP {r.status_code}")
+    except Exception as e:
+        log.warning(f"[DatosGob JSON] Excepción en {sid}: {e}")
+
+    # 2. Fallback CSV directo en Datos Argentina (resiliente a límites de serialización JSON)
+    url_csv = f"https://apis.datos.gob.ar/series/api/series/?ids={sid}&start_date={desde}&limit=5000&format=csv"
+    try:
+        r_csv = SESSION_WEB.get(url_csv, timeout=20)
+        if r_csv.status_code == 200 and "indice_tiempo" in r_csv.text[:120]:
+            df_csv = pd.read_csv(io.StringIO(r_csv.text))
+            if df_csv.shape[1] >= 2:
+                df_csv = df_csv.dropna(subset=[df_csv.columns[1]])
+                s = pd.Series(
+                    pd.to_numeric(df_csv.iloc[:, 1], errors="coerce").values,
+                    index=pd.to_datetime(df_csv.iloc[:, 0]),
+                ).dropna().sort_index()
+                if not s.empty:
+                    log.info(f"[DatosGob CSV] Recuperado {sid} ({len(s)} obs.)")
+                    return s[~s.index.duplicated(keep="last")]
+        else:
+            log.warning(f"[DatosGob CSV] {sid} respondió HTTP {r_csv.status_code}")
+    except Exception as e:
+        log.warning(f"[DatosGob CSV] Excepción en {sid}: {e}")
+
     return pd.Series(dtype=float)
 
 
@@ -244,7 +338,7 @@ def buscar_series_datos_gob(
     queries: list[str],
     filtro_desc: str | None = None,
     exclude_desc: str | None = None,
-    limit_api: int = 100,
+    limit_api: int = 80,
 ) -> list[dict]:
     rx_in = re.compile(filtro_desc, re.IGNORECASE) if filtro_desc else None
     rx_out = re.compile(exclude_desc, re.IGNORECASE) if exclude_desc else None
@@ -252,12 +346,12 @@ def buscar_series_datos_gob(
 
     for q in queries:
         try:
-            rq = SESSION.get(
+            rq = SESSION_WEB.get(
                 f"https://apis.datos.gob.ar/series/api/search/?q={quote(q)}&limit={limit_api}",
                 timeout=18,
-                verify=False,
             )
             if rq.status_code != 200:
+                log.warning(f"[DatosGob Search] q='{q}' HTTP {rq.status_code}")
                 continue
             raw_list = rq.json().get("data") or rq.json().get("result") or []
             for raw_hit in raw_list:
@@ -266,14 +360,15 @@ def buscar_series_datos_gob(
                 if not sid or sid in encontrados:
                     continue
                 texto = _norm(
-                    f"{sid} {meta.get('title', '')} {meta.get('description', '')} {meta.get('dataset_title', '')}"
+                    f"{sid} {meta.get('title', '')} {meta.get('description', '')} {meta.get('dataset_title', '')} {meta.get('units', '')}"
                 )
                 if rx_in and not rx_in.search(texto):
                     continue
                 if rx_out and rx_out.search(texto):
                     continue
                 encontrados[sid] = meta
-        except Exception:
+        except Exception as e:
+            log.warning(f"[DatosGob Search] Error en q='{q}': {e}")
             continue
 
     lista = list(encontrados.values())
@@ -287,6 +382,8 @@ def fetch_datos_gob(
     filtro_desc: str | None = None,
     exclude_desc: str | None = None,
     solo_fallback_busqueda: bool = False,
+    min_val: float | None = None,
+    max_val: float | None = None,
     desde: str = FECHA_INICIO,
 ) -> tuple[pd.Series, str]:
     candidatos_locales: list[tuple[pd.Series, str, str]] = []
@@ -294,7 +391,7 @@ def fetch_datos_gob(
 
     for sid in ids_candidatos:
         probados.add(sid)
-        s = fetch_datos_gob_id(sid, desde=desde)
+        s = _validar_serie(fetch_datos_gob_id(sid, desde=desde), min_val=min_val, max_val=max_val)
         if not s.empty:
             candidatos_locales.append((s, sid, "Datos Gob"))
 
@@ -304,12 +401,12 @@ def fetch_datos_gob(
 
     if queries:
         metas = buscar_series_datos_gob(queries, filtro_desc=filtro_desc, exclude_desc=exclude_desc)
-        for meta in metas[:8]:
+        for meta in metas[:6]:
             sid_found = str(meta.get("id") or "").strip()
             if not sid_found or sid_found in probados:
                 continue
             probados.add(sid_found)
-            s_alt = fetch_datos_gob_id(sid_found, desde=desde)
+            s_alt = _validar_serie(fetch_datos_gob_id(sid_found, desde=desde), min_val=min_val, max_val=max_val)
             if not s_alt.empty:
                 candidatos_locales.append((s_alt, sid_found, "Datos Gob"))
                 if len(candidatos_locales) >= 2:
@@ -322,6 +419,35 @@ def fetch_datos_gob(
     return pd.Series(dtype=float), (ids_candidatos[0] if ids_candidatos else "N/D")
 
 
+def fetch_argentinadatos(path: str, keys: list[str], desde: str = FECHA_INICIO) -> pd.Series:
+    try:
+        r = SESSION_WEB.get(f"https://api.argentinadatos.com/v1/{path}", timeout=18)
+        if r.status_code != 200:
+            log.warning(f"[ArgentinaDatos] {path} HTTP {r.status_code}")
+            return pd.Series(dtype=float)
+        payload = r.json()
+        if not isinstance(payload, list):
+            return pd.Series(dtype=float)
+        fechas, valores = [], []
+        for item in payload:
+            f_str = item.get("fecha")
+            val = next((item.get(k) for k in keys if item.get(k) is not None), None)
+            if f_str and val is not None and str(f_str) >= desde:
+                fechas.append(pd.to_datetime(f_str))
+                valores.append(float(val))
+        if not fechas:
+            return pd.Series(dtype=float)
+        s = pd.Series(valores, index=pd.DatetimeIndex(fechas)).sort_index()
+        return s[~s.index.duplicated(keep="last")]
+    except Exception as e:
+        log.warning(f"[ArgentinaDatos] Error en {path}: {e}")
+        return pd.Series(dtype=float)
+
+
+# ==============================================================================
+# 4. CONECTORES ESPECIALIZADOS PARA REM (BCRA v4.0 + DATOS GOB + ARGENTINADATOS)
+# ==============================================================================
+
 def _normalizar_escala_rem(s: pd.Series, es_12m: bool) -> pd.Series:
     if s.dropna().empty:
         return s
@@ -333,81 +459,79 @@ def _normalizar_escala_rem(s: pd.Series, es_12m: bool) -> pd.Series:
     return s
 
 
-def fetch_rem_datos_gob(desde: str = FECHA_INICIO) -> tuple[pd.Series, str, pd.Series, str]:
+def obtener_series_rem(catalogo_bcra: list[dict], desde: str = FECHA_INICIO) -> tuple[pd.Series, str, pd.Series, str]:
     cand_12: list[tuple[pd.Series, str, str]] = []
     cand_1: list[tuple[pd.Series, str, str]] = []
 
-    metas = buscar_series_datos_gob(
-        queries=[
-            "IPC Nivel General Mediana",
-            "Mediana IPC 12 meses",
-            "Relevamiento de Expectativas de Mercado Mediana",
-            "Expectativas de Mercado IPC",
-        ],
-        filtro_desc=r"mediana",
-        exclude_desc=r"(nucleo|estacional|regulados|tipo de cambio|tasa|badlar|tamar|pib|pbi|desocupacion|respecto|anterior|diferencia|desvio|percentil|maximo|minimo)",
-        limit_api=100,
-    )
+    # Nivel 1: Catálogo paginado BCRA v4.0 (contiene variables REM oficiales)
+    if catalogo_bcra:
+        ids_r12, spots_r12 = resolver_bcra(
+            catalogo_bcra,
+            [r"rem.*12\s*meses", r"rem.*interanual", r"expectativas.*inflacion.*12"],
+            [],
+            excluir_patron=r"(nucleo|tipo de cambio|tasa|badlar|tamar|pib|pbi)",
+        )
+        for bid in ids_r12[:3]:
+            desc_b = spots_r12.get(bid, {}).get("descripcion", "")
+            s_try = fetch_bcra_serie(bid, spot_item=spots_r12.get(bid), desde=desde)
+            s_val = _validar_serie(_normalizar_escala_rem(s_try, True), min_val=5.0, max_val=250.0)
+            if not s_val.empty:
+                log.info(f"[REM BCRA v4] 12m resuelto: id={bid} ({desc_b})")
+                cand_12.append((s_val, f"BCRA v4 id={bid}", "BCRA"))
+                break
 
-    for meta in metas:
-        sid = str(meta.get("id") or "").strip()
-        texto = _norm(f"{sid} {meta.get('title', '')} {meta.get('description', '')}")
-        if not sid:
-            continue
+        ids_r1, spots_r1 = resolver_bcra(
+            catalogo_bcra,
+            [r"rem.*(prox|proximo\s*mes|mensual|1\s*mes)", r"expectativas.*inflacion.*mensual"],
+            [],
+            excluir_patron=r"(12\s*meses|interanual|nucleo|tipo de cambio|tasa|badlar|tamar|pib|pbi)",
+        )
+        for bid in ids_r1[:3]:
+            desc_b = spots_r1.get(bid, {}).get("descripcion", "")
+            s_try = fetch_bcra_serie(bid, spot_item=spots_r1.get(bid), desde=desde)
+            s_val = _validar_serie(_normalizar_escala_rem(s_try, False), min_val=0.3, max_val=30.0)
+            if not s_val.empty:
+                log.info(f"[REM BCRA v4] Mensual resuelto: id={bid} ({desc_b})")
+                cand_1.append((s_val, f"BCRA v4 id={bid}", "BCRA"))
+                break
 
-        if ("12 meses" in texto or "12_m" in texto or "interanual" in texto) and len(cand_12) < 3:
-            s_try = fetch_datos_gob_id(sid, desde=desde)
-            if not s_try.empty:
-                s_norm = _normalizar_escala_rem(s_try, True)
-                ult = float(s_norm.dropna().iloc[-1])
-                if 5.0 <= ult <= 200.0:
-                    cand_12.append((s_norm, sid, "REM BCRA"))
-
-        elif ("mensual" in texto or "1 mes" in texto or "1_m" in texto or "prox" in texto) and len(cand_1) < 3:
-            s_try = fetch_datos_gob_id(sid, desde=desde)
-            if not s_try.empty:
-                s_norm = _normalizar_escala_rem(s_try, False)
-                ult = float(s_norm.dropna().iloc[-1])
-                if 0.3 <= ult <= 30.0:
-                    cand_1.append((s_norm, sid, "REM BCRA"))
-
-        if len(cand_12) >= 2 and len(cand_1) >= 2:
-            break
+    # Nivel 2: Datos Argentina (respaldo si alguna serie REM falta o está más actualizada)
+    if not cand_12 or not cand_1:
+        metas = buscar_series_datos_gob(
+            queries=[
+                "IPC Nivel General Mediana",
+                "Mediana IPC 12 meses",
+                "Relevamiento de Expectativas de Mercado Mediana",
+            ],
+            filtro_desc=r"mediana",
+            exclude_desc=r"(nucleo|estacional|regulados|tipo de cambio|tasa|badlar|tamar|pib|pbi|desocupacion|respecto|anterior|diferencia|desvio|percentil|maximo|minimo)",
+            limit_api=80,
+        )
+        for meta in metas:
+            sid = str(meta.get("id") or "").strip()
+            texto = _norm(f"{sid} {meta.get('title', '')} {meta.get('description', '')}")
+            if not sid:
+                continue
+            if not cand_12 and ("12 meses" in texto or "12_m" in texto or "interanual" in texto):
+                s_try = fetch_datos_gob_id(sid, desde=desde)
+                s_val = _validar_serie(_normalizar_escala_rem(s_try, True), min_val=5.0, max_val=250.0)
+                if not s_val.empty:
+                    cand_12.append((s_val, sid, "REM / Datos Gob"))
+            elif not cand_1 and ("mensual" in texto or "1 mes" in texto or "1_m" in texto or "prox" in texto):
+                s_try = fetch_datos_gob_id(sid, desde=desde)
+                s_val = _validar_serie(_normalizar_escala_rem(s_try, False), min_val=0.3, max_val=30.0)
+                if not s_val.empty:
+                    cand_1.append((s_val, sid, "REM / Datos Gob"))
+            if cand_12 and cand_1:
+                break
 
     s12, id12, _ = combinar_por_frescura(cand_12)
     s1, id1, _ = combinar_por_frescura(cand_1)
     return s12, id12, s1, id1
 
 
-def fetch_argentinadatos(path: str, keys: list[str], desde: str = FECHA_INICIO) -> pd.Series:
-    try:
-        r = SESSION.get(f"https://api.argentinadatos.com/v1/{path}", timeout=18, verify=False)
-        if r.status_code != 200:
-            return pd.Series(dtype=float)
-        fechas, valores = [], []
-        for item in r.json():
-            f_str = item.get("fecha")
-            val = next((item.get(k) for k in keys if item.get(k) is not None), None)
-            if f_str and val is not None and f_str >= desde:
-                fechas.append(pd.to_datetime(f_str))
-                valores.append(float(val))
-        if not fechas:
-            return pd.Series(dtype=float)
-        s = pd.Series(valores, index=pd.DatetimeIndex(fechas)).sort_index()
-        return s[~s.index.duplicated(keep="last")]
-    except Exception:
-        return pd.Series(dtype=float)
-
-
-def _ultimo_par(s: pd.Series) -> tuple[str | None, float | None]:
-    s_clean = s.dropna()
-    if s_clean.empty:
-        return None, None
-    return s_clean.index.max().strftime("%Y-%m-%d"), float(s_clean.iloc[-1])
-
-
 # ==============================================================================
-# 2. CONSTRUCCIÓN DE LOS 9 INDICADORES FUNDAMENTALES
+# 5. PIPELINE PRINCIPAL DE LOS 9 INDICADORES CANÓNICOS
 # ==============================================================================
 
 def build_observatorio():
@@ -415,15 +539,12 @@ def build_observatorio():
     fuentes_detalle: dict[str, dict] = {}
     series_diarias: dict[str, pd.Series] = {}
 
+    # --- A. SERIES DIARIAS (BCRA v4.0 + MERCADO) ---
     specs_bcra = [
         (
             "tasa_pol_monetaria",
             [r"tasa de politica monetaria.*% n\.a", r"tasa de politica monetaria"],
             [6],
-            r"variacion",
-            ["89.2_TS_POL_MON_0_D_23", "89.1_TIB_0_0_20"],
-            ["tasa de politica monetaria"],
-            r"politica monetaria",
             r"variacion",
             "Tasa de Política Monetaria (BCRA)",
             "% TNA",
@@ -433,10 +554,6 @@ def build_observatorio():
             [r"tamar.*bancos privados.*% n\.a", r"tamar.*bancos privados"],
             [44, 45, 43],
             r"variacion",
-            [],
-            ["tamar bancos privados"],
-            r"tamar",
-            r"variacion",
             "Tasa TAMAR Bancos Privados",
             "% TNA",
         ),
@@ -444,10 +561,6 @@ def build_observatorio():
             "tasa_badlar",
             [r"badlar.*bancos privados.*% n\.a", r"badlar.*bancos privados"],
             [7],
-            r"variacion",
-            ["89.2_TS_INTELAR_0_D_20"],
-            ["badlar bancos privados"],
-            r"badlar",
             r"variacion",
             "Tasa BADLAR Bancos Privados",
             "% TNA",
@@ -457,10 +570,6 @@ def build_observatorio():
             [r"adelantos en cuenta corriente.*% n\.a", r"prestamos personales.*% n\.a"],
             [12, 13, 14],
             r"(saldo|monto|variacion)",
-            ["89.2_TS_ADELANT_0_D_24"],
-            ["adelantos en cuenta corriente tasa"],
-            r"(adelantos|prestamos personales)",
-            r"(saldo|monto|variacion)",
             "Tasa Préstamos / Adelantos Cta. Cte.",
             "% TNA",
         ),
@@ -468,10 +577,6 @@ def build_observatorio():
             "base_monetaria",
             [r"^base monetaria.*total", r"base monetaria.*millones"],
             [15],
-            r"(variacion|factor|porcent|pib|pbi|usd|dolar)",
-            [],
-            ["base monetaria total", "base monetaria"],
-            r"base monetaria",
             r"(variacion|factor|porcent|pib|pbi|usd|dolar)",
             "Base Monetaria Total",
             "Millones de $",
@@ -481,10 +586,6 @@ def build_observatorio():
             [r"m2 privado.*pesos", r"^m2 privado"],
             [28],
             r"(variacion|porcent|pib|pbi|real)",
-            [],
-            ["m2 privado", "agregados monetarios m2"],
-            r"\bm2\b",
-            r"(variacion|porcent|pib|pbi|real)",
             "M2 Privado Transaccional",
             "Millones de $",
         ),
@@ -492,10 +593,6 @@ def build_observatorio():
             "tc_mayorista",
             [r"tipo de cambio mayorista", r"comunicacion.*3500"],
             [5],
-            r"(variacion|real|multilateral)",
-            ["168.1_T_CAMBIOR_D_0_0_26"],
-            ["tipo de cambio referencia comunicacion 3500"],
-            r"(3500|mayorista|referencia)",
             r"(variacion|real|multilateral)",
             "Tipo de Cambio Mayorista (Com. A 3500)",
             "$ / USD",
@@ -505,10 +602,6 @@ def build_observatorio():
             [r"prestamos.*sector privado.*pesos"],
             [24],
             r"(variacion|tasa|porcent|dolares|moneda extranjera|usd)",
-            [],
-            ["prestamos al sector privado en pesos"],
-            r"prestamos.*(privado|pesos)",
-            r"(variacion|tasa|porcent|dolares|moneda extranjera|usd)",
             "Préstamos al Sector Privado en Pesos",
             "Millones de $",
         ),
@@ -516,10 +609,6 @@ def build_observatorio():
             "prestamos_usd",
             [r"prestamos.*sector privado.*moneda extranjera", r"prestamos.*sector privado.*dolares"],
             [25, 26],
-            r"(variacion|tasa|porcent)",
-            [],
-            ["prestamos al sector privado en dolares"],
-            r"prestamos.*(dolares|moneda extranjera)",
             r"(variacion|tasa|porcent)",
             "Préstamos al Sector Privado en USD",
             "Millones de USD",
@@ -529,10 +618,6 @@ def build_observatorio():
             [r"reservas internacionales.*bcra", r"^reservas internacionales"],
             [1],
             r"(variacion|oro|divisas|netas)",
-            [],
-            ["reservas internacionales del bcra"],
-            r"reservas internacionales",
-            r"(variacion|oro|divisas|netas)",
             "Reservas Internacionales Brutas",
             "Millones de USD",
         ),
@@ -541,16 +626,12 @@ def build_observatorio():
             [r"(cuentas corrientes|efectivo minimo).*moneda extranjera", r"encajes.*moneda extranjera"],
             [18, 108],
             r"(variacion|tasa|pesos)",
-            [],
-            ["efectivo minimo moneda extranjera", "cuentas corrientes en moneda extranjera"],
-            r"(cuentas corrientes|efectivo minimo|encaje).*(moneda extranjera|dolares|usd)",
-            r"(variacion|tasa|pesos)",
             "Encajes / Ctas. Ctes. USD en BCRA",
             "Millones de USD",
         ),
     ]
 
-    for clave, patrones, fbacks, excl_bcra, dg_ids, dg_queries, f_in, f_out, nombre, unidad in specs_bcra:
+    for clave, patrones, fbacks, excl_bcra, nombre, unidad in specs_bcra:
         candidatos: list[tuple[pd.Series, str, str]] = []
         ids_cand, spots_map = resolver_bcra(catalogo, patrones, fbacks, excluir_patron=excl_bcra)
 
@@ -559,12 +640,6 @@ def build_observatorio():
             if not s_try.empty:
                 candidatos.append((s_try, f"BCRA v4 id={bid}", "BCRA"))
                 break
-
-        # Consultar Datos Gob si BCRA directo no respondió o quedó rezagado
-        if not candidatos or candidatos[0][0].index.max().strftime("%Y-%m-%d") < "2026-11-01":
-            s_dg, sid_dg = fetch_datos_gob(dg_ids, queries=dg_queries, filtro_desc=f_in, exclude_desc=f_out)
-            if not s_dg.empty:
-                candidatos.append((s_dg, sid_dg, "BCRA / Datos Gob"))
 
         if clave == "tc_mayorista":
             s_may_ad = fetch_argentinadatos("cotizaciones/dolares/mayorista", ["venta", "compra"])
@@ -608,7 +683,6 @@ def build_observatorio():
             "estado": "ok",
         }
 
-    # Consolidar DataFrame Diario
     df_d = pd.DataFrame(series_diarias).sort_index()
     if not df_d.empty:
         if "reservas_brutas" in df_d.columns and "encajes_usd" in df_d.columns:
@@ -630,71 +704,133 @@ def build_observatorio():
         if "prestamos_pesos" in df_d.columns:
             df_d["prestamos_pesos_ia"] = df_d["prestamos_pesos"].pct_change(250, fill_method=None) * 100.0
 
-    # --- B. SERIES MENSUALES (INDEC CANÓNICO & REM BCRA) ---
+    # --- B. SERIES MENSUALES (INDEC + BCRA v4.0 + MERCADO CON REDUNDANCIA) ---
     hoy = datetime.now().strftime("%Y-%m-%d")
     idx_m = pd.date_range(FECHA_INICIO, hoy, freq="MS")
     df_m = pd.DataFrame(index=idx_m)
     df_m.index.name = "fecha"
 
-    specs_mensuales = [
-        ("ipc_general", ["148.3_INIVELNAL_DICI_M_26"], ["ipc nivel general nacional diciembre 2016"], "IPC Nacional Nivel General", "INDEC", "Índice Dic-2016=100"),
-        ("ipc_nucleo", ["148.3_INUCLEONAL_DICI_M_19"], ["ipc nucleo nacional diciembre 2016"], "IPC Nacional Núcleo", "INDEC", "Índice Dic-2016=100"),
-        ("emae", ["143.3_NO_PR_2004_A_21"], ["emae nivel general"], "EMAE Nivel General", "INDEC", "Índice 2004=100"),
-        ("emae_desest", ["143.3_NO_PR_2004_A_31"], ["emae desestacionalizado"], "EMAE Desestacionalizado", "INDEC", "Índice 2004=100"),
-    ]
+    # B.1 Inflación (IPC Nivel General, Núcleo y tasas redundantes)
+    s_ipc_idx, id_ipc_idx = fetch_datos_gob(
+        ["148.3_INIVELNAL_DICI_M_26"],
+        queries=["ipc nivel general nacional diciembre 2016"],
+        filtro_desc=r"nivel general.*nacional",
+        exclude_desc=r"(variacion|gba|pampeana|nea|noa|cuyo|patagonia)",
+        min_val=300.0,
+    )
+    s_ipc_nuc, id_ipc_nuc = fetch_datos_gob(
+        ["148.3_INUCLEONAL_DICI_M_19"],
+        queries=["ipc nucleo nacional diciembre 2016"],
+        filtro_desc=r"nucleo.*nacional",
+        exclude_desc=r"(variacion|gba|pampeana|nea|noa|cuyo|patagonia)",
+        min_val=300.0,
+    )
 
-    for clave, sids, q_busq, nombre, org, unidad in specs_mensuales:
-        s_dg, sid_ok = fetch_datos_gob(sids, queries=q_busq, solo_fallback_busqueda=True)
-        if not s_dg.empty:
-            s_mes = s_dg.resample("MS").last().reindex(df_m.index)
-            df_m[clave] = s_mes
-            f_u, v_u = _ultimo_par(s_mes)
-            fuentes_detalle[clave] = {
-                "nombre": nombre,
-                "organismo": org,
-                "frecuencia": "Mensual",
-                "id": sid_ok,
-                "unidad": unidad,
-                "ultima_fecha": f_u[:7] if f_u else None,
-                "ultimo_valor": v_u,
-                "estado": "ok",
-            }
-        else:
-            df_m[clave] = np.nan
-            fuentes_detalle[clave] = {
-                "nombre": nombre,
-                "organismo": org,
-                "frecuencia": "Mensual",
-                "id": sids[0],
-                "unidad": unidad,
-                "ultima_fecha": None,
-                "ultimo_valor": None,
-                "estado": "pendiente",
-            }
+    df_m["ipc_general"] = s_ipc_idx.resample("MS").last().reindex(df_m.index) if not s_ipc_idx.empty else np.nan
+    df_m["ipc_nucleo"] = s_ipc_nuc.resample("MS").last().reindex(df_m.index) if not s_ipc_nuc.empty else np.nan
 
-    # Expectativas REM: primero buscar en catálogo BCRA v4.0, luego Datos Gob
-    s_rem12, id_rem12, s_rem1, id_rem1 = pd.Series(dtype=float), "N/D", pd.Series(dtype=float), "N/D"
+    df_m["ipc_mensual"] = df_m["ipc_general"].pct_change(1, fill_method=None) * 100.0
+    df_m["ipc_interanual"] = df_m["ipc_general"].pct_change(12, fill_method=None) * 100.0
+    df_m["ipc_nucleo_mensual"] = df_m["ipc_nucleo"].pct_change(1, fill_method=None) * 100.0
+
+    # Respaldo Nivel 2 (BCRA v4.0) y Nivel 3 (ArgentinaDatos) para tasas de inflación
+    fuente_ipc_id = id_ipc_idx if not df_m["ipc_mensual"].dropna().empty else "N/D"
     if catalogo:
-        ids_r12, spots_r12 = resolver_bcra(catalogo, [r"rem.*12 meses", r"expectativas.*inflacion.*12"], [], excluir_patron=r"nucleo")
-        for bid in ids_r12[:2]:
-            s_try = fetch_bcra_serie(bid, spot_item=spots_r12.get(bid))
-            if not s_try.empty:
-                s_rem12, id_rem12 = s_try, f"BCRA v4 id={bid}"
-                break
-        ids_r1, spots_r1 = resolver_bcra(catalogo, [r"rem.*proximo mes", r"rem.*mensual"], [], excluir_patron=r"nucleo")
-        for bid in ids_r1[:2]:
-            s_try = fetch_bcra_serie(bid, spot_item=spots_r1.get(bid))
-            if not s_try.empty:
-                s_rem1, id_rem1 = s_try, f"BCRA v4 id={bid}"
+        ids_inf_m, spots_inf_m = resolver_bcra(catalogo, [r"^inflacion mensual"], [27], excluir_patron=r"esperada|rem")
+        for bid in ids_inf_m[:2]:
+            s_bm = fetch_bcra_serie(bid, spot_item=spots_inf_m.get(bid))
+            if not s_bm.empty:
+                s_bm_m = s_bm.resample("MS").last().reindex(df_m.index)
+                df_m["ipc_mensual"] = df_m["ipc_mensual"].combine_first(s_bm_m)
+                if fuente_ipc_id == "N/D":
+                    fuente_ipc_id = f"BCRA v4 id={bid}"
                 break
 
-    if s_rem12.empty or s_rem1.empty:
-        dg_12, dg_id12, dg_1, dg_id1 = fetch_rem_datos_gob()
-        if s_rem12.empty and not dg_12.empty:
-            s_rem12, id_rem12 = dg_12, dg_id12
-        if s_rem1.empty and not dg_1.empty:
-            s_rem1, id_rem1 = dg_1, dg_id1
+        ids_inf_ia, spots_inf_ia = resolver_bcra(catalogo, [r"^inflacion interanual"], [28], excluir_patron=r"esperada|rem")
+        for bid in ids_inf_ia[:2]:
+            s_bia = fetch_bcra_serie(bid, spot_item=spots_inf_ia.get(bid))
+            if not s_bia.empty:
+                s_bia_m = s_bia.resample("MS").last().reindex(df_m.index)
+                df_m["ipc_interanual"] = df_m["ipc_interanual"].combine_first(s_bia_m)
+                break
 
+    s_ad_inf_m = fetch_argentinadatos("finanzas/indices/inflacion", ["valor"])
+    if not s_ad_inf_m.empty:
+        s_ad_m = s_ad_inf_m.resample("MS").last().reindex(df_m.index)
+        df_m["ipc_mensual"] = df_m["ipc_mensual"].combine_first(s_ad_m)
+        if fuente_ipc_id == "N/D":
+            fuente_ipc_id = "ArgentinaDatos inflacion"
+
+    s_ad_inf_ia = fetch_argentinadatos("finanzas/indices/inflacionInteranual", ["valor"])
+    if not s_ad_inf_ia.empty:
+        s_ad_ia = s_ad_inf_ia.resample("MS").last().reindex(df_m.index)
+        df_m["ipc_interanual"] = df_m["ipc_interanual"].combine_first(s_ad_ia)
+
+    f_ipc_chk, v_ipc_chk = _ultimo_par(df_m["ipc_mensual"])
+    fuentes_detalle["ipc_general"] = {
+        "nombre": "IPC Nacional Nivel General",
+        "organismo": "INDEC",
+        "frecuencia": "Mensual",
+        "id": fuente_ipc_id,
+        "unidad": "% m/m",
+        "ultima_fecha": f_ipc_chk[:7] if f_ipc_chk else None,
+        "ultimo_valor": v_ipc_chk,
+        "estado": "ok" if v_ipc_chk is not None else "pendiente",
+    }
+
+    # B.2 Actividad Económica (EMAE base 2004=100, invariant: valor índice > 60)
+    s_emae, id_emae = fetch_datos_gob(
+        ["143.3_NO_PR_2004_A_21"],
+        queries=["emae nivel general indice 2004", "estimador mensual de actividad economica nivel general"],
+        filtro_desc=r"(emae|estimador mensual).*2004",
+        exclude_desc=r"(variacion|desestacionalizado|tendencia|agro|industria|comercio)",
+        min_val=60.0,
+        max_val=300.0,
+    )
+    s_emae_des, id_emae_des = fetch_datos_gob(
+        ["143.3_NO_PR_2004_A_31"],
+        queries=["emae desestacionalizado indice 2004"],
+        filtro_desc=r"desestacionalizado.*2004",
+        exclude_desc=r"variacion",
+        min_val=60.0,
+        max_val=300.0,
+    )
+
+    df_m["emae"] = s_emae.resample("MS").last().reindex(df_m.index) if not s_emae.empty else np.nan
+    df_m["emae_desest"] = s_emae_des.resample("MS").last().reindex(df_m.index) if not s_emae_des.empty else np.nan
+    df_m["emae_interanual"] = df_m["emae"].pct_change(12, fill_method=None) * 100.0
+    df_m["emae_mensual"] = df_m["emae_desest"].pct_change(1, fill_method=None) * 100.0
+
+    # Respaldo BCRA v4.0 si EMAE interanual no pudo derivarse desde Datos Gob
+    fuente_emae_id = id_emae if not df_m["emae"].dropna().empty else "N/D"
+    if df_m["emae_interanual"].dropna().empty and catalogo:
+        ids_em, spots_em = resolver_bcra(catalogo, [r"\bemae\b", r"actividad economica"], [], excluir_patron=r"rem|esperada")
+        for bid in ids_em[:2]:
+            s_bem = fetch_bcra_serie(bid, spot_item=spots_em.get(bid))
+            if not s_bem.empty:
+                s_bem_m = s_bem.resample("MS").last().reindex(df_m.index)
+                if float(s_bem_m.dropna().iloc[-1]) > 60.0:
+                    df_m["emae"] = s_bem_m
+                    df_m["emae_interanual"] = df_m["emae"].pct_change(12, fill_method=None) * 100.0
+                else:
+                    df_m["emae_interanual"] = s_bem_m
+                fuente_emae_id = f"BCRA v4 id={bid}"
+                break
+
+    f_em_chk, v_em_chk = _ultimo_par(df_m["emae_interanual"])
+    fuentes_detalle["emae"] = {
+        "nombre": "EMAE Nivel General",
+        "organismo": "INDEC",
+        "frecuencia": "Mensual",
+        "id": fuente_emae_id,
+        "unidad": "% i.a.",
+        "ultima_fecha": f_em_chk[:7] if f_em_chk else None,
+        "ultimo_valor": v_em_chk,
+        "estado": "ok" if v_em_chk is not None else "pendiente",
+    }
+
+    # B.3 Expectativas de Inflación (REM BCRA)
+    s_rem12, id_rem12, s_rem1, id_rem1 = obtener_series_rem(catalogo)
     for clave_r, s_r, id_r, nom_r, unid_r in [
         ("rem_12m", s_rem12, id_rem12, "Expectativas REM · Próximos 12 Meses", "% i.a."),
         ("rem_1m", s_rem1, id_rem1, "Expectativas REM · Próximo Mes", "% m/m"),
@@ -725,12 +861,6 @@ def build_observatorio():
                 "ultimo_valor": None,
                 "estado": "pendiente",
             }
-
-    df_m["ipc_mensual"] = df_m["ipc_general"].pct_change(1, fill_method=None) * 100.0
-    df_m["ipc_interanual"] = df_m["ipc_general"].pct_change(12, fill_method=None) * 100.0
-    df_m["ipc_nucleo_mensual"] = df_m["ipc_nucleo"].pct_change(1, fill_method=None) * 100.0
-    df_m["emae_interanual"] = df_m["emae"].pct_change(12, fill_method=None) * 100.0
-    df_m["emae_mensual"] = df_m["emae_desest"].pct_change(1, fill_method=None) * 100.0
 
     # --- C. RESUMEN EJECUTIVO DE LOS 9 INDICADORES CANÓNICOS ---
     def _ult_d(col):
@@ -920,8 +1050,11 @@ def build_observatorio():
     with open(OUTPUT_JSON, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
 
+    log.info("=== RESUMEN DE EJECUCIÓN OPM v6.1 ===")
     for k, info in fuentes_detalle.items():
-        print(f" - {k}: estado={info['estado']} | fecha={info['ultima_fecha']} | valor={info['ultimo_valor']} | fuente={info['id']}")
+        log.info(
+            f" - {k:<18} | estado={info['estado']:<9} | fecha={str(info['ultima_fecha']):<10} | valor={info['ultimo_valor']} | fuente={info['id']}"
+        )
 
 
 if __name__ == "__main__":
