@@ -372,7 +372,7 @@
 
     .opm-kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
       gap: 0.85rem;
       margin-bottom: 1.25rem;
     }
@@ -517,9 +517,19 @@
       vertical-align: top;
     }
 
+    .opm-table tr.fila-grupo td {
+      background: #f1f5f9;
+      font-weight: 700;
+      font-size: 0.75rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--navy-800);
+      padding: 0.5rem 0.65rem;
+    }
+
     .opm-table tr.fila-total td {
       border-top: 2px solid #cbd5e1;
-      border-bottom: none;
+      border-bottom: 1px solid #cbd5e1;
       background: #f8fafc;
       font-weight: 700;
       color: var(--navy-800);
@@ -562,7 +572,7 @@
     }
 
     .opm-metodologia {
-      margin-top: 1rem;
+      margin-top: 1.15rem;
       padding: 0.75rem 0.95rem;
       background: #f8fafc;
       border-left: 3px solid var(--navy-700);
@@ -613,7 +623,7 @@
       <div class="opm-status-box">
         <div class="opm-status-row">
           <span class="opm-dot-live"></span>
-          <strong id="hdr-version">OPM v6.5</strong>
+          <strong id="hdr-version">OPM v6.9</strong>
         </div>
         <div class="opm-status-row">
           <span>Última actualización:</span>
@@ -639,7 +649,7 @@
       <a href="#sec-6" class="opm-nav-link">6. Actividad (EMAE)</a>
       <a href="#sec-7" class="opm-nav-link">7. Expectativas REM</a>
       <a href="#sec-8" class="opm-nav-link">8. Tasas Mercado</a>
-      <a href="#sec-9" class="opm-nav-link">9. Reservas (FMI)</a>
+      <a href="#sec-9" class="opm-nav-link">9. Reservas y Balance</a>
       <a href="#sec-10" class="opm-nav-link">10. Tasa Real</a>
       <a href="#sec-fuentes" class="opm-nav-link">Auditoría Fuentes</a>
     </div>
@@ -662,41 +672,45 @@
     </section>
 
     <!-- ===================================================================
-         SECCIONES 9 Y 10 DESTACADAS (RESERVAS FMI + TASA REAL FISHER)
+         SECCIÓN 9: RESERVAS INTERNACIONALES Y ESTADO CONTABLE DEL BCRA
     =================================================================== -->
-    <!-- SECCIÓN 9: RESERVAS INTERNACIONALES -->
     <section id="sec-9" class="opm-mod-section">
       <div class="opm-mod-header">
         <div>
-          <h2 class="opm-mod-title">9. Reservas Internacionales: Brutas, Netas (Criterio FMI) y Composición</h2>
-          <p class="opm-mod-subtitle">Seguimiento diario de liquidez externa y conciliación contable del Balance del BCRA (en millones de USD)</p>
+          <h2 class="opm-mod-title">9. Reservas Internacionales: Brutas, Netas, Súper Netas y Estado Contable</h2>
+          <p class="opm-mod-subtitle">Seguimiento diario de liquidez externa y último Estado Resumido de Activos y Pasivos del BCRA</p>
         </div>
         <div class="opm-mod-badges">
           <span id="badge-res-diario" class="opm-badge">Corte diario: --</span>
-          <span id="badge-res-contable" class="opm-badge">Balance BCRA: --</span>
+          <span id="badge-res-contable" class="opm-badge">Estado Contable BCRA: --</span>
         </div>
       </div>
 
       <div class="opm-kpi-grid">
         <div class="opm-kpi-card">
-          <div class="opm-kpi-label">Reservas Brutas</div>
+          <div class="opm-kpi-label">Reservas Brutas (t)</div>
           <div id="kpi-res-brutas" class="opm-kpi-val">--</div>
           <div class="opm-kpi-meta">Stock total informado (BCRA v4.0)</div>
         </div>
         <div class="opm-kpi-card">
-          <div class="opm-kpi-label">Encajes en USD</div>
+          <div class="opm-kpi-label">Encajes en USD (t-3)</div>
           <div id="kpi-res-encajes" class="opm-kpi-val">--</div>
-          <div class="opm-kpi-meta">Ctas. ctes. entidades financieras</div>
+          <div id="kpi-res-encajes-meta" class="opm-kpi-meta">Ctas. ctes. entidades financieras</div>
         </div>
         <div class="opm-kpi-card">
-          <div class="opm-kpi-label">Netas de Encajes (Diaria)</div>
+          <div class="opm-kpi-label">Netas de Encajes</div>
           <div id="kpi-res-neta-enc" class="opm-kpi-val">--</div>
-          <div class="opm-kpi-meta">Brutas menos encajes privados</div>
+          <div class="opm-kpi-meta">Brutas (t) menos encajes (t-3)</div>
         </div>
         <div class="opm-kpi-card destacado">
-          <div class="opm-kpi-label">Reservas Netas (Criterio FMI)</div>
+          <div class="opm-kpi-label">Reservas Netas</div>
           <div id="kpi-res-neta-fmi" class="opm-kpi-val">--</div>
-          <div class="opm-kpi-meta">Descuenta encajes, swap PBOC y DEG</div>
+          <div class="opm-kpi-meta">Descuenta encajes, swap PBOC, BIS y repos</div>
+        </div>
+        <div class="opm-kpi-card destacado">
+          <div class="opm-kpi-label">Reservas Súper Netas</div>
+          <div id="kpi-res-super-netas" class="opm-kpi-val">--</div>
+          <div class="opm-kpi-meta">Descuenta BOPREAL 1a y dep. USD Tesoro</div>
         </div>
       </div>
 
@@ -716,7 +730,7 @@
 
       <div class="opm-res-grid">
         <div class="opm-subpanel">
-          <h3 class="opm-subpanel-title">Puente Contable: Reservas Netas (Criterio FMI)</h3>
+          <h3 class="opm-subpanel-title">Puente Contable: Reservas Netas y Súper Netas</h3>
           <div class="opm-table-wrap">
             <table class="opm-table">
               <thead>
@@ -733,7 +747,7 @@
         </div>
 
         <div class="opm-subpanel">
-          <h3 class="opm-subpanel-title">Composición del Activo (Último Balance BCRA)</h3>
+          <h3 class="opm-subpanel-title">Composición del Activo de Reservas (BCRA)</h3>
           <div class="opm-chart-box-sm">
             <canvas id="chart-reservas-composicion"></canvas>
           </div>
@@ -754,11 +768,15 @@
         </div>
       </div>
 
-      <div id="txt-res-metodologia" class="opm-metodologia"></div>
-    </section>}
-    <div id="estado-contable-bcra-box" style="margin-top: 1.5rem;"></div>
+      <!-- ÚLTIMO ESTADO CONTABLE DISPONIBLE DEL BCRA -->
+      <div id="estado-contable-bcra-box" style="margin-top: 1.25rem;"></div>
 
-    <!-- SECCIÓN 10: TASA DE INTERÉS REAL (ECUACIÓN DE FISHER) -->
+      <div id="txt-res-metodologia" class="opm-metodologia"></div>
+    </section>
+
+    <!-- ===================================================================
+         SECCIÓN 10: TASA DE INTERÉS REAL (ECUACIÓN DE FISHER)
+    =================================================================== -->
     <section id="sec-10" class="opm-mod-section">
       <div class="opm-mod-header">
         <div>
@@ -961,13 +979,13 @@
         <strong>Observatorio de Política Monetaria (OPM)</strong> · Licenciatura en Economía Política · Universidad Nacional de Lanús (UNLa)
       </div>
       <div>
-        Datos públicos oficiales: BCRA (API Estadísticas v4.0 y Balance Semanal), INDEC y REM. Actualización automatizada vía GitHub Actions.
+        Datos públicos oficiales: BCRA (API Estadísticas v4.0 y Estado Contable), INDEC y REM. Actualización automatizada vía GitHub Actions.
       </div>
     </div>
   </footer>
 
   <!-- =====================================================================
-       LÓGICA DE VISUALIZACIÓN (CHART.JS + RENDERIZADO OPM v6.5)
+       LÓGICA DE VISUALIZACIÓN (CHART.JS + RENDERIZADO OPM v6.9)
   ===================================================================== -->
   <script>
   (function () {
@@ -1018,7 +1036,7 @@
       const elVer = document.getElementById("hdr-version");
       const elUpd = document.getElementById("hdr-updated");
       const elCor = document.getElementById("hdr-corte-diario");
-      if (elVer) elVer.textContent = (data.version || "OPM v6.5").split("·")[0].trim();
+      if (elVer) elVer.textContent = (data.version || "OPM v6.9").split("·")[0].trim();
       if (elUpd) elUpd.textContent = data.updated_at || "N/D";
       if (elCor) elCor.textContent = data.ultimo_corte_diario || "N/D";
 
@@ -1070,7 +1088,7 @@
     }
 
     // ========================================================================
-    // 2. SECCIÓN 9: RESERVAS INTERNACIONALES (BRUTAS, NETAS FMI, COMPOSICIÓN)
+    // 2. SECCIÓN 9: RESERVAS INTERNACIONALES Y ESTADO CONTABLE BCRA
     // ========================================================================
     function renderReservasDiariasChart(diario, ultimosDias) {
       const canvas = getCanvas("chart-reservas-diarias");
@@ -1182,6 +1200,70 @@
       });
     }
 
+    function renderEstadoContableBCRA(panel) {
+      const box = document.getElementById("estado-contable-bcra-box");
+      if (!box || !panel || !panel.estado_contable) return;
+      const ec = panel.estado_contable;
+
+      const fila = (r) => `
+        <tr>
+          <td>
+            <strong>${r.rubro}</strong>
+            <span class="opm-nota-celda">${r.nota || ""}</span>
+          </td>
+          <td class="opm-num">US$ ${fmtNum(r.valor_musd, 0)} M</td>
+          <td class="opm-num">$ ${fmtNum(r.valor_mill_ars, 0)} M</td>
+          <td class="opm-num">${r.participacion_pct != null ? fmtNum(r.participacion_pct, 1) + "%" : "—"}</td>
+        </tr>
+      `;
+
+      box.innerHTML = `
+        <div class="opm-subpanel">
+          <div class="opm-subpanel-title">
+            <span>${ec.titulo}</span>
+            <span class="opm-badge">Corte: ${ec.fecha_corte || "N/D"} · TC ref.: $${fmtNum(ec.tc_valuacion, 2)}/USD</span>
+          </div>
+          <div class="opm-table-wrap">
+            <table class="opm-table">
+              <thead>
+                <tr>
+                  <th>Rubro Patrimonial</th>
+                  <th class="opm-num">Mill. USD</th>
+                  <th class="opm-num">Mill. ARS</th>
+                  <th class="opm-num">Part. %</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="fila-grupo"><td colspan="4">Activo</td></tr>
+                ${(ec.activo || []).map(fila).join("")}
+                <tr class="fila-total">
+                  <td>TOTAL ACTIVO</td>
+                  <td class="opm-num">US$ ${fmtNum(ec.activo_total_musd, 0)} M</td>
+                  <td class="opm-num">$ ${fmtNum(ec.activo_total_mill_ars, 0)} M</td>
+                  <td class="opm-num">100,0%</td>
+                </tr>
+                <tr class="fila-grupo"><td colspan="4">Pasivo</td></tr>
+                ${(ec.pasivo || []).map(fila).join("")}
+                <tr class="fila-total">
+                  <td>TOTAL PASIVO</td>
+                  <td class="opm-num">US$ ${fmtNum(ec.pasivo_total_musd, 0)} M</td>
+                  <td class="opm-num">$ ${fmtNum(ec.pasivo_total_mill_ars, 0)} M</td>
+                  <td class="opm-num">100,0%</td>
+                </tr>
+                <tr class="fila-total">
+                  <td>PATRIMONIO NETO (Activo − Pasivo)</td>
+                  <td class="opm-num">US$ ${fmtNum(ec.patrimonio_neto_musd, 0)} M</td>
+                  <td class="opm-num">$ ${fmtNum(ec.patrimonio_neto_mill_ars, 0)} M</td>
+                  <td class="opm-num">—</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="opm-nota-celda" style="margin-top: 0.65rem;">${ec.nota_contable || ""}</p>
+        </div>
+      `;
+    }
+
     function renderModuloReservas(data) {
       const panel = data.reservas_panel;
       if (!panel) return;
@@ -1190,22 +1272,28 @@
       const badgeCont = document.getElementById("badge-res-contable");
       if (badgeDiario) badgeDiario.textContent = `Corte diario: ${panel.corte_diario || "N/D"}`;
       if (badgeCont) {
-        badgeCont.textContent = `Balance BCRA: ${panel.corte_contable || "N/D"} (${panel.fuente_contable || "BCRA"})`;
+        badgeCont.textContent = `Estado Contable: ${panel.corte_contable || "N/D"} (${panel.fuente_contable || "BCRA"})`;
       }
 
       const res = panel.resumen || {};
       const elBrutas = document.getElementById("kpi-res-brutas");
       const elEnc = document.getElementById("kpi-res-encajes");
+      const elEncMeta = document.getElementById("kpi-res-encajes-meta");
       const elNetaEnc = document.getElementById("kpi-res-neta-enc");
       const elNetaFmi = document.getElementById("kpi-res-neta-fmi");
+      const elSuperNetas = document.getElementById("kpi-res-super-netas");
+
+      const encajesVal = res.encajes_usd_t3_musd ?? res.encajes_usd_musd;
 
       if (elBrutas) {
         elBrutas.textContent =
           res.reservas_brutas_musd != null ? `US$ ${fmtNum(res.reservas_brutas_musd, 0)} M` : "N/D";
       }
       if (elEnc) {
-        elEnc.textContent =
-          res.encajes_usd_musd != null ? `US$ ${fmtNum(res.encajes_usd_musd, 0)} M` : "N/D";
+        elEnc.textContent = encajesVal != null ? `US$ ${fmtNum(encajesVal, 0)} M` : "N/D";
+      }
+      if (elEncMeta && panel.corte_encajes_t3) {
+        elEncMeta.textContent = `Ctas. ctes. USD · Corte ${panel.corte_encajes_t3}`;
       }
       if (elNetaEnc) {
         elNetaEnc.textContent =
@@ -1220,6 +1308,13 @@
             ? `US$ ${fmtNum(res.reservas_netas_fmi_musd, 0)} M`
             : "N/D";
         aplicarClaseSigno(elNetaFmi, res.reservas_netas_fmi_musd);
+      }
+      if (elSuperNetas) {
+        elSuperNetas.textContent =
+          res.reservas_super_netas_musd != null
+            ? `US$ ${fmtNum(res.reservas_super_netas_musd, 0)} M`
+            : "N/D";
+        aplicarClaseSigno(elSuperNetas, res.reservas_super_netas_musd);
       }
 
       renderReservasDiariasChart(data.diario || [], _resDiasFiltro);
@@ -1270,73 +1365,13 @@
         }
       }
 
+      renderEstadoContableBCRA(panel);
+
       const elMet = document.getElementById("txt-res-metodologia");
       if (elMet && panel.metodologia) {
         elMet.innerHTML = `<strong>Criterio contable:</strong> ${panel.metodologia}`;
       }
     }
-    function renderEstadoContableBCRA(panel) {
-  const box = document.getElementById("estado-contable-bcra-box");
-  if (!box || !panel || !panel.estado_contable) return;
-  const ec = panel.estado_contable;
-  const fmtUSD = (v) => (v == null ? "N/D" : `US$ ${Number(v).toLocaleString("es-AR", { maximumFractionDigits: 0 })} M`);
-  const fmtARS = (v) => (v == null ? "N/D" : `$ ${Number(v).toLocaleString("es-AR", { maximumFractionDigits: 0 })} M`);
-
-  const fila = (r) => `
-    <tr>
-      <td><strong>${r.rubro}</strong><br><small style="opacity:0.75;">${r.nota || ""}</small></td>
-      <td style="text-align:right; white-space:nowrap;">${fmtUSD(r.valor_musd)}</td>
-      <td style="text-align:right; white-space:nowrap;">${fmtARS(r.valor_mill_ars)}</td>
-      <td style="text-align:right;">${r.participacion_pct != null ? r.participacion_pct.toFixed(1) + "%" : "—"}</td>
-    </tr>`;
-
-  box.innerHTML = `
-    <div style="border: 1px solid rgba(148,163,184,0.25); border-radius: 10px; padding: 1rem 1.25rem;">
-      <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.75rem;">
-        <h4 style="margin:0;">${ec.titulo}</h4>
-        <small style="opacity:0.8;">Corte: <strong>${ec.fecha_corte}</strong> · TC ref.: $${Number(ec.tc_valuacion).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/USD</small>
-      </div>
-      <div style="overflow-x:auto;">
-        <table style="width:100%; border-collapse:collapse; font-size:0.88rem;">
-          <thead>
-            <tr style="border-bottom:1px solid rgba(148,163,184,0.3); text-align:left;">
-              <th style="padding:0.45rem 0;">Rubro Patrimonial</th>
-              <th style="padding:0.45rem 0; text-align:right;">Mill. USD</th>
-              <th style="padding:0.45rem 0; text-align:right;">Mill. ARS</th>
-              <th style="padding:0.45rem 0; text-align:right;">%</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr><td colspan="4" style="padding:0.5rem 0 0.2rem; font-weight:700; opacity:0.85;">ACTIVO</td></tr>
-            ${(ec.activo || []).map(fila).join("")}
-            <tr style="border-top:1px solid rgba(148,163,184,0.3); font-weight:700;">
-              <td style="padding:0.45rem 0;">TOTAL ACTIVO</td>
-              <td style="text-align:right;">${fmtUSD(ec.activo_total_musd)}</td>
-              <td style="text-align:right;">${fmtARS(ec.activo_total_mill_ars)}</td>
-              <td style="text-align:right;">100,0%</td>
-            </tr>
-            <tr><td colspan="4" style="padding:0.75rem 0 0.2rem; font-weight:700; opacity:0.85;">PASIVO</td></tr>
-            ${(ec.pasivo || []).map(fila).join("")}
-            <tr style="border-top:1px solid rgba(148,163,184,0.3); font-weight:700;">
-              <td style="padding:0.45rem 0;">TOTAL PASIVO</td>
-              <td style="text-align:right;">${fmtUSD(ec.pasivo_total_musd)}</td>
-              <td style="text-align:right;">${fmtARS(ec.pasivo_total_mill_ars)}</td>
-              <td style="text-align:right;">100,0%</td>
-            </tr>
-            <tr style="border-top:2px solid rgba(148,163,184,0.45); font-weight:700;">
-              <td style="padding:0.55rem 0;">PATRIMONIO NETO (Activo - Pasivo)</td>
-              <td style="text-align:right;">${fmtUSD(ec.patrimonio_neto_musd)}</td>
-              <td style="text-align:right;">${fmtARS(ec.patrimonio_neto_mill_ars)}</td>
-              <td style="text-align:right;">—</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p style="margin:0.65rem 0 0; font-size:0.8rem; opacity:0.8;">${ec.nota_contable}</p>
-    </div>`;
-}
-// Invocar dentro de la función que carga opm_tablero.json:
-// renderEstadoContableBCRA(data.reservas_panel);
 
     // ========================================================================
     // 3. SECCIÓN 10: TASA DE INTERÉS REAL (FISHER)
@@ -1479,7 +1514,6 @@
       const diario = Array.isArray(data.diario) ? data.diario : [];
       const mensual = Array.isArray(data.mensual) ? data.mensual : [];
 
-      // Tomar últimos ~380 registros hábiles para agilidad visual en series diarias
       const dRec = diario.length > 380 ? diario.slice(-380) : diario;
       const dLabels = dRec.map((r) => r.fecha);
 
@@ -1967,7 +2001,7 @@
           const banner = document.getElementById("opm-error-banner");
           if (banner) {
             banner.style.display = "block";
-            banner.innerHTML = `<strong>No se pudo cargar <code>opm_tablero.json</code>:</strong> ${err.message}. Verificá que el workflow de GitHub Actions haya ejecutado <code>etl_opm.py</code> (v6.5) y que el archivo JSON esté en la raíz del repositorio.`;
+            banner.innerHTML = `<strong>No se pudo cargar <code>opm_tablero.json</code>:</strong> ${err.message}. Verificá que el workflow de GitHub Actions haya ejecutado <code>etl_opm.py</code> (v6.9) y que el archivo JSON esté en la raíz del repositorio.`;
           }
         });
     });
