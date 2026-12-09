@@ -20,6 +20,7 @@
     }
 
     * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
 
     body {
       margin: 0;
@@ -33,7 +34,7 @@
     header {
       background: #0f172a;
       color: #f8fafc;
-      padding: 22px 24px 18px;
+      padding: 20px 24px 16px;
       border-bottom: 3px solid var(--teal);
     }
 
@@ -41,7 +42,7 @@
 
     header h1 {
       margin: 0 0 4px 0;
-      font-size: 1.5rem;
+      font-size: 1.48rem;
       font-weight: 700;
       letter-spacing: -0.015em;
     }
@@ -73,6 +74,31 @@
       border-color: #10b981;
       color: #d1fae5;
       font-weight: 700;
+    }
+
+    .quick-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .quick-nav a {
+      color: #cbd5e1;
+      text-decoration: none;
+      font-size: 0.75rem;
+      padding: 3px 8px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .quick-nav a:hover {
+      background: var(--teal);
+      color: #fff;
+      border-color: var(--teal);
     }
 
     main { padding: 20px 16px 56px; }
@@ -117,7 +143,6 @@
     }
     .btn:hover { background: #1e40af; }
 
-    /* MATRIZ DE 9 INDICADORES (3x3) */
     .matrix-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -136,9 +161,14 @@
       display: flex;
       flex-direction: column;
       justify-content: space-between;
+      scroll-margin-top: 16px;
     }
 
     .ind-card.daily { border-top-color: var(--teal); }
+    .ind-card:target, .chart-card:target {
+      outline: 2px solid var(--teal);
+      box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.14);
+    }
 
     .ind-top {
       display: flex;
@@ -190,7 +220,6 @@
       padding-top: 6px;
     }
 
-    /* SECCIÓN DE GRÁFICOS (1 POR INDICADOR) */
     .section-title {
       margin: 26px 0 14px;
       padding-bottom: 6px;
@@ -213,6 +242,7 @@
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 16px 18px;
+      scroll-margin-top: 16px;
     }
 
     .chart-head {
@@ -248,7 +278,6 @@
       color: var(--muted);
     }
 
-    /* TABLA METODOLÓGICA DE LOS 9 INDICADORES */
     table {
       width: 100%;
       border-collapse: collapse;
@@ -276,6 +305,17 @@
         <span class="pill pill-live" id="meta-corte">Último dato diario BCRA: cargando...</span>
         <span class="pill" id="meta-updated">Actualizado: cargando...</span>
       </div>
+      <nav class="quick-nav" aria-label="Acceso rápido a indicadores">
+        <a href="#sec-1">1. Inflación</a>
+        <a href="#sec-2">2. Tasa de referencia</a>
+        <a href="#sec-3">3. Oferta monetaria</a>
+        <a href="#sec-4">4. Tipo de cambio</a>
+        <a href="#sec-5">5. Crédito bancario</a>
+        <a href="#sec-6">6. Actividad económica</a>
+        <a href="#sec-7">7. Expectativas REM</a>
+        <a href="#sec-8">8. Tasas de mercado</a>
+        <a href="#sec-9">9. Reservas internacionales</a>
+      </nav>
     </div>
   </header>
 
@@ -298,14 +338,11 @@
       </div>
     </div>
 
-    <!-- MATRIZ EJECUTIVA DE LOS 9 INDICADORES -->
     <section class="matrix-grid" id="matrix-9"></section>
 
-    <!-- SERIES EMPÍRICAS POR INDICADOR -->
     <h2 class="section-title">Series Históricas y Corte Reciente por Indicador</h2>
     <section class="charts-grid">
-      <!-- 1. INFLACIÓN -->
-      <div class="chart-card">
+      <div class="chart-card" id="chart-sec-1">
         <div class="chart-head">
           <h3>1. Inflación · IPC Nivel General y Núcleo (% m/m e % i.a.)</h3>
           <span class="chart-date-tag" id="tag-1">Mensual</span>
@@ -314,28 +351,25 @@
         <div class="chart-note">Variación mensual (% m/m, eje izq.) e interanual (% i.a., eje der.). Fuente: INDEC.</div>
       </div>
 
-      <!-- 2. TASA DE REFERENCIA -->
-      <div class="chart-card">
+      <div class="chart-card" id="chart-sec-2">
         <div class="chart-head">
           <h3>2. Tasa de Interés de Referencia · Política Monetaria y TAMAR (% TNA)</h3>
           <span class="chart-date-tag" id="tag-2">Diaria</span>
         </div>
         <div class="chart-wrap"><canvas id="c-referencia"></canvas></div>
-        <div class="chart-note">Instrumento rector de liquidez del BCRA y tasa mayorista ancla. Fuente: BCRA (frecuencia diaria).</div>
+        <div class="chart-note">Instrumento rector de liquidez del BCRA y tasa mayorista ancla. Fuente: BCRA v4.0 (frecuencia diaria).</div>
       </div>
 
-      <!-- 3. OFERTA MONETARIA -->
-      <div class="chart-card">
+      <div class="chart-card" id="chart-sec-3">
         <div class="chart-head">
           <h3>3. Oferta Monetaria · Base Monetaria y M2 Privado (Millones de $)</h3>
           <span class="chart-date-tag" id="tag-3">Diaria</span>
         </div>
         <div class="chart-wrap"><canvas id="c-oferta"></canvas></div>
-        <div class="chart-note">Saldos diarios en millones de pesos (eje izq.) y expansión interanual de M2 (% i.a., eje der.). Fuente: BCRA.</div>
+        <div class="chart-note">Saldos diarios en millones de pesos (eje izq.) y expansión interanual de M2 (% i.a., eje der.). Fuente: BCRA v4.0.</div>
       </div>
 
-      <!-- 4. TIPO DE CAMBIO -->
-      <div class="chart-card">
+      <div class="chart-card" id="chart-sec-4">
         <div class="chart-head">
           <h3>4. Tipo de Cambio · Mayorista (Com. A 3500), Dólar CCL y Brecha (%)</h3>
           <span class="chart-date-tag" id="tag-4">Diaria</span>
@@ -344,18 +378,16 @@
         <div class="chart-note">Cotizaciones diarias en $/USD (eje izq.) y brecha cambiaria (% sobre oficial, eje der.). Fuente: BCRA / Mercado.</div>
       </div>
 
-      <!-- 5. CRÉDITO BANCARIO -->
-      <div class="chart-card">
+      <div class="chart-card" id="chart-sec-5">
         <div class="chart-head">
           <h3>5. Crédito Bancario · Préstamos al Sector Privado ($ y USD)</h3>
           <span class="chart-date-tag" id="tag-5">Diaria</span>
         </div>
         <div class="chart-wrap"><canvas id="c-credito"></canvas></div>
-        <div class="chart-note">Stock diario de financiamiento en pesos (mill. $, eje izq.) y moneda extranjera (mill. USD, eje der.). Fuente: BCRA.</div>
+        <div class="chart-note">Stock diario de financiamiento en pesos (mill. $, eje izq.) y moneda extranjera (mill. USD, eje der.). Fuente: BCRA v4.0.</div>
       </div>
 
-      <!-- 6. ACTIVIDAD ECONÓMICA -->
-      <div class="chart-card">
+      <div class="chart-card" id="chart-sec-6">
         <div class="chart-head">
           <h3>6. Actividad Económica · EMAE Nivel General e Interanual</h3>
           <span class="chart-date-tag" id="tag-6">Mensual</span>
@@ -364,8 +396,7 @@
         <div class="chart-note">Índice mensual de actividad económica (base 2004=100, eje izq.) y variación % i.a. (eje der.). Fuente: INDEC.</div>
       </div>
 
-      <!-- 7. EXPECTATIVAS DE INFLACIÓN -->
-      <div class="chart-card">
+      <div class="chart-card" id="chart-sec-7">
         <div class="chart-head">
           <h3>7. Expectativas de Inflación · Mediana REM BCRA vs. IPC</h3>
           <span class="chart-date-tag" id="tag-7">Mensual</span>
@@ -374,28 +405,25 @@
         <div class="chart-note">Expectativa REM para próximo mes (% m/m, eje izq.) y próximos 12 meses (% i.a., eje der.). Fuente: BCRA.</div>
       </div>
 
-      <!-- 8. TASAS DE MERCADO -->
-      <div class="chart-card">
+      <div class="chart-card" id="chart-sec-8">
         <div class="chart-head">
           <h3>8. Tasas de Mercado · Depósitos (BADLAR/TAMAR) y Préstamos (% TNA)</h3>
           <span class="chart-date-tag" id="tag-8">Diaria</span>
         </div>
         <div class="chart-wrap"><canvas id="c-tasas-mkt"></canvas></div>
-        <div class="chart-note">Transmisión diaria a tasas pasivas de plazo fijo mayorista y activas de adelantos en cuenta corriente. Fuente: BCRA.</div>
+        <div class="chart-note">Transmisión diaria a tasas pasivas de plazo fijo mayorista y activas de adelantos en cuenta corriente. Fuente: BCRA v4.0.</div>
       </div>
 
-      <!-- 9. RESERVAS INTERNACIONALES -->
-      <div class="chart-card" style="grid-column: 1 / -1;">
+      <div class="chart-card" id="chart-sec-9" style="grid-column: 1 / -1;">
         <div class="chart-head">
           <h3>9. Reservas Internacionales · Reservas Brutas vs. Netas de Encajes USD (Millones de USD)</h3>
           <span class="chart-date-tag" id="tag-9">Diaria</span>
         </div>
         <div class="chart-wrap"><canvas id="c-reservas"></canvas></div>
-        <div class="chart-note">Activos externos diarios del BCRA: Reservas Brutas (id=1) y deducción de encajes bancarios en moneda extranjera (id=18). Fuente: BCRA.</div>
+        <div class="chart-note">Activos externos diarios del BCRA: Reservas Brutas y deducción de encajes bancarios en moneda extranjera. Fuente: BCRA v4.0.</div>
       </div>
     </section>
 
-    <!-- TABLA DE REFERENCIA CONCEPTUAL Y EMPÍRICA -->
     <h2 class="section-title">Marco Conceptual y Último Corte Observado</h2>
     <div style="overflow-x:auto;">
       <table>
@@ -407,6 +435,7 @@
             <th>Frecuencia</th>
             <th>Último Dato</th>
             <th>Fecha Oficial</th>
+            <th>Fuente</th>
           </tr>
         </thead>
         <tbody id="tbody-marco"></tbody>
@@ -471,11 +500,12 @@
     function renderMatriz() {
       const list = payload.indicadores_9 || [];
       document.getElementById("matrix-9").innerHTML = list
-        .map((ind) => {
+        .map((ind, idx) => {
           const isDaily = ind.frecuencia === "Diaria";
           const dec = ind.unidad.includes("mill.") ? 0 : 2;
+          const secId = ind.sec || `sec-${idx + 1}`;
           return `
-            <div class="ind-card ${isDaily ? "daily" : ""}">
+            <div class="ind-card ${isDaily ? "daily" : ""}" id="${secId}">
               <div>
                 <div class="ind-top">
                   <span class="ind-name">${ind.nombre}</span>
@@ -501,10 +531,16 @@
               <td>${ind.frecuencia}</td>
               <td><strong>${ind.valor !== null ? `${fmtNum(ind.valor, dec)} ${ind.unidad}` : "N/D"}</strong></td>
               <td><strong>${fmtFecha(ind.fecha)}</strong></td>
+              <td style="font-size:0.75rem; color:#475569;">${ind.fuente_id || "Oficial"}</td>
             </tr>
           `;
         })
         .join("");
+
+      if (window.location.hash) {
+        const target = document.querySelector(window.location.hash);
+        if (target) target.scrollIntoView({ behavior: "smooth" });
+      }
     }
 
     function renderGraficos() {
@@ -520,7 +556,6 @@
       [2, 3, 4, 5, 8, 9].forEach((n) => (document.getElementById(`tag-${n}`).textContent = `Diaria · últ. ${ultD}`));
       [1, 6, 7].forEach((n) => (document.getElementById(`tag-${n}`).textContent = `Mensual · últ. ${ultM}`));
 
-      // 1. Inflación
       draw("c-inflacion", {
         type: "line",
         data: {
@@ -534,7 +569,6 @@
         options: opts(true, true, true),
       });
 
-      // 2. Tasa de referencia
       draw("c-referencia", {
         type: "line",
         data: {
@@ -547,7 +581,6 @@
         options: opts(true, false),
       });
 
-      // 3. Oferta monetaria
       draw("c-oferta", {
         type: "line",
         data: {
@@ -561,7 +594,6 @@
         options: opts(false, true, true),
       });
 
-      // 4. Tipo de cambio
       draw("c-cambiario", {
         type: "line",
         data: {
@@ -575,7 +607,6 @@
         options: opts(false, true, true),
       });
 
-      // 5. Crédito bancario
       draw("c-credito", {
         type: "line",
         data: {
@@ -588,7 +619,6 @@
         options: opts(false, true, false),
       });
 
-      // 6. Actividad económica
       draw("c-actividad", {
         type: "line",
         data: {
@@ -601,7 +631,6 @@
         options: opts(false, true, true),
       });
 
-      // 7. Expectativas de inflación
       draw("c-expectativas", {
         type: "line",
         data: {
@@ -615,7 +644,6 @@
         options: opts(true, true, true),
       });
 
-      // 8. Tasas de mercado
       draw("c-tasas-mkt", {
         type: "line",
         data: {
@@ -629,7 +657,6 @@
         options: opts(true, false),
       });
 
-      // 9. Reservas internacionales
       draw("c-reservas", {
         type: "line",
         data: {
@@ -655,7 +682,7 @@
     }
 
     async function init() {
-      const res = await fetch("opm_tablero.json", { cache: "no-store" });
+      const res = await fetch(`opm_tablero.json?t=${Date.now()}`, { cache: "no-store" });
       payload = await res.json();
 
       document.getElementById("meta-corte").textContent =
