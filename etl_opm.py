@@ -9,7 +9,6 @@ import sys
 import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import quote
 
 import numpy as np
 import pandas as pd
@@ -27,24 +26,37 @@ logging.basicConfig(
 )
 log = logging.getLogger("opm_etl")
 
-VERSION = "OPM v6.4 · Arquitectura Multi-Capa + Tasa Real Fisher (BCRA v4.0 + INDEC + ArgentinaDatos)"
+VERSION = "OPM v6.5 · Multi-Capa + Tasa Real Fisher + Balance Reservas FMI (BCRA v4.0 + INDEC + ArgentinaDatos)"
 FECHA_INICIO = "2021-01-01"
 OUTPUT_JSON = Path("opm_tablero.json")
 
 MESES_ES = {
     "enero": 1,
+    "ene": 1,
     "febrero": 2,
+    "feb": 2,
     "marzo": 3,
+    "mar": 3,
     "abril": 4,
+    "abr": 4,
     "mayo": 5,
+    "may": 5,
     "junio": 6,
+    "jun": 6,
     "julio": 7,
+    "jul": 7,
     "agosto": 8,
+    "ago": 8,
     "septiembre": 9,
     "setiembre": 9,
+    "sep": 9,
+    "set": 9,
     "octubre": 10,
+    "oct": 10,
     "noviembre": 11,
+    "nov": 11,
     "diciembre": 12,
+    "dic": 12,
 }
 
 
@@ -83,7 +95,7 @@ def crear_sesion_bcra() -> requests.Session:
     s.headers.update(
         {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-            "Accept": "application/json, text/plain, */*",
+            "Accept": "application/json, text/plain, application/vnd.ms-excel, */*",
             "Accept-Language": "es-AR,es;q=0.9",
         }
     )
@@ -167,6 +179,22 @@ def _ultimo_par(s: pd.Series) -> tuple[str | None, float | None]:
     if s_clean.empty:
         return None, None
     return s_clean.index.max().strftime("%Y-%m-%d"), float(s_clean.iloc[-1])
+
+
+def _leer_excel_bytes(raw_bytes: bytes) -> dict[str, pd.DataFrame]:
+    is_xlsx = raw_bytes[:2] == b"PK"
+    if not is_xlsx:
+        try:
+            import xlrd  # noqa: F401
+        except ImportError:
+            log.info("[Excel] Instalando xlrd para lectura de cuadros oficiales .xls...")
+            subprocess.run([sys.executable, "-m", "pip", "install", "-q", "xlrd"], check=False)
+
+    engine = "openpyxl" if is_xlsx else "xlrd"
+    try:
+        return pd.read_excel(io.BytesIO(raw_bytes), sheet_name=None, header=None, engine=engine)
+    except Exception:
+        return pd.read_excel(io.BytesIO(raw_bytes), sheet_name=None, header=None)
 
 
 # ==============================================================================
@@ -332,28 +360,7 @@ def fetch_datos_gob_id(sid: str, desde: str = FECHA_INICIO) -> pd.Series:
     return pd.Series(dtype=float)
 
 
-def _leer_excel_bytes(raw_bytes: bytes) -> dict[str, pd.DataFrame]:
-    """Lee un archivo Excel (.xls BIFF8 o .xlsx) asegurando el motor adecuado."""
-    is_xlsx = raw_bytes[:2] == b"PK"
-    if not is_xlsx:
-        try:
-            import xlrd  # noqa: F401
-        except ImportError:
-            log.info("[INDEC Excel] Instalando xlrd para lectura de cuadros oficiales .xls...")
-            subprocess.run([sys.executable, "-m", "pip", "install", "-q", "xlrd"], check=False)
-
-    engine = "openpyxl" if is_xlsx else "xlrd"
-    try:
-        return pd.read_excel(io.BytesIO(raw_bytes), sheet_name=None, header=None, engine=engine)
-    except Exception:
-        return pd.read_excel(io.BytesIO(raw_bytes), sheet_name=None, header=None)
-
-
 def fetch_indec_emae_oficial(desde: str = FECHA_INICIO) -> tuple[pd.Series, pd.Series, str]:
-    """
-    Descarga directamente la serie histórica oficial del EMAE (base 2004=100)
-    desde el servidor de cuadros estadísticos del INDEC.
-    """
     urls_indec = [
         "https://www.indec.gob.ar/ftp/cuadros/economia/sh_emae_mensual_base2004.xls",
         "http://www.indec.gob.ar/ftp/cuadros/economia/sh_emae_mensual_base2004.xls",
@@ -364,7 +371,6 @@ def fetch_indec_emae_oficial(desde: str = FECHA_INICIO) -> tuple[pd.Series, pd.S
         try:
             r = SESSION_WEB.get(url, timeout=25, verify=False)
             if r.status_code != 200 or len(r.content) < 4096:
-                log.warning(f"[INDEC EMAE] {url} respondió HTTP {r.status_code} ({len(r.content)} bytes)")
                 continue
 
             sheets = _leer_excel_bytes(r.content)
@@ -627,7 +633,331 @@ def obtener_series_rem(catalogo_bcra: list[dict], desde: str = FECHA_INICIO) -> 
 
 
 # ==============================================================================
-# 5. PIPELINE PRINCIPAL DE LOS INDICADORES CANÓNICOS
+# 5. MÓDULO CONTABLE DE RESERVAS INTERNACIONALES (CRITERIO FMI + COMPOSICIÓN)
+# ==============================================================================
+
+def _parse_balance_bcra_excel() -> dict:
+    """
+    Descarga el Balance histórico/mensual oficial del BCRA (balbcrhis.xls / balser.xls),
+    recorre tanto el bloque de Activo como el bloque de Pasivo ('conclusión'),
+    y extrae las partidas del último cierre disponible en miles de pesos.
+    """
+    urls_bal = [
+        "https://www.bcra.gob.ar/archivos/Pdfs/PublicacionesEstadisticas/balbcrhis.xls",
+        "https://www.bcra.gob.ar/archivos/Pdfs/estadisticas/balser.xls",
+        "http://www.bcra.gob.ar/archivos/Pdfs/PublicacionesEstadisticas/balbcrhis.xls",
+    ]
+
+    for url in urls_bal:
+        try:
+            r = SESSION_BCRA.get(url, timeout=25, verify=False)
+            if r.status_code != 200 or len(r.content) < 4096:
+                continue
+
+            sheets = _leer_excel_bytes(r.content)
+            for sheet_name, df_raw in sheets.items():
+                if df_raw is None or df_raw.empty or df_raw.shape[1] < 5:
+                    continue
+
+                # Detectar bloques horizontales dentro de la hoja (Activo vs. Pasivo conclusión)
+                block_starts = [0]
+                for r_idx in range(1, len(df_raw)):
+                    row_txt = _norm(" ".join(str(x) for x in df_raw.iloc[r_idx, :4].tolist() if pd.notna(x)))
+                    if "balance del banco central" in row_txt or "conclusion" in row_txt:
+                        block_starts.append(r_idx)
+                block_starts.append(len(df_raw))
+
+                registros_por_periodo: dict[pd.Timestamp, dict[str, float]] = {}
+
+                for b_i in range(len(block_starts) - 1):
+                    r_ini = block_starts[b_i]
+                    r_fin = block_starts[b_i + 1]
+                    df_blk = df_raw.iloc[r_ini:r_fin].reset_index(drop=True)
+
+                    cur_year: int | None = None
+                    data_rows: list[tuple[pd.Timestamp, int, dict[int, float]]] = []
+
+                    for r_idx in range(len(df_blk)):
+                        row_vals = df_blk.iloc[r_idx].tolist()
+                        found_month: int | None = None
+                        found_mcol: int | None = None
+
+                        for c_idx in range(min(4, len(row_vals))):
+                            cell = row_vals[c_idx]
+                            if cell is None or (isinstance(cell, float) and np.isnan(cell)):
+                                continue
+                            if isinstance(cell, (pd.Timestamp, datetime)):
+                                dt_cell = pd.to_datetime(cell)
+                                found_month = dt_cell.month
+                                cur_year = dt_cell.year
+                                found_mcol = c_idx
+                                break
+                            txt = _norm(str(cell)).replace("*", "").strip()
+                            if txt in MESES_ES:
+                                found_month = MESES_ES[txt]
+                                found_mcol = c_idx
+                                break
+
+                        if found_month is None or found_mcol is None:
+                            continue
+
+                        for y_col in range(0, found_mcol + 1):
+                            y_cell = row_vals[y_col]
+                            if y_cell is None or (isinstance(y_cell, float) and np.isnan(y_cell)):
+                                continue
+                            m_year = re.search(r"\b(199\d|20[0-3]\d)\b", str(y_cell))
+                            if m_year:
+                                cur_year = int(m_year.group(1))
+                                break
+
+                        if cur_year is None or cur_year < 2015:
+                            continue
+
+                        dt_per = pd.Timestamp(year=cur_year, month=found_month, day=1)
+                        num_map: dict[int, float] = {}
+                        for c_idx in range(found_mcol + 1, len(row_vals)):
+                            val = pd.to_numeric(row_vals[c_idx], errors="coerce")
+                            if pd.notna(val) and np.isfinite(val):
+                                num_map[c_idx] = float(val)
+
+                        if num_map:
+                            data_rows.append((dt_per, r_idx, num_map))
+
+                    if len(data_rows) < 6:
+                        continue
+
+                    first_dr = data_rows[0][1]
+                    last_dt, _, last_nums = data_rows[-1]
+
+                    # Reconstruir encabezados de cada columna numérica
+                    col_headers: dict[int, str] = {}
+                    for c_idx in last_nums:
+                        parts = []
+                        for hr in range(max(0, first_dr - 8), first_dr):
+                            for hc in range(max(0, c_idx - 1), min(df_blk.shape[1], c_idx + 2)):
+                                vh = df_blk.iat[hr, hc]
+                                if pd.notna(vh):
+                                    parts.append(_norm(str(vh)))
+                        col_headers[c_idx] = " ".join(parts)
+
+                    bucket = registros_por_periodo.setdefault(last_dt, {})
+
+                    for c_idx, val in last_nums.items():
+                        hdr = col_headers.get(c_idx, "")
+                        if "reservas internacionales" in hdr and "total" in hdr and "brutas" not in bucket:
+                            bucket["brutas"] = val
+                        elif re.search(r"\boro\b", hdr) and "oro" not in bucket:
+                            bucket["oro"] = val
+                        elif "divisas" in hdr and "colocaciones" not in hdr and "divisas" not in bucket:
+                            bucket["divisas"] = val
+                        elif "colocaciones" in hdr and "divisas" in hdr and "colocaciones" not in bucket:
+                            bucket["colocaciones"] = val
+                        elif ("aladi" in hdr or "convenios" in hdr) and "aladi" not in bucket:
+                            bucket["aladi"] = val
+                        elif ("cuentas corrientes" in hdr or "efectivo minimo" in hdr) and "extranjera" in hdr and "encajes" not in bucket:
+                            bucket["encajes"] = val
+                        elif ("otras entidades" in hdr or "swap" in hdr) and "oblig_otras_ent" not in bucket:
+                            bucket["oblig_otras_ent"] = val
+                        elif ("asignaciones" in hdr and "deg" in hdr) and "deg" not in bucket:
+                            bucket["deg"] = val
+                        elif ("organismos internacionales" in hdr) and "organismos" not in bucket:
+                            bucket["organismos"] = val
+                        elif ("otros pasivos" in hdr) and "otros_pasivos" not in bucket:
+                            bucket["otros_pasivos"] = val
+
+                if registros_por_periodo:
+                    ultimo_per = max(registros_por_periodo.keys())
+                    datos_ult = registros_por_periodo[ultimo_per]
+                    if datos_ult:
+                        log.info(
+                            f"[Balance BCRA] Cierre contable extraído ({ultimo_per.strftime('%Y-%m')}) desde {url}: {list(datos_ult.keys())}"
+                        )
+                        return {
+                            "periodo": ultimo_per.strftime("%Y-%m"),
+                            "fuente": Path(url).name,
+                            "partidas_ars": datos_ult,
+                        }
+        except Exception as e:
+            log.warning(f"[Balance BCRA] Error leyendo {url}: {e}")
+
+    return {}
+
+
+def construir_panel_reservas(df_d: pd.DataFrame, catalogo_bcra: list[dict]) -> dict:
+    """
+    Construye el módulo completo de Reservas Internacionales:
+      1. Seguimiento diario: Brutas vs. Netas de Encajes (BCRA v4.0)
+      2. Puente contable hasta el Criterio FMI (Balance BCRA + BCRA v4.0)
+      3. Composición del Activo de Reservas (Oro, Divisas, Colocaciones, ALADI/Otros)
+    """
+    f_brutas, v_brutas = _ultimo_par(df_d["reservas_brutas"]) if (not df_d.empty and "reservas_brutas" in df_d.columns) else (None, None)
+    f_enc, v_enc = _ultimo_par(df_d["encajes_usd"]) if (not df_d.empty and "encajes_usd" in df_d.columns) else (None, None)
+    _, v_tc = _ultimo_par(df_d["tc_mayorista"]) if (not df_d.empty and "tc_mayorista" in df_d.columns) else (None, None)
+
+    v_enc_abs = abs(v_enc) if v_enc is not None else None
+    v_neta_enc = (v_brutas - v_enc_abs) if (v_brutas is not None and v_enc_abs is not None) else None
+
+    # Intentar también extraer partidas de composición directamente desde catálogo BCRA v4.0 si existen
+    comp_v4: dict[str, float] = {}
+    if catalogo_bcra:
+        specs_comp = [
+            ("oro", [r"reservas.*oro", r"^oro.*millones"]),
+            ("divisas", [r"reservas.*divisas", r"^divisas.*millones"]),
+            ("colocaciones", [r"colocaciones realizables en divisas"]),
+        ]
+        for k_comp, pats in specs_comp:
+            ids_c, spots_c = resolver_bcra(catalogo_bcra, pats, [], excluir_patron=r"variacion")
+            for bid in ids_c[:2]:
+                s_c = fetch_bcra_serie(bid, spot_item=spots_c.get(bid))
+                if not s_c.empty and float(s_c.iloc[-1]) > 0:
+                    comp_v4[k_comp] = float(s_c.iloc[-1])
+                    break
+
+    bal_info = _parse_balance_bcra_excel()
+    partidas_ars = bal_info.get("partidas_ars", {})
+    periodo_bal = bal_info.get("periodo")
+    fuente_bal = bal_info.get("fuente", "Balance Semanal BCRA")
+
+    # Determinar factor de conversión de miles de pesos a millones de USD
+    tc_cierre = v_tc
+    if periodo_bal and not df_d.empty and "tc_mayorista" in df_d.columns:
+        tc_mes = df_d.loc[df_d.index.strftime("%Y-%m") == periodo_bal, "tc_mayorista"].dropna()
+        if not tc_mes.empty:
+            tc_cierre = float(tc_mes.iloc[-1])
+
+    brutas_ref_bal = v_brutas
+    if periodo_bal and not df_d.empty and "reservas_brutas" in df_d.columns:
+        br_mes = df_d.loc[df_d.index.strftime("%Y-%m") == periodo_bal, "reservas_brutas"].dropna()
+        if not br_mes.empty:
+            brutas_ref_bal = float(br_mes.iloc[-1])
+
+    # Calibración automática de escala (miles de $ vs millones de $)
+    divisor_usd = (1000.0 * tc_cierre) if tc_cierre else None
+    if divisor_usd and "brutas" in partidas_ars and brutas_ref_bal and brutas_ref_bal > 0:
+        ratio_est = partidas_ars["brutas"] / brutas_ref_bal
+        # Si el balance vino en millones de pesos en lugar de miles, ratio_est ~ tc_cierre
+        if abs(ratio_est - tc_cierre) < abs(ratio_est - 1000.0 * tc_cierre):
+            divisor_usd = tc_cierre
+
+    def _to_musd(key: str) -> float | None:
+        if key not in partidas_ars or not divisor_usd or divisor_usd <= 0:
+            return None
+        return abs(float(partidas_ars[key])) / divisor_usd
+
+    # 1. Composición del Activo de Reservas (en millones de USD y %)
+    oro_usd = comp_v4.get("oro") or _to_musd("oro")
+    divisas_usd = comp_v4.get("divisas") or _to_musd("divisas")
+    colocaciones_usd = comp_v4.get("colocaciones") or _to_musd("colocaciones")
+    aladi_usd = _to_musd("aladi")
+
+    brutas_base_comp = brutas_ref_bal or _to_musd("brutas") or v_brutas
+    composicion_activo = []
+    suma_identificada = 0.0
+
+    for label_c, val_c, desc_c in [
+        ("Oro", oro_usd, "Tenencias físicas en bóvedas y colocaciones en el exterior valuadas a mercado"),
+        ("Divisas", divisas_usd, "Billetes y saldos líquidos a la vista en cuentas corresponsales del exterior"),
+        ("Colocaciones realizables en divisas", colocaciones_usd, "Depósitos a plazo e instrumentos líquidos de alta calificación (incluye tramo activado del swap)"),
+        ("Convenios ALADI y otros", aladi_usd, "Saldos netos de compensación regional y otros activos externos computables"),
+    ]:
+        if val_c is not None and val_c > 0:
+            suma_identificada += val_c
+            pct = (val_c / brutas_base_comp * 100.0) if (brutas_base_comp and brutas_base_comp > 0) else None
+            composicion_activo.append(
+                {
+                    "rubro": label_c,
+                    "valor_musd": val_c,
+                    "participacion_pct": pct,
+                    "detalle": desc_c,
+                }
+            )
+
+    if composicion_activo and brutas_base_comp and (brutas_base_comp - suma_identificada) > 150.0 and aladi_usd is None:
+        resto_usd = brutas_base_comp - suma_identificada
+        composicion_activo.append(
+            {
+                "rubro": "Otros activos externos / ALADI",
+                "valor_musd": resto_usd,
+                "participacion_pct": (resto_usd / brutas_base_comp * 100.0),
+                "detalle": "Convenios bilaterales de crédito y partidas residuales del activo externo",
+            }
+        )
+
+    # 2. Puente Contable de Reservas Netas (Criterio FMI)
+    # Partimos del corte contable (o diario vigente si el balance aún no cerró el mes corriente)
+    brutas_puente = brutas_base_comp
+    encajes_puente = _to_musd("encajes") or v_enc_abs
+    swap_otras_ent = _to_musd("oblig_otras_ent")
+    otros_pasivos_fx = _to_musd("otros_pasivos")
+    deg_y_org = sum(x for x in [_to_musd("deg"), _to_musd("organismos")] if x is not None) if (
+        _to_musd("deg") is not None or _to_musd("organismos") is not None
+    ) else None
+
+    # Consolidar líneas bilaterales / swap PBOC
+    swap_total_puente = None
+    if swap_otras_ent is not None or otros_pasivos_fx is not None:
+        swap_total_puente = (swap_otras_ent or 0.0) + (otros_pasivos_fx or 0.0)
+
+    reservas_netas_fmi = None
+    if brutas_puente is not None and encajes_puente is not None:
+        reservas_netas_fmi = brutas_puente - encajes_puente - (swap_total_puente or 0.0) - (deg_y_org or 0.0)
+
+    puente_fmi = [
+        {
+            "concepto": "(+) Reservas Internacionales Brutas",
+            "signo": "+",
+            "valor_musd": brutas_puente,
+            "nota": "Stock total de activos externos registrados en el balance del BCRA",
+        },
+        {
+            "concepto": "(-) Encajes en moneda extranjera",
+            "signo": "-",
+            "valor_musd": -encajes_puente if encajes_puente is not None else None,
+            "nota": "Cuentas corrientes y efectivo mínimo de entidades financieras en USD",
+        },
+        {
+            "concepto": "(-) Swap PBOC y otras líneas bilaterales / repos",
+            "signo": "-",
+            "valor_musd": -swap_total_puente if swap_total_puente is not None else None,
+            "nota": "Obligaciones con otras entidades y pasivos bilaterales en moneda extranjera",
+        },
+        {
+            "concepto": "(-) Asignaciones de DEG y obligaciones con organismos",
+            "signo": "-",
+            "valor_musd": -deg_y_org if deg_y_org is not None else None,
+            "nota": "Pasivos de corto plazo con organismos internacionales y asignaciones DEG (FMI)",
+        },
+        {
+            "concepto": "(=) Reservas Netas (Criterio FMI)",
+            "signo": "=",
+            "valor_musd": reservas_netas_fmi,
+            "nota": "Activos externos propios de libre disponibilidad netos de pasivos exigibles",
+        },
+    ]
+
+    return {
+        "corte_diario": f_brutas,
+        "corte_contable": periodo_bal or (f_brutas[:7] if f_brutas else None),
+        "fuente_contable": fuente_bal,
+        "resumen": {
+            "reservas_brutas_musd": v_brutas,
+            "encajes_usd_musd": v_enc_abs,
+            "reservas_netas_encajes_musd": v_neta_enc,
+            "reservas_netas_fmi_musd": reservas_netas_fmi,
+        },
+        "puente_fmi": puente_fmi,
+        "composicion_activo": composicion_activo,
+        "metodologia": (
+            "Las reservas brutas y los encajes en moneda extranjera se actualizan diariamente vía BCRA v4.0. "
+            "La composición del activo y los pasivos descontados bajo el criterio FMI (swap de monedas con el PBOC, "
+            "líneas bilaterales, asignaciones de DEG y obligaciones con organismos) se extraen del último cierre "
+            "del Balance del BCRA valuados al Tipo de Cambio Mayorista (Com. A 3500)."
+        ),
+    }
+
+
+# ==============================================================================
+# 6. PIPELINE PRINCIPAL DE LOS INDICADORES CANÓNICOS
 # ==============================================================================
 
 def build_observatorio():
@@ -858,7 +1188,7 @@ def build_observatorio():
         "estado": "ok" if v_ipc_chk is not None else "pendiente",
     }
 
-    # B.2 Actividad Económica (Nivel 1: INDEC Excel oficial directo; Nivel 2: Datos Gob; Nivel 3: BCRA v4)
+    # B.2 Actividad Económica (EMAE base 2004=100)
     s_emae, s_emae_des, fuente_emae_id = fetch_indec_emae_oficial()
 
     if s_emae.empty:
@@ -989,7 +1319,21 @@ def build_observatorio():
         "estado": "ok" if v_tr_chk is not None else "pendiente",
     }
 
-    # --- C. RESUMEN EJECUTIVO DE LOS INDICADORES CANÓNICOS ---
+    # --- C. PANEL CONTABLE DE RESERVAS INTERNACIONALES (CRITERIO FMI + COMPOSICIÓN) ---
+    reservas_panel = construir_panel_reservas(df_d, catalogo)
+    v_res_fmi = reservas_panel["resumen"].get("reservas_netas_fmi_musd")
+    fuentes_detalle["reservas_netas_fmi"] = {
+        "nombre": "Reservas Internacionales Netas (Criterio FMI)",
+        "organismo": "OPM / Balance BCRA",
+        "frecuencia": "Mensual / Semanal",
+        "id": reservas_panel.get("fuente_contable", "Balance BCRA"),
+        "unidad": "mill. USD",
+        "ultima_fecha": reservas_panel.get("corte_contable"),
+        "ultimo_valor": v_res_fmi,
+        "estado": "ok" if v_res_fmi is not None else "pendiente",
+    }
+
+    # --- D. RESUMEN EJECUTIVO DE LOS INDICADORES CANÓNICOS ---
     def _ult_d(col):
         if df_d.empty or col not in df_d.columns:
             return None, None
@@ -1044,6 +1388,13 @@ def build_observatorio():
         sec_tr = f"Ex-Post últ. IPC: {v_tr_post:+.2f}% m/m · TEA: {v_tea_ref:.1f}%"
     else:
         sec_tr = "Ecuación de Fisher (BCRA / INDEC)"
+
+    if v_res_fmi is not None:
+        sec_res = f"Netas FMI: US$ {v_res_fmi:,.0f} mill."
+    elif v_res_net is not None:
+        sec_res = f"Netas encajes: US$ {v_res_net:,.0f} mill."
+    else:
+        sec_res = "BCRA"
 
     indicadores_9 = [
         {
@@ -1154,13 +1505,13 @@ def build_observatorio():
             "id": "reservas_internacionales",
             "sec": "sec-9",
             "nombre": "9. Reservas internacionales",
-            "que_mide": "Activos externos disponibles del Banco Central",
+            "que_mide": "Activos externos disponibles del Banco Central (Brutas, Netas FMI y composición)",
             "uso_pm": "Sostienen la estabilidad cambiaria y la capacidad de absorber choques externos.",
             "frecuencia": "Diaria",
             "fecha": f_res,
             "valor": v_res,
             "unidad": "mill. USD",
-            "secundario": f"Netas encajes: US$ {v_res_net:,.0f} mill." if v_res_net is not None else "BCRA",
+            "secundario": sec_res,
             "fuente_id": fuentes_detalle["reservas_brutas"]["id"],
         },
         {
@@ -1192,6 +1543,7 @@ def build_observatorio():
         "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "ultimo_corte_diario": ultimo_corte_diario,
         "indicadores_9": _sanitizar(indicadores_9),
+        "reservas_panel": _sanitizar(reservas_panel),
         "fuentes_detalle": _sanitizar(fuentes_detalle),
         "diario": _sanitizar(df_d_out.to_dict(orient="records")) if not df_d_out.empty else [],
         "mensual": _sanitizar(df_m_out.to_dict(orient="records")),
@@ -1200,7 +1552,7 @@ def build_observatorio():
     with open(OUTPUT_JSON, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
 
-    log.info("=== RESUMEN DE EJECUCIÓN OPM v6.4 ===")
+    log.info("=== RESUMEN DE EJECUCIÓN OPM v6.5 ===")
     for k, info in fuentes_detalle.items():
         log.info(
             f" - {k:<18} | estado={info['estado']:<9} | fecha={str(info['ultima_fecha']):<10} | valor={info['ultimo_valor']} | fuente={info['id']}"
