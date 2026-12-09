@@ -15,7 +15,7 @@ from requests.adapters import HTTPAdapter
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-VERSION = "OPM v5.4 · Matriz Fundacional (Series Canónicas INDEC + Validación REM + BCRA)"
+VERSION = "OPM v6.0 · Matriz Fundacional (BCRA API v4.0 + Datos Argentina + Mercado)"
 FECHA_INICIO = "2021-01-01"
 OUTPUT_JSON = Path("opm_tablero.json")
 
@@ -37,7 +37,7 @@ def crear_sesion() -> requests.Session:
     s = requests.Session()
     s.headers.update(
         {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
             "Accept": "application/json, text/plain, */*",
             "Accept-Language": "es-AR,es;q=0.9",
         }
@@ -83,49 +83,67 @@ def combinar_por_frescura(candidatos: list[tuple[pd.Series, str, str]]) -> tuple
 
 
 # ==============================================================================
-# 1. CONECTORES OFICIALES (BCRA, DATOS ARGENTINA, ARGENTINADATOS)
+# 1. CONECTORES OFICIALES (BCRA v4.0, DATOS ARGENTINA, ARGENTINADATOS)
 # ==============================================================================
 
 def cargar_catalogo_bcra() -> list[dict]:
     for url in [
+        "https://api.bcra.gob.ar/estadisticas/v4.0/Monetarias?Limit=3000",
+        "https://api.bcra.gob.ar/estadisticas/v4.0/monetarias?limit=3000",
         "https://api.bcra.gob.ar/estadisticas/v3.0/monetarias",
-        "https://api.bcra.gob.ar/estadisticas/v2.0/principalesvariables",
     ]:
         try:
-            r = SESSION.get(url, timeout=8, verify=False)
+            r = SESSION.get(url, timeout=15, verify=False)
             if r.status_code == 200:
                 payload = r.json()
                 res = payload.get("results", payload if isinstance(payload, list) else [])
                 if isinstance(res, list) and res:
+                    print(f"[BCRA] Catálogo cargado ({len(res)} variables) desde {url}")
                     return res
-        except Exception:
+        except Exception as e:
+            print(f"[BCRA] Error catálogo {url}: {e}")
             continue
     return []
 
 
-def resolver_bcra(catalogo: list[dict], patrones: list[str], fallback_ids: list[int]) -> tuple[list[int], dict | None]:
+def resolver_bcra(
+    catalogo: list[dict],
+    patrones: list[str],
+    fallback_ids: list[int],
+    excluir_patron: str | None = None,
+) -> tuple[list[int], dict[int, dict]]:
     ids: list[int] = []
-    spot_item: dict | None = None
+    spots_map: dict[int, dict] = {}
+    rx_excl = re.compile(excluir_patron, re.IGNORECASE) if excluir_patron else None
+
+    for item in catalogo:
+        vid = item.get("idVariable") or item.get("id")
+        if vid is not None:
+            spots_map[int(vid)] = item
+
     for pat in patrones:
         rx = re.compile(pat, re.IGNORECASE)
+        matches = []
         for item in catalogo:
             desc = _norm(item.get("descripcion") or item.get("description") or "")
             vid = item.get("idVariable") or item.get("id")
-            if vid is not None and rx.search(desc):
-                vid_int = int(vid)
-                if vid_int not in ids:
-                    ids.append(vid_int)
-                if spot_item is None:
-                    spot_item = item
+            if vid is None or not rx.search(desc):
+                continue
+            if rx_excl and rx_excl.search(desc):
+                continue
+            ult_f = str(item.get("ultFechaInformado") or item.get("fecha") or "")
+            matches.append((ult_f, int(vid)))
+        # Priorizar dentro del catálogo la serie con fecha más reciente
+        matches.sort(key=lambda t: t[0], reverse=True)
+        for _, vid_int in matches:
+            if vid_int not in ids:
+                ids.append(vid_int)
+
     for fid in fallback_ids:
         if fid not in ids:
             ids.append(fid)
-            if spot_item is None:
-                for item in catalogo:
-                    if int(item.get("idVariable") or item.get("id") or -1) == fid:
-                        spot_item = item
-                        break
-    return ids, spot_item
+
+    return ids, spots_map
 
 
 def fetch_bcra_serie(var_id: int, spot_item: dict | None = None, desde: str = FECHA_INICIO) -> pd.Series:
@@ -133,35 +151,58 @@ def fetch_bcra_serie(var_id: int, spot_item: dict | None = None, desde: str = FE
     fechas: list[pd.Timestamp] = []
     valores: list[float] = []
     offset = 0
-    limit = 1000
+    limit = 3000
 
-    for _ in range(4):
+    for _ in range(3):
         url = (
-            f"https://api.bcra.gob.ar/estadisticas/v3.0/monetarias/{var_id}"
-            f"?desde={desde}&hasta={hasta}&limit={limit}&offset={offset}"
+            f"https://api.bcra.gob.ar/estadisticas/v4.0/Monetarias/{var_id}"
+            f"?Desde={desde}&Hasta={hasta}&Limit={limit}&Offset={offset}"
         )
         try:
-            r = SESSION.get(url, timeout=8, verify=False)
+            r = SESSION.get(url, timeout=15, verify=False)
             if r.status_code != 200:
                 break
             results = r.json().get("results", [])
             if not results:
                 break
-            for item in results:
-                f_str = item.get("fecha") or item.get("date")
-                v_num = item.get("valor") if "valor" in item else item.get("value")
-                if f_str is not None and v_num is not None:
-                    fechas.append(pd.to_datetime(f_str))
-                    valores.append(float(v_num))
-            if len(results) < limit:
-                break
+
+            # Formato BCRA v4.0: results[0]["detalle"] = [{"fecha": ..., "valor": ...}, ...]
+            if isinstance(results[0], dict) and isinstance(results[0].get("detalle"), list):
+                detalle = results[0]["detalle"]
+                for item in detalle:
+                    f_str = item.get("fecha") or item.get("date")
+                    v_num = item.get("valor") if "valor" in item else item.get("value")
+                    if f_str is not None and v_num is not None:
+                        fechas.append(pd.to_datetime(f_str))
+                        valores.append(float(v_num))
+                if len(detalle) < limit:
+                    break
+            else:
+                # Compatibilidad con formato plano v3.0
+                for item in results:
+                    f_str = item.get("fecha") or item.get("date")
+                    v_num = item.get("valor") if "valor" in item else item.get("value")
+                    if f_str is not None and v_num is not None:
+                        fechas.append(pd.to_datetime(f_str))
+                        valores.append(float(v_num))
+                if len(results) < limit:
+                    break
             offset += limit
         except Exception:
             break
 
-    if spot_item and int(spot_item.get("idVariable") or spot_item.get("id") or -1) == var_id:
-        f_spot = spot_item.get("fecha") or spot_item.get("date")
-        v_spot = spot_item.get("valor") if "valor" in spot_item else spot_item.get("value")
+    # Inyectar dato spot oficial del catálogo v4.0 (ultFechaInformado / ultValorInformado)
+    if spot_item:
+        f_spot = (
+            spot_item.get("ultFechaInformado")
+            or spot_item.get("fecha")
+            or spot_item.get("date")
+        )
+        v_spot = (
+            spot_item.get("ultValorInformado")
+            if "ultValorInformado" in spot_item
+            else (spot_item.get("valor") if "valor" in spot_item else spot_item.get("value"))
+        )
         if f_spot and v_spot is not None:
             fechas.append(pd.to_datetime(f_spot))
             valores.append(float(v_spot))
@@ -257,7 +298,6 @@ def fetch_datos_gob(
         if not s.empty:
             candidatos_locales.append((s, sid, "Datos Gob"))
 
-    # Si ya tenemos series canónicas exactas y solo_fallback_busqueda=True, no mezclar con texto libre
     if candidatos_locales and solo_fallback_busqueda:
         s_best, sid_best, _ = combinar_por_frescura(candidatos_locales)
         return s_best, sid_best
@@ -328,7 +368,6 @@ def fetch_rem_datos_gob(desde: str = FECHA_INICIO) -> tuple[pd.Series, str, pd.S
             if not s_try.empty:
                 s_norm = _normalizar_escala_rem(s_try, False)
                 ult = float(s_norm.dropna().iloc[-1])
-                # Validar que sea una proyección mensual real (> 0.3% m/m) y no una diferencia de 0.0 p.p.
                 if 0.3 <= ult <= 30.0:
                     cand_1.append((s_norm, sid, "REM BCRA"))
 
@@ -379,10 +418,11 @@ def build_observatorio():
     specs_bcra = [
         (
             "tasa_pol_monetaria",
-            [r"tasa de politica monetaria.*% n\.a", r"politica monetaria.*tna"],
+            [r"tasa de politica monetaria.*% n\.a", r"tasa de politica monetaria"],
             [6],
+            r"variacion",
             ["89.2_TS_POL_MON_0_D_23", "89.1_TIB_0_0_20"],
-            ["tasa de politica monetaria", "politica monetaria bcra"],
+            ["tasa de politica monetaria"],
             r"politica monetaria",
             r"variacion",
             "Tasa de Política Monetaria (BCRA)",
@@ -392,8 +432,9 @@ def build_observatorio():
             "tasa_tamar",
             [r"tamar.*bancos privados.*% n\.a", r"tamar.*bancos privados"],
             [44, 45, 43],
+            r"variacion",
             [],
-            ["tamar bancos privados", "tamar"],
+            ["tamar bancos privados"],
             r"tamar",
             r"variacion",
             "Tasa TAMAR Bancos Privados",
@@ -401,10 +442,11 @@ def build_observatorio():
         ),
         (
             "tasa_badlar",
-            [r"badlar.*bancos privados.*% n\.a"],
+            [r"badlar.*bancos privados.*% n\.a", r"badlar.*bancos privados"],
             [7],
+            r"variacion",
             ["89.2_TS_INTELAR_0_D_20"],
-            ["badlar bancos privados", "tasa badlar"],
+            ["badlar bancos privados"],
             r"badlar",
             r"variacion",
             "Tasa BADLAR Bancos Privados",
@@ -414,8 +456,9 @@ def build_observatorio():
             "tasa_adelantos",
             [r"adelantos en cuenta corriente.*% n\.a", r"prestamos personales.*% n\.a"],
             [12, 13, 14],
+            r"(saldo|monto|variacion)",
             ["89.2_TS_ADELANT_0_D_24"],
-            ["adelantos en cuenta corriente", "tasa prestamos personales"],
+            ["adelantos en cuenta corriente tasa"],
             r"(adelantos|prestamos personales)",
             r"(saldo|monto|variacion)",
             "Tasa Préstamos / Adelantos Cta. Cte.",
@@ -425,8 +468,9 @@ def build_observatorio():
             "base_monetaria",
             [r"^base monetaria.*total", r"base monetaria.*millones"],
             [15],
+            r"(variacion|factor|porcent|pib|pbi|usd|dolar)",
             [],
-            ["base monetaria total", "base monetaria millones", "base monetaria"],
+            ["base monetaria total", "base monetaria"],
             r"base monetaria",
             r"(variacion|factor|porcent|pib|pbi|usd|dolar)",
             "Base Monetaria Total",
@@ -436,8 +480,9 @@ def build_observatorio():
             "m2_privado",
             [r"m2 privado.*pesos", r"^m2 privado"],
             [28],
+            r"(variacion|porcent|pib|pbi|real)",
             [],
-            ["m2 privado", "agregados monetarios m2", "medios de pago m2"],
+            ["m2 privado", "agregados monetarios m2"],
             r"\bm2\b",
             r"(variacion|porcent|pib|pbi|real)",
             "M2 Privado Transaccional",
@@ -447,8 +492,9 @@ def build_observatorio():
             "tc_mayorista",
             [r"tipo de cambio mayorista", r"comunicacion.*3500"],
             [5],
+            r"(variacion|real|multilateral)",
             ["168.1_T_CAMBIOR_D_0_0_26"],
-            ["tipo de cambio referencia comunicacion 3500", "tipo de cambio mayorista"],
+            ["tipo de cambio referencia comunicacion 3500"],
             r"(3500|mayorista|referencia)",
             r"(variacion|real|multilateral)",
             "Tipo de Cambio Mayorista (Com. A 3500)",
@@ -458,8 +504,9 @@ def build_observatorio():
             "prestamos_pesos",
             [r"prestamos.*sector privado.*pesos"],
             [24],
+            r"(variacion|tasa|porcent|dolares|moneda extranjera|usd)",
             [],
-            ["prestamos al sector privado en pesos", "prestamos sector privado pesos", "prestamos al sector privado"],
+            ["prestamos al sector privado en pesos"],
             r"prestamos.*(privado|pesos)",
             r"(variacion|tasa|porcent|dolares|moneda extranjera|usd)",
             "Préstamos al Sector Privado en Pesos",
@@ -469,8 +516,9 @@ def build_observatorio():
             "prestamos_usd",
             [r"prestamos.*sector privado.*moneda extranjera", r"prestamos.*sector privado.*dolares"],
             [25, 26],
+            r"(variacion|tasa|porcent)",
             [],
-            ["prestamos al sector privado en dolares", "prestamos moneda extranjera sector privado"],
+            ["prestamos al sector privado en dolares"],
             r"prestamos.*(dolares|moneda extranjera)",
             r"(variacion|tasa|porcent)",
             "Préstamos al Sector Privado en USD",
@@ -478,10 +526,11 @@ def build_observatorio():
         ),
         (
             "reservas_brutas",
-            [r"reservas internacionales.*bcra"],
+            [r"reservas internacionales.*bcra", r"^reservas internacionales"],
             [1],
+            r"(variacion|oro|divisas|netas)",
             [],
-            ["reservas internacionales del bcra", "reservas internacionales", "stock de reservas internacionales"],
+            ["reservas internacionales del bcra"],
             r"reservas internacionales",
             r"(variacion|oro|divisas|netas)",
             "Reservas Internacionales Brutas",
@@ -489,10 +538,11 @@ def build_observatorio():
         ),
         (
             "encajes_usd",
-            [r"cuentas corrientes.*moneda extranjera", r"encajes.*moneda extranjera"],
+            [r"(cuentas corrientes|efectivo minimo).*moneda extranjera", r"encajes.*moneda extranjera"],
             [18, 108],
+            r"(variacion|tasa|pesos)",
             [],
-            ["efectivo minimo moneda extranjera", "cuentas corrientes en moneda extranjera", "encajes moneda extranjera"],
+            ["efectivo minimo moneda extranjera", "cuentas corrientes en moneda extranjera"],
             r"(cuentas corrientes|efectivo minimo|encaje).*(moneda extranjera|dolares|usd)",
             r"(variacion|tasa|pesos)",
             "Encajes / Ctas. Ctes. USD en BCRA",
@@ -500,19 +550,21 @@ def build_observatorio():
         ),
     ]
 
-    for clave, patrones, fbacks, dg_ids, dg_queries, f_in, f_out, nombre, unidad in specs_bcra:
+    for clave, patrones, fbacks, excl_bcra, dg_ids, dg_queries, f_in, f_out, nombre, unidad in specs_bcra:
         candidatos: list[tuple[pd.Series, str, str]] = []
-        ids_cand, spot = resolver_bcra(catalogo, patrones, fbacks)
+        ids_cand, spots_map = resolver_bcra(catalogo, patrones, fbacks, excluir_patron=excl_bcra)
 
-        for bid in ids_cand:
-            s_try = fetch_bcra_serie(bid, spot_item=spot)
+        for bid in ids_cand[:3]:
+            s_try = fetch_bcra_serie(bid, spot_item=spots_map.get(bid))
             if not s_try.empty:
-                candidatos.append((s_try, f"BCRA id={bid}", "BCRA"))
+                candidatos.append((s_try, f"BCRA v4 id={bid}", "BCRA"))
                 break
 
-        s_dg, sid_dg = fetch_datos_gob(dg_ids, queries=dg_queries, filtro_desc=f_in, exclude_desc=f_out)
-        if not s_dg.empty:
-            candidatos.append((s_dg, sid_dg, "BCRA / Datos Gob"))
+        # Consultar Datos Gob si BCRA directo no respondió o quedó rezagado
+        if not candidatos or candidatos[0][0].index.max().strftime("%Y-%m-%d") < "2026-11-01":
+            s_dg, sid_dg = fetch_datos_gob(dg_ids, queries=dg_queries, filtro_desc=f_in, exclude_desc=f_out)
+            if not s_dg.empty:
+                candidatos.append((s_dg, sid_dg, "BCRA / Datos Gob"))
 
         if clave == "tc_mayorista":
             s_may_ad = fetch_argentinadatos("cotizaciones/dolares/mayorista", ["venta", "compra"])
@@ -561,7 +613,6 @@ def build_observatorio():
     if not df_d.empty:
         if "reservas_brutas" in df_d.columns and "encajes_usd" in df_d.columns:
             res_neta = df_d["reservas_brutas"] - df_d["encajes_usd"].abs()
-            # Validar que el descuento de encajes produzca un saldo neto positivo y razonable
             if not res_neta.dropna().empty and 5000.0 < float(res_neta.dropna().iloc[-1]) < float(df_d["reservas_brutas"].dropna().iloc[-1]):
                 df_d["reservas_netas_encajes"] = res_neta
         if "dolar_ccl" in df_d.columns and "tc_mayorista" in df_d.columns:
@@ -593,7 +644,6 @@ def build_observatorio():
     ]
 
     for clave, sids, q_busq, nombre, org, unidad in specs_mensuales:
-        # solo_fallback_busqueda=True evita que texto libre sobreescriba el índice base 2004=100 o 2016=100
         s_dg, sid_ok = fetch_datos_gob(sids, queries=q_busq, solo_fallback_busqueda=True)
         if not s_dg.empty:
             s_mes = s_dg.resample("MS").last().reindex(df_m.index)
@@ -622,7 +672,29 @@ def build_observatorio():
                 "estado": "pendiente",
             }
 
-    s_rem12, id_rem12, s_rem1, id_rem1 = fetch_rem_datos_gob()
+    # Expectativas REM: primero buscar en catálogo BCRA v4.0, luego Datos Gob
+    s_rem12, id_rem12, s_rem1, id_rem1 = pd.Series(dtype=float), "N/D", pd.Series(dtype=float), "N/D"
+    if catalogo:
+        ids_r12, spots_r12 = resolver_bcra(catalogo, [r"rem.*12 meses", r"expectativas.*inflacion.*12"], [], excluir_patron=r"nucleo")
+        for bid in ids_r12[:2]:
+            s_try = fetch_bcra_serie(bid, spot_item=spots_r12.get(bid))
+            if not s_try.empty:
+                s_rem12, id_rem12 = s_try, f"BCRA v4 id={bid}"
+                break
+        ids_r1, spots_r1 = resolver_bcra(catalogo, [r"rem.*proximo mes", r"rem.*mensual"], [], excluir_patron=r"nucleo")
+        for bid in ids_r1[:2]:
+            s_try = fetch_bcra_serie(bid, spot_item=spots_r1.get(bid))
+            if not s_try.empty:
+                s_rem1, id_rem1 = s_try, f"BCRA v4 id={bid}"
+                break
+
+    if s_rem12.empty or s_rem1.empty:
+        dg_12, dg_id12, dg_1, dg_id1 = fetch_rem_datos_gob()
+        if s_rem12.empty and not dg_12.empty:
+            s_rem12, id_rem12 = dg_12, dg_id12
+        if s_rem1.empty and not dg_1.empty:
+            s_rem1, id_rem1 = dg_1, dg_id1
+
     for clave_r, s_r, id_r, nom_r, unid_r in [
         ("rem_12m", s_rem12, id_rem12, "Expectativas REM · Próximos 12 Meses", "% i.a."),
         ("rem_1m", s_rem1, id_rem1, "Expectativas REM · Próximo Mes", "% m/m"),
@@ -633,7 +705,7 @@ def build_observatorio():
             f_u, v_u = _ultimo_par(s_mes)
             fuentes_detalle[clave_r] = {
                 "nombre": nom_r,
-                "organismo": "BCRA / Datos Gob",
+                "organismo": "BCRA",
                 "frecuencia": "Mensual",
                 "id": id_r,
                 "unidad": unid_r,
@@ -709,6 +781,7 @@ def build_observatorio():
     indicadores_9 = [
         {
             "id": "inflacion",
+            "sec": "sec-1",
             "nombre": "1. Inflación",
             "que_mide": "Variación del nivel general de precios",
             "uso_pm": "Objetivo central de la política monetaria; una inflación alta suele requerir tasas de interés más elevadas.",
@@ -721,6 +794,7 @@ def build_observatorio():
         },
         {
             "id": "tasa_referencia",
+            "sec": "sec-2",
             "nombre": "2. Tasa de interés de referencia",
             "que_mide": "Costo básico del dinero fijado o influido por el banco central",
             "uso_pm": "Principal instrumento de política monetaria para anclar liquidez y condiciones financieras.",
@@ -733,6 +807,7 @@ def build_observatorio():
         },
         {
             "id": "oferta_monetaria",
+            "sec": "sec-3",
             "nombre": "3. Oferta monetaria",
             "que_mide": "Cantidad de dinero en circulación (Base Monetaria y M2 Privado)",
             "uso_pm": "Permite observar si la liquidez crece por encima o por debajo de la actividad económica.",
@@ -740,11 +815,12 @@ def build_observatorio():
             "fecha": f_m2 or f_bm,
             "valor": v_m2 if v_m2 is not None else v_bm,
             "unidad": "mill. $ (M2)" if v_m2 is not None else "mill. $ (BM)",
-            "secundario": f"Base Monetaria: ${v_bm:,.0f} mill." if v_bm is not None else "BCRA / Datos Gob",
+            "secundario": f"Base Monetaria: ${v_bm:,.0f} mill." if v_bm is not None else "BCRA",
             "fuente_id": fuentes_detalle["m2_privado"]["id"] if v_m2 is not None else fuentes_detalle["base_monetaria"]["id"],
         },
         {
             "id": "tipo_cambio",
+            "sec": "sec-4",
             "nombre": "4. Tipo de cambio",
             "que_mide": "Precio de la moneda local frente al dólar estadounidense",
             "uso_pm": "Incide en precios transables e inflación; refleja expectativas y flujos de capital.",
@@ -757,6 +833,7 @@ def build_observatorio():
         },
         {
             "id": "credito_bancario",
+            "sec": "sec-5",
             "nombre": "5. Crédito bancario",
             "que_mide": "Evolución de préstamos a familias y empresas",
             "uso_pm": "Un crédito expansivo impulsa la demanda agregada; una contracción frena la actividad.",
@@ -764,11 +841,12 @@ def build_observatorio():
             "fecha": f_cred,
             "valor": v_cred,
             "unidad": "mill. $",
-            "secundario": f"En USD: US$ {v_cred_usd:,.0f} mill." if v_cred_usd is not None else "BCRA / Datos Gob",
+            "secundario": f"En USD: US$ {v_cred_usd:,.0f} mill." if v_cred_usd is not None else "BCRA",
             "fuente_id": fuentes_detalle["prestamos_pesos"]["id"],
         },
         {
             "id": "actividad_economica",
+            "sec": "sec-6",
             "nombre": "6. Actividad económica",
             "que_mide": "Producción agregada mensual (EMAE / PIB)",
             "uso_pm": "Ayuda a identificar la brecha entre la economía real y su capacidad potencial.",
@@ -781,6 +859,7 @@ def build_observatorio():
         },
         {
             "id": "expectativas_inflacion",
+            "sec": "sec-7",
             "nombre": "7. Expectativas de inflación",
             "que_mide": "Inflación que agentes y mercados anticipan (REM BCRA)",
             "uso_pm": "Si suben, pueden trasladarse a precios y salarios; permite reaccionar anticipadamente.",
@@ -793,6 +872,7 @@ def build_observatorio():
         },
         {
             "id": "tasas_mercado",
+            "sec": "sec-8",
             "nombre": "8. Tasas de mercado",
             "que_mide": "Tasas pasivas de depósitos (BADLAR/TAMAR) y activas de préstamos",
             "uso_pm": "Muestran cómo se transmiten las decisiones de política monetaria al sistema financiero.",
@@ -805,6 +885,7 @@ def build_observatorio():
         },
         {
             "id": "reservas_internacionales",
+            "sec": "sec-9",
             "nombre": "9. Reservas internacionales",
             "que_mide": "Activos externos disponibles del Banco Central",
             "uso_pm": "Sostienen la estabilidad cambiaria y la capacidad de absorber choques externos.",
@@ -812,7 +893,7 @@ def build_observatorio():
             "fecha": f_res,
             "valor": v_res,
             "unidad": "mill. USD",
-            "secundario": f"Netas encajes: US$ {v_res_net:,.0f} mill." if v_res_net is not None else "BCRA / Datos Gob",
+            "secundario": f"Netas encajes: US$ {v_res_net:,.0f} mill." if v_res_net is not None else "BCRA",
             "fuente_id": fuentes_detalle["reservas_brutas"]["id"],
         },
     ]
