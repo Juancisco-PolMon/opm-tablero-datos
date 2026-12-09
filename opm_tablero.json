@@ -1,6 +1,6 @@
 {
-  "version": "OPM v6.4 · Arquitectura Multi-Capa + Tasa Real Fisher (BCRA v4.0 + INDEC + ArgentinaDatos)",
-  "updated_at": "2026-12-09 15:41 UTC",
+  "version": "OPM v6.5 · Multi-Capa + Tasa Real Fisher + Balance Reservas FMI (BCRA v4.0 + INDEC + ArgentinaDatos)",
+  "updated_at": "2026-12-09 16:05 UTC",
   "ultimo_corte_diario": "2026-12-09",
   "indicadores_9": [
     {
@@ -111,13 +111,13 @@
       "id": "reservas_internacionales",
       "sec": "sec-9",
       "nombre": "9. Reservas internacionales",
-      "que_mide": "Activos externos disponibles del Banco Central",
+      "que_mide": "Activos externos disponibles del Banco Central (Brutas, Netas FMI y composición)",
       "uso_pm": "Sostienen la estabilidad cambiaria y la capacidad de absorber choques externos.",
       "frecuencia": "Diaria",
       "fecha": "2026-12-02",
       "valor": 48805.0,
       "unidad": "mill. USD",
-      "secundario": "Netas encajes: US$ 32,255 mill.",
+      "secundario": "Netas FMI: US$ 32,255 mill.",
       "fuente_id": "BCRA v4 id=1"
     },
     {
@@ -134,6 +134,51 @@
       "fuente_id": "Cruce BCRA v4 + REM + IPC"
     }
   ],
+  "reservas_panel": {
+    "corte_diario": "2026-12-02",
+    "corte_contable": "2026-12",
+    "fuente_contable": "Balance Semanal BCRA",
+    "resumen": {
+      "reservas_brutas_musd": 48805.0,
+      "encajes_usd_musd": 16549.5316,
+      "reservas_netas_encajes_musd": 32255.4684,
+      "reservas_netas_fmi_musd": 32255.4684
+    },
+    "puente_fmi": [
+      {
+        "concepto": "(+) Reservas Internacionales Brutas",
+        "signo": "+",
+        "valor_musd": 48805.0,
+        "nota": "Stock total de activos externos registrados en el balance del BCRA"
+      },
+      {
+        "concepto": "(-) Encajes en moneda extranjera",
+        "signo": "-",
+        "valor_musd": -16549.5316,
+        "nota": "Cuentas corrientes y efectivo mínimo de entidades financieras en USD"
+      },
+      {
+        "concepto": "(-) Swap PBOC y otras líneas bilaterales / repos",
+        "signo": "-",
+        "valor_musd": null,
+        "nota": "Obligaciones con otras entidades y pasivos bilaterales en moneda extranjera"
+      },
+      {
+        "concepto": "(-) Asignaciones de DEG y obligaciones con organismos",
+        "signo": "-",
+        "valor_musd": null,
+        "nota": "Pasivos de corto plazo con organismos internacionales y asignaciones DEG (FMI)"
+      },
+      {
+        "concepto": "(=) Reservas Netas (Criterio FMI)",
+        "signo": "=",
+        "valor_musd": 32255.4684,
+        "nota": "Activos externos propios de libre disponibilidad netos de pasivos exigibles"
+      }
+    ],
+    "composicion_activo": [],
+    "metodologia": "Las reservas brutas y los encajes en moneda extranjera se actualizan diariamente vía BCRA v4.0. La composición del activo y los pasivos descontados bajo el criterio FMI (swap de monedas con el PBOC, líneas bilaterales, asignaciones de DEG y obligaciones con organismos) se extraen del último cierre del Balance del BCRA valuados al Tipo de Cambio Mayorista (Com. A 3500)."
+  },
   "fuentes_detalle": {
     "tasa_pol_monetaria": {
       "nombre": "Tasa de Política Monetaria (BCRA)",
@@ -303,6 +348,16 @@
       "unidad": "% real i.a.",
       "ultima_fecha": "2026-11",
       "ultimo_valor": 2.2156,
+      "estado": "ok"
+    },
+    "reservas_netas_fmi": {
+      "nombre": "Reservas Internacionales Netas (Criterio FMI)",
+      "organismo": "OPM / Balance BCRA",
+      "frecuencia": "Mensual / Semanal",
+      "id": "Balance Semanal BCRA",
+      "unidad": "mill. USD",
+      "ultima_fecha": "2026-12",
+      "ultimo_valor": 32255.4684,
       "estado": "ok"
     }
   },
