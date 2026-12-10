@@ -26,7 +26,7 @@ logging.basicConfig(
 )
 log = logging.getLogger("opm_etl")
 
-VERSION = "OPM v7.0 · Multi-Capa + Tasa Real Fisher + Reservas Netas/Súper Netas + Estado Contable BCRA"
+VERSION = "OPM v7.1 · Multi-Capa + Tasa Real Fisher + Reservas Netas/Súper Netas + Estado Contable BCRA"
 FECHA_INICIO = "2021-01-01"
 OUTPUT_JSON = Path("opm_tablero.json")
 
@@ -41,7 +41,6 @@ PARAMETROS_PASIVOS_BCRA = {
     "bopreal_1a_musd": 3205.0,
     "depositos_gn_usd_musd": 286.0,
     "encajes_usd_fallback_musd": 16550.0,
-    # Referencia contable de composición del activo externo (Oro, Colocaciones incl. swap, ALADI)
     "oro_ref_musd": 5480.0,
     "colocaciones_ref_musd": 24150.0,
     "aladi_ref_musd": 145.0,
@@ -169,7 +168,7 @@ def combinar_por_frescura(candidatos: list[tuple[pd.Series, str, str]]) -> tuple
     validos = [(s.dropna(), sid, org) for s, sid, org in candidatos if s is not None and not s.dropna().empty]
     if not validos:
         return pd.Series(dtype=float), "N/D", "BCRA"
-    validos.sort(key=lambda item: item[0].index.max(), reverse=True)
+    validos.sort(key=lambda item: (item[0].index.max(), len(item[0])), reverse=True)
     s_top, id_top, org_top = validos[0]
     s_merged = s_top.copy()
     for s_extra, _, _ in validos[1:]:
@@ -203,13 +202,6 @@ def _leer_excel_bytes(raw_bytes: bytes) -> dict[str, pd.DataFrame]:
 
 
 def _parse_excel_fecha(cell, cur_year: int | None) -> tuple[pd.Timestamp | None, int | None]:
-    """
-    Interpreta celdas de fecha en planillas oficiales del BCRA:
-      - pd.Timestamp / datetime
-      - Serial numérico de Excel (ej. 46361 -> 2026-12-05)
-      - Cadenas dd/mm/aaaa o aaaa-mm-dd
-      - Nombre de mes en español (ej. 'Noviembre') combinado con cur_year
-    """
     if cell is None or (isinstance(cell, float) and np.isnan(cell)):
         return None, cur_year
 
@@ -254,7 +246,7 @@ def _parse_excel_fecha(cell, cur_year: int | None) -> tuple[pd.Timestamp | None,
 
 
 # ==============================================================================
-# 3. CONECTORES OFICIALES (BCRA v4.0, INDEC DIRECTO, DATOS GOB, ARGENTINADATOS)
+# 3. CONECTORES OFICIALES (BCRA v4.0/v3.0, SERIES.XLSM, INDEC, DATOS GOB, AD)
 # ==============================================================================
 
 def cargar_catalogo_bcra() -> list[dict]:
@@ -329,9 +321,9 @@ def fetch_bcra_serie(var_id: int, spot_item: dict | None = None, desde: str = FE
     fechas: list[pd.Timestamp] = []
     valores: list[float] = []
     offset = 0
-    limit = 3000
+    limit = 1000  # BCRA v4 topea páginas en 1000 registros
 
-    for _ in range(3):
+    for _ in range(8):
         url = (
             f"https://api.bcra.gob.ar/estadisticas/v4.0/Monetarias/{var_id}"
             f"?Desde={desde}&Hasta={hasta}&Limit={limit}&Offset={offset}"
@@ -346,6 +338,8 @@ def fetch_bcra_serie(var_id: int, spot_item: dict | None = None, desde: str = FE
 
             if isinstance(results[0], dict) and isinstance(results[0].get("detalle"), list):
                 detalle = results[0]["detalle"]
+                if not detalle:
+                    break
                 for item in detalle:
                     f_str = item.get("fecha") or item.get("date")
                     v_num = item.get("valor") if "valor" in item else item.get("value")
@@ -368,6 +362,22 @@ def fetch_bcra_serie(var_id: int, spot_item: dict | None = None, desde: str = FE
             log.debug(f"[BCRA v4] Fallo serie id={var_id}: {e}")
             break
 
+    # Respaldo puntual v3.0 si v4 no devolvió registros
+    if not fechas:
+        url_v3 = f"https://api.bcra.gob.ar/estadisticas/v3.0/Monetarias/{var_id}?desde={desde}&hasta={hasta}"
+        try:
+            r3 = SESSION_BCRA.get(url_v3, timeout=15, verify=False)
+            if r3.status_code == 200:
+                res3 = r3.json().get("results", [])
+                for item in res3:
+                    f_str = item.get("fecha")
+                    v_num = item.get("valor")
+                    if f_str and v_num is not None:
+                        fechas.append(pd.to_datetime(f_str))
+                        valores.append(float(v_num))
+        except Exception:
+            pass
+
     if spot_item:
         f_spot = spot_item.get("ultFechaInformado") or spot_item.get("fecha") or spot_item.get("date")
         v_spot = (
@@ -387,85 +397,159 @@ def fetch_bcra_serie(var_id: int, spot_item: dict | None = None, desde: str = FE
     return s[s.index >= pd.to_datetime(desde)]
 
 
-def fetch_bcra_series_xlsm_encajes(s_tc: pd.Series | None, desde: str = FECHA_INICIO) -> tuple[pd.Series, str]:
+def _descargar_sheets_series_xlsm() -> list[tuple[str, str, pd.DataFrame]]:
     urls_series = [
         "https://www.bcra.gob.ar/archivos/Pdfs/PublicacionesEstadisticas/series.xlsm",
         "https://www.bcra.gob.ar/archivos/Pdfs/PublicacionesEstadisticas/seriese.xls",
         "http://www.bcra.gob.ar/archivos/Pdfs/PublicacionesEstadisticas/series.xlsm",
     ]
-
+    out: list[tuple[str, str, pd.DataFrame]] = []
     for url in urls_series:
         try:
             r = SESSION_BCRA.get(url, timeout=25, verify=False)
             if r.status_code != 200 or len(r.content) < 8192:
                 continue
-
             sheets = _leer_excel_bytes(r.content)
-            for sheet_name, df_raw in sheets.items():
-                sh_norm = _norm(sheet_name)
-                if df_raw is None or df_raw.empty or df_raw.shape[1] < 3:
-                    continue
-                if not any(k in sh_norm for k in ("reserva", "base", "pasivo", "monet", "serie")):
-                    continue
-
-                header_row = None
-                target_col = None
-                date_col = 0
-
-                for r_idx in range(min(25, len(df_raw))):
-                    row_txts = [_norm(str(x)) if pd.notna(x) else "" for x in df_raw.iloc[r_idx].tolist()]
-                    for c_idx, txt in enumerate(row_txts):
-                        if (
-                            ("cuenta corriente" in txt or "cuentas corrientes" in txt or "efectivo minimo" in txt)
-                            and ("moneda extranjera" in txt or "dolares" in txt or "m.e." in txt)
-                            and "variacion" not in txt
-                        ):
-                            header_row = r_idx
-                            target_col = c_idx
-                            break
-                    if target_col is not None:
-                        break
-
-                if target_col is None or header_row is None:
-                    continue
-
-                for dc in range(min(3, target_col)):
-                    sample_dates = pd.to_datetime(df_raw.iloc[header_row + 1: header_row + 20, dc], errors="coerce")
-                    if sample_dates.notna().sum() >= 5:
-                        date_col = dc
-                        break
-
-                fechas_list = []
-                vals_list = []
-                for r_idx in range(header_row + 1, len(df_raw)):
-                    dt_val, _ = _parse_excel_fecha(df_raw.iat[r_idx, date_col], None)
-                    num_val = pd.to_numeric(df_raw.iat[r_idx, target_col], errors="coerce")
-                    if dt_val is not None and pd.notna(num_val) and np.isfinite(num_val):
-                        if dt_val >= pd.to_datetime(desde):
-                            fechas_list.append(dt_val)
-                            vals_list.append(abs(float(num_val)))
-
-                if len(fechas_list) < 20:
-                    continue
-
-                s_enc = pd.Series(vals_list, index=pd.DatetimeIndex(fechas_list)).sort_index()
-                s_enc = s_enc[~s_enc.index.duplicated(keep="last")]
-
-                if float(s_enc.median()) > 80000.0 and s_tc is not None and not s_tc.dropna().empty:
-                    tc_aligned = s_tc.reindex(s_enc.index).ffill().bfill()
-                    s_enc = s_enc / tc_aligned
-
-                s_valid = _validar_serie(s_enc, min_val=500.0, max_val=45000.0)
-                if not s_valid.empty:
-                    return s_valid, f"BCRA {Path(url).name} ({sheet_name})"
+            for sname, df in sheets.items():
+                if df is not None and not df.empty and df.shape[1] >= 3:
+                    out.append((Path(url).name, sname, df))
+            if out:
+                break
         except Exception as e:
             log.debug(f"[BCRA Series XLSM] Error leyendo {url}: {e}")
+    return out
+
+
+def fetch_bcra_series_xlsm_reservas(
+    sheets_cache: list[tuple[str, str, pd.DataFrame]],
+    desde: str = FECHA_INICIO,
+) -> tuple[pd.Series, str]:
+    """Extrae la serie diaria oficial de Reservas Internacionales Brutas desde series.xlsm."""
+    for fname, sheet_name, df_raw in sheets_cache:
+        sh_norm = _norm(sheet_name)
+        if not any(k in sh_norm for k in ("reserva", "serie")):
+            continue
+
+        header_row = None
+        target_col = None
+        date_col = 0
+
+        for r_idx in range(min(25, len(df_raw))):
+            row_txts = [_norm(str(x)) if pd.notna(x) else "" for x in df_raw.iloc[r_idx].tolist()]
+            for c_idx, txt in enumerate(row_txts):
+                if (
+                    "reservas internacionales" in txt
+                    and ("saldo" in txt or "millones" in txt or "bcra" in txt or "total" in txt or len(txt) < 45)
+                    and not any(x in txt for x in ("variacion", "oro", "divisas", "compra", "venta", "netas"))
+                ):
+                    header_row = r_idx
+                    target_col = c_idx
+                    break
+            if target_col is not None:
+                break
+
+        if target_col is None or header_row is None:
+            continue
+
+        for dc in range(min(3, target_col)):
+            parsed_cnt = sum(
+                1
+                for r_i in range(header_row + 1, min(len(df_raw), header_row + 25))
+                if _parse_excel_fecha(df_raw.iat[r_i, dc], None)[0] is not None
+            )
+            if parsed_cnt >= 5:
+                date_col = dc
+                break
+
+        fechas_list, vals_list = [], []
+        for r_idx in range(header_row + 1, len(df_raw)):
+            dt_val, _ = _parse_excel_fecha(df_raw.iat[r_idx, date_col], None)
+            num_val = pd.to_numeric(df_raw.iat[r_idx, target_col], errors="coerce")
+            if dt_val is not None and pd.notna(num_val) and np.isfinite(num_val):
+                if dt_val >= pd.to_datetime(desde) and float(num_val) > 5000.0:
+                    fechas_list.append(dt_val)
+                    vals_list.append(float(num_val))
+
+        if len(fechas_list) >= 20:
+            s_res = pd.Series(vals_list, index=pd.DatetimeIndex(fechas_list)).sort_index()
+            s_res = s_res[~s_res.index.duplicated(keep="last")]
+            s_val = _validar_serie(s_res, min_val=10000.0, max_val=120000.0)
+            if not s_val.empty:
+                return s_val, f"BCRA {fname} ({sheet_name})"
+
+    return pd.Series(dtype=float), "N/D"
+
+
+def fetch_bcra_series_xlsm_encajes(
+    sheets_cache: list[tuple[str, str, pd.DataFrame]],
+    s_tc: pd.Series | None,
+    desde: str = FECHA_INICIO,
+) -> tuple[pd.Series, str]:
+    for fname, sheet_name, df_raw in sheets_cache:
+        sh_norm = _norm(sheet_name)
+        if not any(k in sh_norm for k in ("reserva", "base", "pasivo", "monet", "serie")):
+            continue
+
+        header_row = None
+        target_col = None
+        date_col = 0
+
+        for r_idx in range(min(25, len(df_raw))):
+            row_txts = [_norm(str(x)) if pd.notna(x) else "" for x in df_raw.iloc[r_idx].tolist()]
+            for c_idx, txt in enumerate(row_txts):
+                if (
+                    ("cuenta corriente" in txt or "cuentas corrientes" in txt or "efectivo minimo" in txt)
+                    and ("moneda extranjera" in txt or "dolares" in txt or "m.e." in txt)
+                    and "variacion" not in txt
+                ):
+                    header_row = r_idx
+                    target_col = c_idx
+                    break
+            if target_col is not None:
+                break
+
+        if target_col is None or header_row is None:
+            continue
+
+        for dc in range(min(3, target_col)):
+            parsed_cnt = sum(
+                1
+                for r_i in range(header_row + 1, min(len(df_raw), header_row + 25))
+                if _parse_excel_fecha(df_raw.iat[r_i, dc], None)[0] is not None
+            )
+            if parsed_cnt >= 5:
+                date_col = dc
+                break
+
+        fechas_list, vals_list = [], []
+        for r_idx in range(header_row + 1, len(df_raw)):
+            dt_val, _ = _parse_excel_fecha(df_raw.iat[r_idx, date_col], None)
+            num_val = pd.to_numeric(df_raw.iat[r_idx, target_col], errors="coerce")
+            if dt_val is not None and pd.notna(num_val) and np.isfinite(num_val):
+                if dt_val >= pd.to_datetime(desde):
+                    fechas_list.append(dt_val)
+                    vals_list.append(abs(float(num_val)))
+
+        if len(fechas_list) < 20:
+            continue
+
+        s_enc = pd.Series(vals_list, index=pd.DatetimeIndex(fechas_list)).sort_index()
+        s_enc = s_enc[~s_enc.index.duplicated(keep="last")]
+
+        if float(s_enc.median()) > 80000.0 and s_tc is not None and not s_tc.dropna().empty:
+            tc_aligned = s_tc.reindex(s_enc.index).ffill().bfill()
+            s_enc = s_enc / tc_aligned
+
+        s_valid = _validar_serie(s_enc, min_val=500.0, max_val=45000.0)
+        if not s_valid.empty:
+            return s_valid, f"BCRA {fname} ({sheet_name})"
 
     return pd.Series(dtype=float), "N/D"
 
 
 def obtener_serie_encajes_usd(
     catalogo: list[dict],
+    sheets_cache: list[tuple[str, str, pd.DataFrame]],
     s_tc: pd.Series | None,
     desde: str = FECHA_INICIO,
 ) -> tuple[pd.Series, str, str]:
@@ -504,9 +588,8 @@ def obtener_serie_encajes_usd(
         s_val = _validar_serie(s_try, min_val=500.0, max_val=45000.0)
         if not s_val.empty:
             candidatos.append((s_val, f"BCRA v4 id={bid}", "BCRA"))
-            break
 
-    s_xlsm, id_xlsm = fetch_bcra_series_xlsm_encajes(s_tc, desde=desde)
+    s_xlsm, id_xlsm = fetch_bcra_series_xlsm_encajes(sheets_cache, s_tc, desde=desde)
     if not s_xlsm.empty:
         candidatos.append((s_xlsm, id_xlsm, "BCRA"))
 
@@ -540,6 +623,37 @@ def fetch_datos_gob_id(sid: str, desde: str = FECHA_INICIO) -> pd.Series:
         except Exception:
             continue
     return pd.Series(dtype=float)
+
+
+def fetch_datos_gob_reservas_diarias(desde: str = FECHA_INICIO) -> tuple[pd.Series, str]:
+    """Busca y descarga la serie diaria oficial de Reservas Internacionales en datos.gob.ar."""
+    sids_cand = ["174.1_RR_II_0_0_24", "92.2_RID_0_0_25"]
+    try:
+        r_s = SESSION_WEB.get(
+            "https://apis.datos.gob.ar/series/api/search/?q=reservas+internacionales+bcra&limit=10",
+            timeout=10,
+        )
+        if r_s.status_code == 200:
+            for item in r_s.json().get("data", []):
+                field = item.get("field", {})
+                sid_f = field.get("id")
+                freq_f = _norm(field.get("frequency") or "")
+                title_f = _norm(field.get("title") or "")
+                if sid_f and "diaria" in freq_f and "reserva" in title_f and "variacion" not in title_f:
+                    if sid_f not in sids_cand:
+                        sids_cand.insert(0, sid_f)
+    except Exception:
+        pass
+
+    mejor_s = pd.Series(dtype=float)
+    mejor_id = "N/D"
+    for sid in sids_cand[:4]:
+        s_try = _validar_serie(fetch_datos_gob_id(sid, desde=desde), min_val=10000.0, max_val=120000.0)
+        if not s_try.empty:
+            if mejor_s.empty or s_try.index.max() > mejor_s.index.max():
+                mejor_s = s_try
+                mejor_id = f"datos.gob.ar {sid}"
+    return mejor_s, mejor_id
 
 
 def fetch_indec_emae_oficial(desde: str = FECHA_INICIO) -> tuple[pd.Series, pd.Series, str]:
@@ -819,10 +933,6 @@ def obtener_series_rem(catalogo_bcra: list[dict], desde: str = FECHA_INICIO) -> 
 # ==============================================================================
 
 def _parse_balance_bcra_excel() -> dict:
-    """
-    Descarga y parsea el Balance Semanal (balser.xls) y el Balance Mensual
-    (balbcrhis.xls) del BCRA, soportando fechas seriales de Excel y formato dd/mm/aaaa.
-    """
     urls_bal = [
         "https://www.bcra.gob.ar/archivos/Pdfs/PublicacionesEstadisticas/balser.xls",
         "https://www.bcra.gob.ar/archivos/Pdfs/estadisticas/balser.xls",
@@ -864,7 +974,6 @@ def _parse_balance_bcra_excel() -> dict:
                     for r_idx in range(len(df_blk)):
                         row_vals = df_blk.iloc[r_idx].tolist()
 
-                        # Detectar año explícito en las primeras columnas
                         for y_col in range(min(3, len(row_vals))):
                             y_cell = row_vals[y_col]
                             if y_cell is None or (isinstance(y_cell, float) and np.isnan(y_cell)):
@@ -1262,7 +1371,6 @@ def construir_panel_reservas(
             return None
         return abs(float(partidas_ars[key])) / divisor_usd
 
-    # 1. Composición del Activo de Reservas (API v4 -> Balance Excel -> Respaldo estructural auditado)
     brutas_base_comp = v_brutas or brutas_ref_bal or _to_musd("brutas") or 48805.0
 
     oro_usd = comp_v4.get("oro") or _to_musd("oro")
@@ -1308,7 +1416,6 @@ def construir_panel_reservas(
             }
         )
 
-    # 2. Puente Contable Completo: Reservas Netas y Reservas Súper Netas
     fecha_nota = str(PARAMETROS_PASIVOS_BCRA["fecha_nota_contable"])
     brutas_puente = v_brutas or brutas_base_comp
 
@@ -1462,6 +1569,7 @@ def construir_panel_reservas(
 
 def build_observatorio():
     catalogo = cargar_catalogo_bcra()
+    sheets_xlsm = _descargar_sheets_series_xlsm()
     fuentes_detalle: dict[str, dict] = {}
     series_diarias: dict[str, pd.Series] = {}
 
@@ -1540,9 +1648,9 @@ def build_observatorio():
         ),
         (
             "reservas_brutas",
-            [r"reservas internacionales.*bcra", r"^reservas internacionales"],
+            [r"reservas internacionales del bcra", r"reservas internacionales.*millones", r"^reservas internacionales"],
             [1],
-            r"(variacion|oro|divisas|netas)",
+            r"(variacion|oro|divisas|netas|colocaciones)",
             "Reservas Internacionales Brutas",
             "Millones de USD",
         ),
@@ -1560,11 +1668,11 @@ def build_observatorio():
         candidatos: list[tuple[pd.Series, str, str]] = []
         ids_cand, spots_map = resolver_bcra(catalogo, patrones, fbacks, excluir_patron=excl_bcra)
 
-        for bid in ids_cand[:3]:
+        # Evaluar todos los candidatos principales para elegir siempre el de fecha más reciente
+        for bid in ids_cand[:4]:
             s_try = fetch_bcra_serie(bid, spot_item=spots_map.get(bid))
             if not s_try.empty:
                 candidatos.append((s_try, f"BCRA v4 id={bid}", "BCRA"))
-                break
 
         if clave == "tc_mayorista":
             s_may_ad = fetch_argentinadatos("cotizaciones/dolares/mayorista", ["venta", "compra"])
@@ -1577,6 +1685,23 @@ def build_observatorio():
                 if float(s_bad_ad.dropna().iloc[-1]) < 3.0:
                     s_bad_ad = s_bad_ad * 100.0
                 candidatos.append((s_bad_ad, "ArgentinaDatos depositos30Dias", "Mercado / BCRA"))
+
+        if clave == "reservas_brutas":
+            s_res_xlsm, id_res_xlsm = fetch_bcra_series_xlsm_reservas(sheets_xlsm)
+            if not s_res_xlsm.empty:
+                candidatos.append((s_res_xlsm, id_res_xlsm, "BCRA"))
+
+            s_res_dg, id_res_dg = fetch_datos_gob_reservas_diarias()
+            if not s_res_dg.empty:
+                candidatos.append((s_res_dg, id_res_dg, "BCRA / datos.gob.ar"))
+
+            s_res_ad = _validar_serie(
+                fetch_argentinadatos("finanzas/reservas", ["valor", "reservas"]),
+                min_val=10000.0,
+                max_val=120000.0,
+            )
+            if not s_res_ad.empty:
+                candidatos.append((s_res_ad, "ArgentinaDatos reservas", "BCRA / Mercado"))
 
         s_ok, id_usado, org_usado = combinar_por_frescura(candidatos)
         if not s_ok.empty:
@@ -1594,7 +1719,7 @@ def build_observatorio():
         }
 
     s_tc_ref = series_diarias.get("tc_mayorista")
-    s_enc_ok, id_enc_usado, org_enc_usado = obtener_serie_encajes_usd(catalogo, s_tc_ref)
+    s_enc_ok, id_enc_usado, org_enc_usado = obtener_serie_encajes_usd(catalogo, sheets_xlsm, s_tc_ref)
     if not s_enc_ok.empty:
         series_diarias["encajes_usd"] = s_enc_ok
     f_enc_u, v_enc_u = _ultimo_par(s_enc_ok)
@@ -1627,11 +1752,14 @@ def build_observatorio():
     df_d = pd.DataFrame(series_diarias).sort_index()
     if not df_d.empty:
         if "reservas_brutas" in df_d.columns and "encajes_usd" in df_d.columns:
-            enc_t3_serie = df_d["encajes_usd"].abs().ffill(limit=2).shift(3)
-            df_d["encajes_usd_t3"] = enc_t3_serie
-            res_neta = df_d["reservas_brutas"] - enc_t3_serie
-            if not res_neta.dropna().empty:
-                df_d["reservas_netas_encajes"] = res_neta
+            # Rezago t-3 calculado sobre los días hábiles reales de encajes (sin desplazarse por fechas de CCL)
+            s_enc_clean = df_d["encajes_usd"].dropna().abs()
+            if not s_enc_clean.empty:
+                s_enc_t3_own = s_enc_clean.shift(3)
+                df_d["encajes_usd_t3"] = s_enc_t3_own.reindex(df_d.index).ffill(limit=2)
+                res_neta = df_d["reservas_brutas"] - df_d["encajes_usd_t3"]
+                if not res_neta.dropna().empty:
+                    df_d["reservas_netas_encajes"] = res_neta
 
         if "dolar_ccl" in df_d.columns and "tc_mayorista" in df_d.columns:
             df_d["brecha_ccl"] = ((df_d["dolar_ccl"] / df_d["tc_mayorista"]) - 1.0) * 100.0
@@ -2068,7 +2196,7 @@ def build_observatorio():
     with open(OUTPUT_JSON, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
 
-    log.info("=== RESUMEN DE EJECUCIÓN OPM v7.0 ===")
+    log.info("=== RESUMEN DE EJECUCIÓN OPM v7.1 ===")
     for k, info in fuentes_detalle.items():
         log.info(
             f" - {k:<20} | estado={info['estado']:<9} | fecha={str(info['ultima_fecha']):<10} | valor={info['ultimo_valor']} | fuente={info['id']}"
