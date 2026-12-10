@@ -817,6 +817,146 @@
         <strong>Nota metodológica:</strong> Se aplica la relación exacta de Fisher <span class="opm-formula">r = [(1 + i) / (1 + π)] − 1</span>. La postura monetaria prospectiva se evalúa cruzando la Tasa Efectiva Anual (TEA) contra la mediana del REM a 12 meses (<strong>Ex-Ante</strong>), mientras que el rendimiento real devengado mensual cruza la Tasa Efectiva Mensual (TEM) contra la variación mensual del IPC Nacional (<strong>Ex-Post</strong>). La línea punteada en <code>0%</code> marca el umbral de neutralidad real.
       </div>
     </section>
+    <section id="sec-11" class="opm-section" style="margin-top: 2.5rem;">
+  <div style="margin-bottom: 1rem;">
+    <h2 style="margin: 0; font-size: 1.25rem; font-weight: 600;">
+      11. Licitaciones del Tesoro y Cobertura de Vencimientos
+    </h2>
+    <p id="lic-subtitulo" style="margin: 0.25rem 0 0; font-size: 0.875rem; opacity: 0.75;">
+      Total de pesos a licitar (deuda a vencer) frente a la liquidez del Tesoro en BCRA y Bancos Comerciales
+    </p>
+  </div>
+
+  <!-- 4 Tarjetas KPI de Cobertura y Liquidez -->
+  <div id="lic-kpis" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; margin-bottom: 1.25rem;">
+    <div class="kpi-card" style="padding: 0.9rem 1rem; border: 1px solid rgba(128,128,128,0.22); border-radius: 6px;">
+      <div style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7;">Pesos a Licitar (Vencimientos)</div>
+      <div id="kpi-lic-venc" style="font-size: 1.35rem; font-weight: 700; margin: 0.25rem 0;">—</div>
+      <div id="kpi-lic-venc-sub" style="font-size: 0.78rem; opacity: 0.75;">—</div>
+    </div>
+
+    <div class="kpi-card" style="padding: 0.9rem 1rem; border: 1px solid rgba(128,128,128,0.22); border-radius: 6px;">
+      <div style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7;">Liquidez del Tesoro (BCRA + Bancos)</div>
+      <div id="kpi-lic-liq" style="font-size: 1.35rem; font-weight: 700; margin: 0.25rem 0;">—</div>
+      <div id="kpi-lic-liq-sub" style="font-size: 0.78rem; opacity: 0.75;">—</div>
+    </div>
+
+    <div class="kpi-card" style="padding: 0.9rem 1rem; border: 1px solid rgba(128,128,128,0.22); border-radius: 6px;">
+      <div style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7;">Cobertura de Vencimientos</div>
+      <div id="kpi-lic-cob" style="font-size: 1.35rem; font-weight: 700; margin: 0.25rem 0;">—</div>
+      <div id="kpi-lic-cob-sub" style="font-size: 0.78rem; opacity: 0.75;">—</div>
+    </div>
+
+    <div class="kpi-card" style="padding: 0.9rem 1rem; border: 1px solid rgba(128,128,128,0.22); border-radius: 6px;">
+      <div style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7;">Último Rollover y Colchón Post-Pago</div>
+      <div id="kpi-lic-roll" style="font-size: 1.35rem; font-weight: 700; margin: 0.25rem 0;">—</div>
+      <div id="kpi-lic-roll-sub" style="font-size: 0.78rem; opacity: 0.75;">—</div>
+    </div>
+  </div>
+
+  <!-- Tabla minimalista de totales por llamado -->
+  <div style="overflow-x: auto; border: 1px solid rgba(128,128,128,0.22); border-radius: 6px;">
+    <table style="width: 100%; border-collapse: collapse; font-size: 0.83rem; text-align: right;">
+      <thead>
+        <tr style="border-bottom: 1px solid rgba(128,128,128,0.28); background: rgba(128,128,128,0.06);">
+          <th style="padding: 0.6rem 0.7rem; text-align: left;">Licitación / Liq.</th>
+          <th style="padding: 0.6rem 0.7rem;">Total a Licitar</th>
+          <th style="padding: 0.6rem 0.7rem;">Caja BCRA (t-1)</th>
+          <th style="padding: 0.6rem 0.7rem;">Bancos Com. (t-1)</th>
+          <th style="padding: 0.6rem 0.7rem;">Liquidez Total</th>
+          <th style="padding: 0.6rem 0.7rem;">Cob. Total</th>
+          <th style="padding: 0.6rem 0.7rem;">Cob. BCRA</th>
+          <th style="padding: 0.6rem 0.7rem;">Rollover Mín.</th>
+          <th style="padding: 0.6rem 0.7rem;">Adjudicado</th>
+          <th style="padding: 0.6rem 0.7rem;">Rollover</th>
+          <th style="padding: 0.6rem 0.7rem;">Efecto Neto</th>
+          <th style="padding: 0.6rem 0.7rem;">Colchón Post-Pago</th>
+        </tr>
+      </thead>
+      <tbody id="tabla-licitaciones-body"></tbody>
+    </table>
+  </div>
+
+  <p id="lic-nota-metodologica" style="margin-top: 0.65rem; font-size: 0.78rem; opacity: 0.72;"></p>
+</section>
+
+<script>
+function fmtMillArs(val) {
+  if (val === null || val === undefined || isNaN(val)) return "—";
+  const absVal = Math.abs(val);
+  const sign = val < 0 ? "-" : "";
+  if (absVal >= 1e6) {
+    return `${sign}$ ${(absVal / 1e6).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} B`;
+  }
+  return `${sign}$ ${Math.round(absVal).toLocaleString("es-AR")} M`;
+}
+
+function renderSeccionLicitaciones(payload) {
+  const panel = payload?.licitaciones_panel;
+  if (!panel) return;
+
+  const res = panel.resumen || {};
+  document.getElementById("kpi-lic-venc").textContent = fmtMillArs(res.vencimientos_ultimo_llamado_mill_ars);
+  document.getElementById("kpi-lic-venc-sub").textContent = res.fecha_ultimo_llamado
+    ? `Llamado ${res.fecha_ultimo_llamado} · Liq. ${res.fecha_liquidacion_ultimo || "—"}`
+    : "Sin llamados cargados";
+
+  document.getElementById("kpi-lic-liq").textContent = fmtMillArs(res.liquidez_actual_total_mill_ars);
+  document.getElementById("kpi-lic-liq-sub").textContent =
+    `BCRA: ${fmtMillArs(res.liquidez_actual_bcra_mill_ars)} · Bancos: ${fmtMillArs(res.liquidez_actual_bancos_mill_ars)}`;
+
+  const cobPct = res.cobertura_ultimo_llamado_pct;
+  const cobRat = res.cobertura_ultimo_llamado_ratio;
+  document.getElementById("kpi-lic-cob").textContent =
+    cobPct != null ? `${cobPct.toFixed(1)}% (${cobRat != null ? cobRat.toFixed(2) + "x" : "—"})` : "—";
+  document.getElementById("kpi-lic-cob-sub").textContent =
+    `Solo BCRA: ${res.cobertura_bcra_ultimo_pct != null ? res.cobertura_bcra_ultimo_pct.toFixed(1) + "%" : "—"} · Rollover mín.: ${res.rollover_minimo_ultimo_pct != null ? res.rollover_minimo_ultimo_pct.toFixed(1) + "%" : "—"}`;
+
+  const ef = res.efecto_neto_ultimo_cerrado_mill_ars;
+  document.getElementById("kpi-lic-roll").textContent =
+    res.rollover_ultimo_cerrado_pct != null
+      ? `${res.rollover_ultimo_cerrado_pct.toFixed(1)}% (${ef != null ? (ef >= 0 ? "+" : "") + fmtMillArs(ef) : "—"})`
+      : "Pendiente";
+  document.getElementById("kpi-lic-roll-sub").textContent =
+    res.colchon_post_pago_ultimo_cerrado_mill_ars != null
+      ? `Colchón residual post-pago: ${fmtMillArs(res.colchon_post_pago_ultimo_cerrado_mill_ars)}`
+      : "Aguardando resultado";
+
+  const tbody = document.getElementById("tabla-licitaciones-body");
+  tbody.innerHTML = "";
+
+  (panel.llamados || []).forEach((row) => {
+    const tr = document.createElement("tr");
+    tr.style.borderBottom = "1px solid rgba(128,128,128,0.14)";
+    const efNeto = row.efecto_monetario_neto_mill_ars;
+    const efTxt = efNeto != null ? `${efNeto >= 0 ? "+" : ""}${fmtMillArs(efNeto)}` : "Pendiente";
+    const cobTotTxt = row.cobertura_total_pct != null
+      ? `${row.cobertura_total_pct.toFixed(1)}% (${row.cobertura_total_ratio != null ? row.cobertura_total_ratio.toFixed(2) + "x" : "—"})`
+      : "—";
+
+    tr.innerHTML = `
+      <td style="padding: 0.55rem 0.7rem; text-align: left;">
+        <strong>${row.fecha_licitacion}</strong>
+        <div style="font-size: 0.73rem; opacity: 0.7;">Liq. ${row.fecha_liquidacion}</div>
+      </td>
+      <td style="padding: 0.55rem 0.7rem; font-weight: 600;">${fmtMillArs(row.vencimientos_mill_ars)}</td>
+      <td style="padding: 0.55rem 0.7rem;">${fmtMillArs(row.liquidez_bcra_mill_ars)}</td>
+      <td style="padding: 0.55rem 0.7rem;">${fmtMillArs(row.liquidez_bancos_mill_ars)}</td>
+      <td style="padding: 0.55rem 0.7rem; font-weight: 600;">${fmtMillArs(row.liquidez_total_mill_ars)}</td>
+      <td style="padding: 0.55rem 0.7rem; font-weight: 600;">${cobTotTxt}</td>
+      <td style="padding: 0.55rem 0.7rem;">${row.cobertura_bcra_pct != null ? row.cobertura_bcra_pct.toFixed(1) + "%" : "—"}</td>
+      <td style="padding: 0.55rem 0.7rem;">${row.rollover_minimo_sin_emision_pct != null ? row.rollover_minimo_sin_emision_pct.toFixed(1) + "%" : "—"}</td>
+      <td style="padding: 0.55rem 0.7rem;">${row.adjudicado_mill_ars != null ? fmtMillArs(row.adjudicado_mill_ars) : "—"}</td>
+      <td style="padding: 0.55rem 0.7rem;">${row.rollover_pct != null ? row.rollover_pct.toFixed(1) + "%" : "—"}</td>
+      <td style="padding: 0.55rem 0.7rem; font-weight: 600;">${efTxt}</td>
+      <td style="padding: 0.55rem 0.7rem;">${row.colchon_post_pago_mill_ars != null ? fmtMillArs(row.colchon_post_pago_mill_ars) : "—"}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  document.getElementById("lic-nota-metodologica").textContent = panel.metodologia || "";
+}
+</script>
 
     <!-- ===================================================================
          SERIES HISTÓRICAS DE LOS INDICADORES 1 A 8
