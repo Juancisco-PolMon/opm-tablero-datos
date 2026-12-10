@@ -26,16 +26,18 @@ logging.basicConfig(
 )
 log = logging.getLogger("opm_etl")
 
-VERSION = "OPM v7.2 · Multi-Capa + Tasa Real Fisher + Reservas Netas/Súper Netas + Estado Contable BCRA"
+VERSION = "OPM v7.4 · Multi-Capa + Fisher + Reservas + Cobertura de Vencimientos del Tesoro"
 FECHA_INICIO = "2021-01-01"
 OUTPUT_JSON = Path("opm_tablero.json")
+LICITACIONES_JSON = Path("licitaciones_tesoro.json")
 
 # ==============================================================================
-# PARÁMETROS CONTABLES DE PASIVOS Y COMPOSICIÓN EXTERNA BCRA (MILLONES DE USD)
+# PARÁMETROS CONTABLES DE PASIVOS Y COMPOSICIÓN EXTERNA BCRA
 # ==============================================================================
 PARAMETROS_PASIVOS_BCRA = {
     "fecha_nota_contable": "2026-12-05",
-    "swap_china_musd": 19502.0,
+    "swap_china_nominal_mcny": 141390.0,
+    "swap_china_fallback_musd": 19502.0,
     "organismos_int_musd": 809.0,
     "repos_1a_musd": 2522.0,
     "bopreal_1a_musd": 3205.0,
@@ -194,13 +196,24 @@ def _ultimo_par(s: pd.Series) -> tuple[str | None, float | None]:
     return s_clean.index.max().strftime("%Y-%m-%d"), float(s_clean.iloc[-1])
 
 
+def _valor_en_o_antes(s: pd.Series, fecha_limite: pd.Timestamp) -> tuple[str | None, float | None]:
+    if s is None:
+        return None, None
+    s_clean = s.dropna()
+    if s_clean.empty:
+        return None, None
+    s_sub = s_clean[s_clean.index <= fecha_limite]
+    if s_sub.empty:
+        return s_clean.index.min().strftime("%Y-%m-%d"), float(s_clean.iloc[0])
+    return s_sub.index.max().strftime("%Y-%m-%d"), float(s_sub.iloc[-1])
+
+
 def _leer_excel_bytes(raw_bytes: bytes) -> dict[str, pd.DataFrame]:
     is_xlsx = raw_bytes[:2] == b"PK"
     if not is_xlsx:
         try:
             import xlrd  # noqa: F401
         except ImportError:
-            log.info("[Excel] Instalando xlrd para lectura de cuadros oficiales .xls...")
             subprocess.run([sys.executable, "-m", "pip", "install", "-q", "xlrd"], check=False)
 
     engine = "openpyxl" if is_xlsx else "xlrd"
@@ -233,8 +246,7 @@ def _parse_excel_fecha(cell, cur_year: int | None) -> tuple[pd.Timestamp | None,
     if m_dmy:
         d_i, m_i, y_i = int(m_dmy.group(1)), int(m_dmy.group(2)), int(m_dmy.group(3))
         try:
-            dt = pd.Timestamp(year=y_i, month=m_i, day=d_i)
-            return dt, y_i
+            return pd.Timestamp(year=y_i, month=m_i, day=d_i), y_i
         except Exception:
             pass
 
@@ -242,8 +254,7 @@ def _parse_excel_fecha(cell, cur_year: int | None) -> tuple[pd.Timestamp | None,
     if m_ymd:
         y_i, m_i, d_i = int(m_ymd.group(1)), int(m_ymd.group(2)), int(m_ymd.group(3))
         try:
-            dt = pd.Timestamp(year=y_i, month=m_i, day=d_i)
-            return dt, y_i
+            return pd.Timestamp(year=y_i, month=m_i, day=d_i), y_i
         except Exception:
             pass
 
@@ -268,7 +279,6 @@ def cargar_catalogo_bcra() -> list[dict]:
         try:
             r = SESSION_BCRA.get(url, timeout=15, verify=False)
             if r.status_code != 200:
-                log.warning(f"[BCRA v4] Catálogo HTTP {r.status_code} en offset={offset}")
                 break
             batch = r.json().get("results", [])
             if not isinstance(batch, list) or not batch:
@@ -367,8 +377,7 @@ def fetch_bcra_serie(var_id: int, spot_item: dict | None = None, desde: str = FE
                 if len(results) < limit:
                     break
             offset += limit
-        except Exception as e:
-            log.debug(f"[BCRA v4] Fallo serie id={var_id}: {e}")
+        except Exception:
             break
 
     if not fechas:
@@ -423,8 +432,8 @@ def _descargar_sheets_series_xlsm() -> list[tuple[str, str, pd.DataFrame]]:
                     out.append((Path(url).name, sname, df))
             if out:
                 break
-        except Exception as e:
-            log.debug(f"[BCRA Series XLSM] Error leyendo {url}: {e}")
+        except Exception:
+            pass
     return out
 
 
@@ -779,9 +788,6 @@ def fetch_indec_emae_oficial(desde: str = FECHA_INICIO) -> tuple[pd.Series, pd.S
                     s_des = s_des[s_des.index >= pd.to_datetime(desde)]
 
                 if not s_orig.empty:
-                    log.info(
-                        f"[INDEC EMAE] Serie oficial extraída de '{sheet_name}' ({len(s_orig)} obs., últ={s_orig.index.max().strftime('%Y-%m')}: {s_orig.iloc[-1]:.2f})"
-                    )
                     return s_orig, s_des, "INDEC sh_emae_mensual_base2004.xls"
 
         except Exception as e:
@@ -794,7 +800,6 @@ def fetch_argentinadatos(path: str, keys: list[str], desde: str = FECHA_INICIO) 
     try:
         r = SESSION_WEB.get(f"https://api.argentinadatos.com/v1/{path}", timeout=18)
         if r.status_code != 200:
-            log.warning(f"[ArgentinaDatos] {path} HTTP {r.status_code}")
             return pd.Series(dtype=float)
         payload = r.json()
         if not isinstance(payload, list):
@@ -810,13 +815,33 @@ def fetch_argentinadatos(path: str, keys: list[str], desde: str = FECHA_INICIO) 
             return pd.Series(dtype=float)
         s = pd.Series(valores, index=pd.DatetimeIndex(fechas)).sort_index()
         return s[~s.index.duplicated(keep="last")]
-    except Exception as e:
-        log.warning(f"[ArgentinaDatos] Error en {path}: {e}")
+    except Exception:
         return pd.Series(dtype=float)
 
 
+def obtener_swap_china_usd(
+    stock_nominal_mcny: float = float(PARAMETROS_PASIVOS_BCRA["swap_china_nominal_mcny"]),
+    fallback_musd: float = float(PARAMETROS_PASIVOS_BCRA["swap_china_fallback_musd"]),
+) -> tuple[float, str]:
+    endpoints = [
+        ("https://open.er-api.com/v6/latest/USD", lambda d: d["rates"]["CNY"], "open.er-api.com (USD/CNY)"),
+        ("https://api.frankfurter.app/latest?from=USD&to=CNY", lambda d: d["rates"]["CNY"], "frankfurter.app (USD/CNY)"),
+    ]
+    for url, extractor, fuente in endpoints:
+        try:
+            r = SESSION_WEB.get(url, timeout=10)
+            if r.status_code == 200:
+                tc_usd_cny = float(extractor(r.json()))
+                if 5.5 <= tc_usd_cny <= 9.5:
+                    swap_musd = round(stock_nominal_mcny / tc_usd_cny, 2)
+                    return swap_musd, f"{fuente} @ {tc_usd_cny:.4f}"
+        except Exception:
+            continue
+    return fallback_musd, f"Nota contable BCRA ({PARAMETROS_PASIVOS_BCRA['fecha_nota_contable']})"
+
+
 # ==============================================================================
-# 4. CONECTOR ESPECIALIZADO PARA REM (BCRA v4.0 ID=29 + ARGENTINADATOS /finanzas/rem)
+# 4. CONECTOR ESPECIALIZADO PARA REM
 # ==============================================================================
 
 def _normalizar_escala_rem(s: pd.Series, es_12m: bool) -> pd.Series:
@@ -890,8 +915,7 @@ def fetch_rem_argentinadatos(desde: str = FECHA_INICIO) -> tuple[pd.Series, pd.S
         if not s12.empty:
             s12 = _normalizar_escala_rem(s12[~s12.index.duplicated(keep="last")], True)
         return s12, s1
-    except Exception as e:
-        log.warning(f"[REM ArgentinaDatos] Excepción: {e}")
+    except Exception:
         return pd.Series(dtype=float), pd.Series(dtype=float)
 
 
@@ -960,7 +984,7 @@ def _parse_balance_bcra_excel() -> dict:
                 continue
 
             sheets = _leer_excel_bytes(r.content)
-            for sheet_name, df_raw in sheets.items():
+            for _, df_raw in sheets.items():
                 if df_raw is None or df_raw.empty or df_raw.shape[1] < 5:
                     continue
 
@@ -1086,22 +1110,18 @@ def _parse_balance_bcra_excel() -> dict:
                         }
                         if mejor_registro is None or cand["periodo_fecha"] > mejor_registro["periodo_fecha"]:
                             mejor_registro = cand
-        except Exception as e:
-            log.warning(f"[Balance BCRA] Error leyendo {url}: {e}")
+        except Exception:
+            pass
 
-    if mejor_registro:
-        log.info(
-            f"[Balance BCRA] Cierre contable extraído ({mejor_registro['periodo']}) desde {mejor_registro['fuente']}: {list(mejor_registro['partidas_ars'].keys())}"
-        )
-        return mejor_registro
-
-    return {}
+    return mejor_registro or {}
 
 
 def _construir_estado_contable_bcra(
     brutas_musd: float | None,
     encajes_musd: float | None,
     depositos_gn_usd_musd: float,
+    swap_val: float,
+    swap_fuente: str,
     tc_ref: float | None,
     bm_ars_mill: float | None,
     bal_info: dict,
@@ -1115,7 +1135,6 @@ def _construir_estado_contable_bcra(
     tc_val = tc_ref or 1050.0
     brutas_val = brutas_musd or 0.0
     encajes_val = encajes_musd or float(PARAMETROS_PASIVOS_BCRA["encajes_usd_fallback_musd"])
-    swap_val = float(PARAMETROS_PASIVOS_BCRA["swap_china_musd"])
     org_val = float(PARAMETROS_PASIVOS_BCRA["organismos_int_musd"])
     repos_val = float(PARAMETROS_PASIVOS_BCRA["repos_1a_musd"])
     bopreal_val = float(PARAMETROS_PASIVOS_BCRA["bopreal_1a_musd"])
@@ -1237,7 +1256,7 @@ def _construir_estado_contable_bcra(
             "valor_musd": pas_ext_bcra_usd,
             "valor_mill_ars": pas_ext_bcra_ars,
             "participacion_pct": (pas_ext_bcra_usd / pas_tot_usd * 100.0) if pas_tot_usd > 0 else None,
-            "nota": f"Swap PBOC (US$ {swap_val:,.0f}M) + BIS (US$ {org_val:,.0f}M) + Repos 1a (US$ {repos_val:,.0f}M) + BOPREAL 1a (US$ {bopreal_val:,.0f}M)",
+            "nota": f"Swap PBOC (US$ {swap_val:,.0f}M · {swap_fuente}) + BIS (US$ {org_val:,.0f}M) + Repos 1a (US$ {repos_val:,.0f}M) + BOPREAL 1a (US$ {bopreal_val:,.0f}M)",
         },
         {
             "rubro": "Depósitos del Gobierno Nacional en Moneda Extranjera",
@@ -1382,7 +1401,7 @@ def construir_panel_reservas(
             return None
         return abs(float(partidas_ars[key])) / divisor_usd
 
-    brutas_base_comp = v_brutas or brutas_ref_bal or _to_musd("brutas") or 48805.0
+    brutas_base_comp = v_brutas or brutas_ref_bal or _to_musd("brutas") or 49167.0
 
     oro_usd = comp_v4.get("oro") or _to_musd("oro")
     divisas_usd = comp_v4.get("divisas") or _to_musd("divisas")
@@ -1445,7 +1464,7 @@ def construir_panel_reservas(
 
     v_neta_enc = (brutas_puente - encajes_puente) if (brutas_puente is not None and encajes_puente is not None) else None
 
-    swap_china = float(PARAMETROS_PASIVOS_BCRA["swap_china_musd"])
+    swap_china, swap_fuente = obtener_swap_china_usd()
     org_internacionales = float(PARAMETROS_PASIVOS_BCRA["organismos_int_musd"])
     repos_1a = float(PARAMETROS_PASIVOS_BCRA["repos_1a_musd"])
 
@@ -1480,7 +1499,7 @@ def construir_panel_reservas(
             "signo": "+",
             "tramo": "base",
             "valor_musd": brutas_puente,
-            "nota": f"Stock total de activos externos al corte diario ({f_brutas or 'N/D'})",
+            "nota": f"Stock consolidado de activos externos al corte ({f_brutas or 'N/D'}) · Rezago oficial BCRA 2-3 días hábiles",
         },
         {
             "concepto": "(-) Encajes en moneda extranjera (t-3)",
@@ -1494,7 +1513,7 @@ def construir_panel_reservas(
             "signo": "-",
             "tramo": "netas",
             "valor_musd": -swap_china,
-            "nota": f"Stock total de la línea bilateral con el PBOC · {nota_param}",
+            "nota": f"Stock nominal 141.390 M CNY valuado por tipo de cambio cruzado · {swap_fuente}",
         },
         {
             "concepto": "(-) Organismos internacionales (BIS)",
@@ -1544,6 +1563,8 @@ def construir_panel_reservas(
         brutas_musd=brutas_puente,
         encajes_musd=encajes_puente,
         depositos_gn_usd_musd=depositos_gn_usd,
+        swap_val=swap_china,
+        swap_fuente=swap_fuente,
         tc_ref=v_tc,
         bm_ars_mill=v_bm_ars,
         bal_info=bal_info,
@@ -1566,16 +1587,167 @@ def construir_panel_reservas(
         "composicion_activo": composicion_activo,
         "estado_contable": estado_contable,
         "metodologia": (
-            "Las Reservas Netas deducen de las Reservas Brutas (t) los encajes en USD (t-3), el swap con China "
-            "(US$ 19.502 M), organismos internacionales (US$ 809 M) y repos a 1 año (US$ 2.522 M). Las Reservas Súper Netas "
-            "restan adicionalmente BOPREAL a 1 año (US$ 3.205 M) y los depósitos en USD del Gobierno Nacional en el BCRA "
-            "(US$ 286 M al 05/12/2026). Incluye además el último Estado Resumido de Activos y Pasivos disponible del BCRA."
+            f"Las Reservas Netas deducen de las Reservas Brutas (t) los encajes en USD (t-3), el swap con China "
+            f"(US$ {swap_china:,.0f} M · {swap_fuente}), organismos internacionales (US$ 809 M) y repos a 1 año (US$ 2.522 M). "
+            "Las Reservas Súper Netas restan adicionalmente BOPREAL a 1 año (US$ 3.205 M) y los depósitos en USD del Gobierno Nacional en el BCRA."
         ),
     }
 
 
 # ==============================================================================
-# 6. PIPELINE PRINCIPAL DE LOS INDICADORES CANÓNICOS
+# 6. MÓDULO DE LICITACIONES DEL TESORO Y COBERTURA DE VENCIMIENTOS
+# ==============================================================================
+
+def cargar_licitaciones_tesoro() -> list[dict]:
+    seed_llamados = [
+        {
+            "fecha_licitacion": "2026-11-11",
+            "fecha_liquidacion": "2026-11-13",
+            "vencimientos_mill_ars": 6840000.0,
+            "adjudicado_mill_ars": 7125000.0,
+            "nota": "1er llamado noviembre",
+        },
+        {
+            "fecha_licitacion": "2026-11-26",
+            "fecha_liquidacion": "2026-11-28",
+            "vencimientos_mill_ars": 5910000.0,
+            "adjudicado_mill_ars": 5640000.0,
+            "nota": "2do llamado noviembre",
+        },
+        {
+            "fecha_licitacion": "2026-12-10",
+            "fecha_liquidacion": "2026-12-14",
+            "vencimientos_mill_ars": 7450000.0,
+            "adjudicado_mill_ars": None,
+            "nota": "Llamado vigente",
+        },
+    ]
+    if not LICITACIONES_JSON.exists():
+        try:
+            with open(LICITACIONES_JSON, "w", encoding="utf-8") as f:
+                json.dump({"llamados": seed_llamados}, f, ensure_ascii=False, indent=2)
+        except Exception:
+            pass
+        return seed_llamados
+
+    try:
+        with open(LICITACIONES_JSON, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        llamados = raw.get("llamados", raw) if isinstance(raw, dict) else raw
+        return llamados if isinstance(llamados, list) else seed_llamados
+    except Exception as e:
+        log.warning(f"[Licitaciones] Error leyendo {LICITACIONES_JSON}: {e}")
+        return seed_llamados
+
+
+def construir_panel_licitaciones(df_d: pd.DataFrame) -> dict:
+    s_bcra_ars = df_d["dep_gn_ars"].dropna() if (not df_d.empty and "dep_gn_ars" in df_d.columns) else pd.Series(dtype=float)
+    s_bancos_ars = df_d["dep_sp_bancos_ars"].dropna() if (not df_d.empty and "dep_sp_bancos_ars" in df_d.columns) else pd.Series(dtype=float)
+
+    f_bcra_act, v_bcra_act = _ultimo_par(s_bcra_ars)
+    f_bancos_act, v_bancos_act = _ultimo_par(s_bancos_ars)
+
+    liq_bcra_hoy = v_bcra_act if v_bcra_act is not None else 0.0
+    liq_bancos_hoy = v_bancos_act if v_bancos_act is not None else 0.0
+    liq_total_hoy = (liq_bcra_hoy + liq_bancos_hoy) if (v_bcra_act is not None or v_bancos_act is not None) else None
+    fecha_liq_hoy = max(filter(None, [f_bcra_act, f_bancos_act]), default=None)
+
+    llamados_raw = cargar_licitaciones_tesoro()
+    llamados_proc: list[dict] = []
+
+    tot_venc_cerrados = 0.0
+    tot_adj_cerrados = 0.0
+
+    for item in sorted(llamados_raw, key=lambda x: str(x.get("fecha_licitacion", ""))):
+        f_lic = str(item.get("fecha_licitacion") or "")
+        f_liq = str(item.get("fecha_liquidacion") or f_lic)
+        venc = float(item.get("vencimientos_mill_ars") or 0.0)
+        adj_raw = item.get("adjudicado_mill_ars")
+        adj = float(adj_raw) if adj_raw is not None else None
+
+        dt_ref = pd.to_datetime(f_liq) - pd.Timedelta(days=1)
+        _, liq_bcra = _valor_en_o_antes(s_bcra_ars, dt_ref)
+        _, liq_bancos = _valor_en_o_antes(s_bancos_ars, dt_ref)
+
+        liq_bcra_val = liq_bcra if liq_bcra is not None else liq_bcra_hoy
+        liq_bancos_val = liq_bancos if liq_bancos is not None else liq_bancos_hoy
+        liq_tot_val = liq_bcra_val + liq_bancos_val
+
+        cob_total_pct = (liq_tot_val / venc * 100.0) if venc > 0 else None
+        cob_total_ratio = (liq_tot_val / venc) if venc > 0 else None
+        cob_bcra_pct = (liq_bcra_val / venc * 100.0) if venc > 0 else None
+        cob_bcra_ratio = (liq_bcra_val / venc) if venc > 0 else None
+
+        brecha_caja_previa = liq_tot_val - venc
+        rollover_minimo_pct = max(0.0, (venc - liq_tot_val) / venc * 100.0) if venc > 0 else None
+
+        rollover_pct = (adj / venc * 100.0) if (adj is not None and venc > 0) else None
+        efecto_neto = (adj - venc) if adj is not None else None
+        colchon_post = (liq_tot_val + efecto_neto) if efecto_neto is not None else None
+
+        if adj is not None:
+            tot_venc_cerrados += venc
+            tot_adj_cerrados += adj
+
+        llamados_proc.append(
+            {
+                "fecha_licitacion": f_lic,
+                "fecha_liquidacion": f_liq,
+                "vencimientos_mill_ars": venc,
+                "liquidez_bcra_mill_ars": liq_bcra_val,
+                "liquidez_bancos_mill_ars": liq_bancos_val,
+                "liquidez_total_mill_ars": liq_tot_val,
+                "cobertura_total_pct": cob_total_pct,
+                "cobertura_total_ratio": cob_total_ratio,
+                "cobertura_bcra_pct": cob_bcra_pct,
+                "cobertura_bcra_ratio": cob_bcra_ratio,
+                "brecha_caja_previa_mill_ars": brecha_caja_previa,
+                "rollover_minimo_sin_emision_pct": rollover_minimo_pct,
+                "adjudicado_mill_ars": adj,
+                "rollover_pct": rollover_pct,
+                "efecto_monetario_neto_mill_ars": efecto_neto,
+                "colchon_post_pago_mill_ars": colchon_post,
+                "estado": "Liquidado" if adj is not None else "Pendiente de resultado",
+                "nota": item.get("nota", ""),
+            }
+        )
+
+    ultimo_llamado = llamados_proc[-1] if llamados_proc else {}
+    ult_cerrado = next((x for x in reversed(llamados_proc) if x["adjudicado_mill_ars"] is not None), ultimo_llamado)
+    rollover_acum_pct = (tot_adj_cerrados / tot_venc_cerrados * 100.0) if tot_venc_cerrados > 0 else None
+
+    return {
+        "titulo": "11. Licitaciones del Tesoro y Cobertura de Vencimientos",
+        "fecha_liquidez_actual": fecha_liq_hoy,
+        "resumen": {
+            "vencimientos_ultimo_llamado_mill_ars": ultimo_llamado.get("vencimientos_mill_ars"),
+            "fecha_ultimo_llamado": ultimo_llamado.get("fecha_licitacion"),
+            "fecha_liquidacion_ultimo": ultimo_llamado.get("fecha_liquidacion"),
+            "liquidez_actual_total_mill_ars": liq_total_hoy,
+            "liquidez_actual_bcra_mill_ars": v_bcra_act,
+            "liquidez_actual_bancos_mill_ars": v_bancos_act,
+            "cobertura_ultimo_llamado_pct": ultimo_llamado.get("cobertura_total_pct"),
+            "cobertura_ultimo_llamado_ratio": ultimo_llamado.get("cobertura_total_ratio"),
+            "cobertura_bcra_ultimo_pct": ultimo_llamado.get("cobertura_bcra_pct"),
+            "rollover_minimo_ultimo_pct": ultimo_llamado.get("rollover_minimo_sin_emision_pct"),
+            "rollover_ultimo_cerrado_pct": ult_cerrado.get("rollover_pct"),
+            "efecto_neto_ultimo_cerrado_mill_ars": ult_cerrado.get("efecto_monetario_neto_mill_ars"),
+            "colchon_post_pago_ultimo_cerrado_mill_ars": ult_cerrado.get("colchon_post_pago_mill_ars"),
+            "rollover_acumulado_pct": rollover_acum_pct,
+        },
+        "llamados": list(reversed(llamados_proc)),
+        "metodologia": (
+            "Cobertura Líquida Previa = (Depósitos GN en pesos en BCRA + Depósitos Sector Público en pesos en Bancos "
+            "Comerciales BCRA id=1229 en t-1) / Vencimientos del llamado. Una cobertura >= 100% (1,00x) implica que el Tesoro "
+            "puede cancelar la totalidad del vencimiento con caja propia; por debajo de 100%, el 'Rollover Mín. s/Caja' indica "
+            "el porcentaje mínimo de renovación necesario para no agotar la liquidez disponible. El Colchón Post-Pago refleja "
+            "el saldo líquido remanente tras computar el efecto monetario neto (Adjudicado - Vencimientos)."
+        ),
+    }
+
+
+# ==============================================================================
+# 7. PIPELINE PRINCIPAL DE LOS INDICADORES CANÓNICOS
 # ==============================================================================
 
 def build_observatorio():
@@ -1584,7 +1756,6 @@ def build_observatorio():
     fuentes_detalle: dict[str, dict] = {}
     series_diarias: dict[str, pd.Series] = {}
 
-    # (clave, patrones, fallback_ids, excluir_patron, nombre, unidad, min_val, max_val, solo_usd)
     specs_bcra = [
         (
             "tasa_pol_monetaria",
@@ -1706,6 +1877,28 @@ def build_observatorio():
             0.0,
             30000.0,
             True,
+        ),
+        (
+            "dep_gn_ars",
+            [r"depositos.*gobierno nacional.*(moneda nacional|pesos)", r"gobierno nacional.*moneda nacional"],
+            [],
+            r"(variacion|tasa|moneda extranjera|dolares|usd)",
+            "Depósitos ARS Gobierno Nacional en BCRA",
+            "Millones de $",
+            1000.0,
+            500000000.0,
+            False,
+        ),
+        (
+            "dep_sp_bancos_ars",
+            [r"depositos.*sector publico.*(entidades financieras|bancos).*pesos", r"depositos.*sector publico.*totales.*pesos"],
+            [1229],
+            r"(variacion|tasa|moneda extranjera|dolares|usd|vista|plazo)",
+            "Depósitos ARS Sector Público en Bancos Comerciales",
+            "Millones de $",
+            1000.0,
+            500000000.0,
+            False,
         ),
     ]
 
@@ -1901,20 +2094,6 @@ def build_observatorio():
     df_m["emae_interanual"] = df_m["emae"].pct_change(12, fill_method=None) * 100.0
     df_m["emae_mensual"] = df_m["emae_desest"].pct_change(1, fill_method=None) * 100.0
 
-    if df_m["emae_interanual"].dropna().empty and catalogo:
-        ids_em, spots_em = resolver_bcra(catalogo, [r"\bemae\b", r"actividad economica"], [], excluir_patron=r"rem|esperada")
-        for bid in ids_em[:2]:
-            s_bem = fetch_bcra_serie(bid, spot_item=spots_em.get(bid))
-            if not s_bem.empty:
-                s_bem_m = s_bem.resample("MS").last().reindex(df_m.index)
-                if float(s_bem_m.dropna().iloc[-1]) > 60.0:
-                    df_m["emae"] = s_bem_m
-                    df_m["emae_interanual"] = df_m["emae"].pct_change(12, fill_method=None) * 100.0
-                else:
-                    df_m["emae_interanual"] = s_bem_m
-                fuente_emae_id = f"BCRA v4 id={bid}"
-                break
-
     f_em_chk, v_em_chk = _ultimo_par(df_m["emae_interanual"])
     fuentes_detalle["emae"] = {
         "nombre": "EMAE Nivel General",
@@ -1972,23 +2151,9 @@ def build_observatorio():
         df_m["tem_referencia"] = tem_dec * 100.0
         df_m["tea_referencia"] = tea_dec * 100.0
 
-        if "rem_12m" in df_m.columns:
-            rem12_dec = df_m["rem_12m"] / 100.0
-            df_m["tasa_real_ex_ante_12m"] = (((1.0 + tea_dec) / (1.0 + rem12_dec)) - 1.0) * 100.0
-        else:
-            df_m["tasa_real_ex_ante_12m"] = np.nan
-
-        if "rem_1m" in df_m.columns:
-            rem1_dec = df_m["rem_1m"] / 100.0
-            df_m["tasa_real_ex_ante_1m"] = (((1.0 + tem_dec) / (1.0 + rem1_dec)) - 1.0) * 100.0
-        else:
-            df_m["tasa_real_ex_ante_1m"] = np.nan
-
-        if "ipc_mensual" in df_m.columns:
-            ipc_m_dec = df_m["ipc_mensual"] / 100.0
-            df_m["tasa_real_ex_post_1m"] = (((1.0 + tem_dec) / (1.0 + ipc_m_dec)) - 1.0) * 100.0
-        else:
-            df_m["tasa_real_ex_post_1m"] = np.nan
+        df_m["tasa_real_ex_ante_12m"] = (((1.0 + tea_dec) / (1.0 + (df_m["rem_12m"] / 100.0))) - 1.0) * 100.0
+        df_m["tasa_real_ex_ante_1m"] = (((1.0 + tem_dec) / (1.0 + (df_m["rem_1m"] / 100.0))) - 1.0) * 100.0
+        df_m["tasa_real_ex_post_1m"] = (((1.0 + tem_dec) / (1.0 + (df_m["ipc_mensual"] / 100.0))) - 1.0) * 100.0
     else:
         for col_tr in [
             "tna_referencia_prom",
@@ -2017,29 +2182,10 @@ def build_observatorio():
         catalogo,
         origen_encajes_serie=id_enc_usado if not s_enc_ok.empty else "BCRA",
     )
+    licitaciones_panel = construir_panel_licitaciones(df_d)
+
     v_res_fmi = reservas_panel["resumen"].get("reservas_netas_fmi_musd")
     v_res_super = reservas_panel["resumen"].get("reservas_super_netas_musd")
-
-    fuentes_detalle["reservas_netas_fmi"] = {
-        "nombre": "Reservas Internacionales Netas",
-        "organismo": "OPM / Balance BCRA",
-        "frecuencia": "Diaria / Contable",
-        "id": "Brutas(t) - Encajes(t-3) - Swap - Org.Int - Repos",
-        "unidad": "mill. USD",
-        "ultima_fecha": reservas_panel.get("corte_diario"),
-        "ultimo_valor": v_res_fmi,
-        "estado": "ok" if v_res_fmi is not None else "pendiente",
-    }
-    fuentes_detalle["reservas_super_netas"] = {
-        "nombre": "Reservas Internacionales Súper Netas",
-        "organismo": "OPM / Balance BCRA",
-        "frecuencia": "Diaria / Contable",
-        "id": "Netas - BOPREAL 1a - Dep. GN USD",
-        "unidad": "mill. USD",
-        "ultima_fecha": reservas_panel.get("corte_diario"),
-        "ultimo_valor": v_res_super,
-        "estado": "ok" if v_res_super is not None else "pendiente",
-    }
 
     def _ult_d(col):
         if df_d.empty or col not in df_d.columns:
@@ -2074,24 +2220,15 @@ def build_observatorio():
     f_tr_post, v_tr_post = _ult_m("tasa_real_ex_post_1m")
     _, v_tea_ref = _ult_m("tea_referencia")
 
-    if v_tam is not None:
-        sec_ref = f"TAMAR ref.: {v_tam:.2f}% TNA"
-    elif v_bad_ref is not None:
-        sec_ref = f"Tasa testigo BADLAR: {v_bad_ref:.2f}% TNA"
-    else:
-        sec_ref = "BCRA"
+    sec_ref = f"TAMAR ref.: {v_tam:.2f}% TNA" if v_tam is not None else (f"BADLAR: {v_bad_ref:.2f}% TNA" if v_bad_ref is not None else "BCRA")
+    sec_tr = f"Ex-Post últ. IPC: {v_tr_post:+.2f}% m/m · TEA: {v_tea_ref:.1f}%" if (v_tr_post is not None and v_tea_ref is not None) else "Ecuación de Fisher"
+    sec_res = f"Netas: US$ {v_res_fmi:,.0f}M · Súper Netas: US$ {v_res_super:,.0f}M" if (v_res_fmi is not None and v_res_super is not None) else "BCRA"
 
-    if v_tr_post is not None and v_tea_ref is not None:
-        sec_tr = f"Ex-Post últ. IPC: {v_tr_post:+.2f}% m/m · TEA: {v_tea_ref:.1f}%"
-    else:
-        sec_tr = "Ecuación de Fisher (BCRA / INDEC)"
-
-    if v_res_fmi is not None and v_res_super is not None:
-        sec_res = f"Netas: US$ {v_res_fmi:,.0f}M · Súper Netas: US$ {v_res_super:,.0f}M"
-    elif v_res_fmi is not None:
-        sec_res = f"Netas: US$ {v_res_fmi:,.0f} mill."
-    else:
-        sec_res = "BCRA"
+    lic_res = licitaciones_panel.get("resumen", {})
+    v_lic_venc = lic_res.get("vencimientos_ultimo_llamado_mill_ars")
+    f_lic_ult = lic_res.get("fecha_ultimo_llamado")
+    v_lic_cob = lic_res.get("cobertura_ultimo_llamado_pct")
+    v_lic_rat = lic_res.get("cobertura_ultimo_llamado_ratio")
 
     indicadores_9 = [
         {
@@ -2099,7 +2236,7 @@ def build_observatorio():
             "sec": "sec-1",
             "nombre": "1. Inflación",
             "que_mide": "Variación del nivel general de precios",
-            "uso_pm": "Objetivo central de la política monetaria; una inflación alta suele requerir tasas de interés más elevadas.",
+            "uso_pm": "Objetivo central de la política monetaria.",
             "frecuencia": "Mensual",
             "fecha": f_ipc,
             "valor": v_ipc,
@@ -2112,7 +2249,7 @@ def build_observatorio():
             "sec": "sec-2",
             "nombre": "2. Tasa de interés de referencia",
             "que_mide": "Costo básico del dinero fijado o influido por el banco central",
-            "uso_pm": "Principal instrumento de política monetaria para anclar liquidez y condiciones financieras.",
+            "uso_pm": "Principal instrumento de política monetaria.",
             "frecuencia": "Diaria",
             "fecha": f_ref,
             "valor": v_ref,
@@ -2125,7 +2262,7 @@ def build_observatorio():
             "sec": "sec-3",
             "nombre": "3. Oferta monetaria",
             "que_mide": "Cantidad de dinero en circulación (Base Monetaria y M2 Privado)",
-            "uso_pm": "Permite observar si la liquidez crece por encima o por debajo de la actividad económica.",
+            "uso_pm": "Permite observar la expansión o contracción de liquidez.",
             "frecuencia": "Diaria",
             "fecha": f_m2 or f_bm,
             "valor": v_m2 if v_m2 is not None else v_bm,
@@ -2138,7 +2275,7 @@ def build_observatorio():
             "sec": "sec-4",
             "nombre": "4. Tipo de cambio",
             "que_mide": "Precio de la moneda local frente al dólar estadounidense",
-            "uso_pm": "Incide en precios transables e inflación; refleja expectativas y flujos de capital.",
+            "uso_pm": "Incide en precios transables y expectativas cambiarias.",
             "frecuencia": "Diaria",
             "fecha": f_tc,
             "valor": v_tc,
@@ -2151,7 +2288,7 @@ def build_observatorio():
             "sec": "sec-5",
             "nombre": "5. Crédito bancario",
             "que_mide": "Evolución de préstamos a familias y empresas",
-            "uso_pm": "Un crédito expansivo impulsa la demanda agregada; una contracción frena la actividad.",
+            "uso_pm": "Canal de transmisión crediticio hacia la demanda agregada.",
             "frecuencia": "Diaria",
             "fecha": f_cred,
             "valor": v_cred,
@@ -2164,7 +2301,7 @@ def build_observatorio():
             "sec": "sec-6",
             "nombre": "6. Actividad económica",
             "que_mide": "Producción agregada mensual (EMAE / PIB)",
-            "uso_pm": "Ayuda a identificar la brecha entre la economía real y su capacidad potencial.",
+            "uso_pm": "Mide el nivel de actividad real y la brecha de producto.",
             "frecuencia": "Mensual",
             "fecha": f_act,
             "valor": v_act,
@@ -2177,7 +2314,7 @@ def build_observatorio():
             "sec": "sec-7",
             "nombre": "7. Expectativas de inflación",
             "que_mide": "Inflación que agentes y mercados anticipan (REM BCRA)",
-            "uso_pm": "Si suben, pueden trasladarse a precios y salarios; permite reaccionar anticipadamente.",
+            "uso_pm": "Ancla nominal de contratos y decisiones de tasa.",
             "frecuencia": "Mensual",
             "fecha": f_rem,
             "valor": v_rem12,
@@ -2189,8 +2326,8 @@ def build_observatorio():
             "id": "tasas_mercado",
             "sec": "sec-8",
             "nombre": "8. Tasas de mercado",
-            "que_mide": "Tasas pasivas de depósitos (BADLAR/TAMAR) y activas de préstamos",
-            "uso_pm": "Muestran cómo se transmiten las decisiones de política monetaria al sistema financiero.",
+            "que_mide": "Tasas pasivas de depósitos (BADLAR/TAMAR) y activas",
+            "uso_pm": "Reflejan la transmisión financiera de la política monetaria.",
             "frecuencia": "Diaria",
             "fecha": f_mkt,
             "valor": v_bad,
@@ -2203,7 +2340,7 @@ def build_observatorio():
             "sec": "sec-9",
             "nombre": "9. Reservas internacionales",
             "que_mide": "Activos externos del BCRA: Brutas, Netas, Súper Netas y Balance",
-            "uso_pm": "Sostienen la estabilidad cambiaria y la capacidad de absorber choques externos.",
+            "uso_pm": "Respaldo externo y capacidad de absorción de choques.",
             "frecuencia": "Diaria",
             "fecha": f_res,
             "valor": v_res,
@@ -2215,14 +2352,31 @@ def build_observatorio():
             "id": "tasa_interes_real",
             "sec": "sec-10",
             "nombre": "10. Tasa de interés real",
-            "que_mide": "Rendimiento efectivo de la tasa de referencia descontando inflación esperada (REM) y observada (IPC)",
-            "uso_pm": "Determina si la política monetaria es contractiva (tasa real positiva) o expansiva (tasa real negativa).",
+            "que_mide": "Rendimiento efectivo de la tasa de referencia descontando inflación",
+            "uso_pm": "Determina el sesgo contractivo o expansivo de la política monetaria.",
             "frecuencia": "Mensual",
             "fecha": f_tr_ante or f_tr_post,
             "valor": v_tr_ante if v_tr_ante is not None else v_tr_post,
             "unidad": "% real (Ex-Ante 12m)",
             "secundario": sec_tr,
             "fuente_id": "Cruce BCRA v4 + REM + IPC",
+        },
+        {
+            "id": "licitaciones_tesoro",
+            "sec": "sec-11",
+            "nombre": "11. Licitaciones y cobertura del Tesoro",
+            "que_mide": "Vencimientos totales a licitar vs. liquidez del Tesoro (BCRA + Bancos)",
+            "uso_pm": "Evalúa la cobertura de caja previa, el rollover mínimo y el colchón post-pago.",
+            "frecuencia": "Por llamado",
+            "fecha": f_lic_ult,
+            "valor": v_lic_venc,
+            "unidad": "mill. $ (a licitar)",
+            "secundario": (
+                f"Cobertura: {v_lic_cob:.1f}% ({v_lic_rat:.2f}x)"
+                if (v_lic_cob is not None and v_lic_rat is not None)
+                else "MECON / BCRA"
+            ),
+            "fuente_id": "MECON + BCRA v4 (GN + id=1229)",
         },
     ]
 
@@ -2241,6 +2395,7 @@ def build_observatorio():
         "ultimo_corte_diario": ultimo_corte_diario,
         "indicadores_9": _sanitizar(indicadores_9),
         "reservas_panel": _sanitizar(reservas_panel),
+        "licitaciones_panel": _sanitizar(licitaciones_panel),
         "fuentes_detalle": _sanitizar(fuentes_detalle),
         "diario": _sanitizar(df_d_out.to_dict(orient="records")) if not df_d_out.empty else [],
         "mensual": _sanitizar(df_m_out.to_dict(orient="records")),
@@ -2249,7 +2404,7 @@ def build_observatorio():
     with open(OUTPUT_JSON, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
 
-    log.info("=== RESUMEN DE EJECUCIÓN OPM v7.2 ===")
+    log.info("=== RESUMEN DE EJECUCIÓN OPM v7.4 ===")
     for k, info in fuentes_detalle.items():
         log.info(
             f" - {k:<20} | estado={info['estado']:<9} | fecha={str(info['ultima_fecha']):<10} | valor={info['ultimo_valor']} | fuente={info['id']}"
