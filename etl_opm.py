@@ -26,7 +26,7 @@ logging.basicConfig(
 )
 log = logging.getLogger("opm_etl")
 
-VERSION = "OPM v7.1 · Multi-Capa + Tasa Real Fisher + Reservas Netas/Súper Netas + Estado Contable BCRA"
+VERSION = "OPM v7.2 · Multi-Capa + Tasa Real Fisher + Reservas Netas/Súper Netas + Estado Contable BCRA"
 FECHA_INICIO = "2021-01-01"
 OUTPUT_JSON = Path("opm_tablero.json")
 
@@ -164,6 +164,15 @@ def _validar_serie(s: pd.Series, min_val: float | None = None, max_val: float | 
     return s_clean
 
 
+def _es_metadata_en_pesos(meta: dict) -> bool:
+    if not meta:
+        return False
+    texto = _norm(
+        f"{meta.get('moneda', '')} {meta.get('unidadExpresion', '')} {meta.get('descripcion', '')}"
+    )
+    return bool(re.search(r"\b(ars|peso|pesos)\b", texto))
+
+
 def combinar_por_frescura(candidatos: list[tuple[pd.Series, str, str]]) -> tuple[pd.Series, str, str]:
     validos = [(s.dropna(), sid, org) for s, sid, org in candidatos if s is not None and not s.dropna().empty]
     if not validos:
@@ -292,6 +301,10 @@ def resolver_bcra(
         if vid is not None:
             spots_map[int(vid)] = item
 
+    for fid in fallback_ids:
+        if fid not in ids:
+            ids.append(fid)
+
     for pat in patrones:
         rx = re.compile(pat, re.IGNORECASE)
         matches = []
@@ -309,10 +322,6 @@ def resolver_bcra(
             if vid_int not in ids:
                 ids.append(vid_int)
 
-    for fid in fallback_ids:
-        if fid not in ids:
-            ids.append(fid)
-
     return ids, spots_map
 
 
@@ -321,7 +330,7 @@ def fetch_bcra_serie(var_id: int, spot_item: dict | None = None, desde: str = FE
     fechas: list[pd.Timestamp] = []
     valores: list[float] = []
     offset = 0
-    limit = 1000  # BCRA v4 topea páginas en 1000 registros
+    limit = 1000
 
     for _ in range(8):
         url = (
@@ -362,7 +371,6 @@ def fetch_bcra_serie(var_id: int, spot_item: dict | None = None, desde: str = FE
             log.debug(f"[BCRA v4] Fallo serie id={var_id}: {e}")
             break
 
-    # Respaldo puntual v3.0 si v4 no devolvió registros
     if not fechas:
         url_v3 = f"https://api.bcra.gob.ar/estadisticas/v3.0/Monetarias/{var_id}?desde={desde}&hasta={hasta}"
         try:
@@ -424,7 +432,6 @@ def fetch_bcra_series_xlsm_reservas(
     sheets_cache: list[tuple[str, str, pd.DataFrame]],
     desde: str = FECHA_INICIO,
 ) -> tuple[pd.Series, str]:
-    """Extrae la serie diaria oficial de Reservas Internacionales Brutas desde series.xlsm."""
     for fname, sheet_name, df_raw in sheets_cache:
         sh_norm = _norm(sheet_name)
         if not any(k in sh_norm for k in ("reserva", "serie")):
@@ -440,7 +447,7 @@ def fetch_bcra_series_xlsm_reservas(
                 if (
                     "reservas internacionales" in txt
                     and ("saldo" in txt or "millones" in txt or "bcra" in txt or "total" in txt or len(txt) < 45)
-                    and not any(x in txt for x in ("variacion", "oro", "divisas", "compra", "venta", "netas"))
+                    and not any(x in txt for x in ("variacion", "oro", "divisas", "compra", "venta", "netas", "pesos"))
                 ):
                     header_row = r_idx
                     target_col = c_idx
@@ -466,7 +473,7 @@ def fetch_bcra_series_xlsm_reservas(
             dt_val, _ = _parse_excel_fecha(df_raw.iat[r_idx, date_col], None)
             num_val = pd.to_numeric(df_raw.iat[r_idx, target_col], errors="coerce")
             if dt_val is not None and pd.notna(num_val) and np.isfinite(num_val):
-                if dt_val >= pd.to_datetime(desde) and float(num_val) > 5000.0:
+                if dt_val >= pd.to_datetime(desde) and 10000.0 <= float(num_val) <= 120000.0:
                     fechas_list.append(dt_val)
                     vals_list.append(float(num_val))
 
@@ -570,15 +577,12 @@ def obtener_serie_encajes_usd(
 
     for bid in ids_cand[:5]:
         meta = spots_map.get(bid, {})
-        moneda = _norm(meta.get("moneda") or "")
-        unidad = _norm(meta.get("unidadExpresion") or "")
         s_try = fetch_bcra_serie(bid, spot_item=meta, desde=desde)
         if s_try.empty:
             continue
 
         s_try = s_try.abs()
-        es_pesos = ("ars" in moneda or "peso" in unidad or "peso" in moneda)
-        if es_pesos or float(s_try.median()) > 80000.0:
+        if _es_metadata_en_pesos(meta) or float(s_try.median()) > 80000.0:
             if s_tc is not None and not s_tc.dropna().empty:
                 tc_al = s_tc.reindex(s_try.index).ffill().bfill()
                 s_try = s_try / tc_al
@@ -626,7 +630,6 @@ def fetch_datos_gob_id(sid: str, desde: str = FECHA_INICIO) -> pd.Series:
 
 
 def fetch_datos_gob_reservas_diarias(desde: str = FECHA_INICIO) -> tuple[pd.Series, str]:
-    """Busca y descarga la serie diaria oficial de Reservas Internacionales en datos.gob.ar."""
     sids_cand = ["174.1_RR_II_0_0_24", "92.2_RID_0_0_25"]
     try:
         r_s = SESSION_WEB.get(
@@ -639,7 +642,14 @@ def fetch_datos_gob_reservas_diarias(desde: str = FECHA_INICIO) -> tuple[pd.Seri
                 sid_f = field.get("id")
                 freq_f = _norm(field.get("frequency") or "")
                 title_f = _norm(field.get("title") or "")
-                if sid_f and "diaria" in freq_f and "reserva" in title_f and "variacion" not in title_f:
+                units_f = _norm(field.get("units") or "")
+                if (
+                    sid_f
+                    and "diaria" in freq_f
+                    and "reserva" in title_f
+                    and "variacion" not in title_f
+                    and "peso" not in units_f
+                ):
                     if sid_f not in sids_cand:
                         sids_cand.insert(0, sid_f)
     except Exception:
@@ -1331,13 +1341,14 @@ def construir_panel_reservas(
             ("colocaciones", [r"colocaciones realizables en divisas", r"colocaciones.*divisas"]),
         ]
         for k_comp, pats in specs_comp:
-            ids_c, spots_c = resolver_bcra(catalogo_bcra, pats, [], excluir_patron=r"(variacion|tasa)")
+            ids_c, spots_c = resolver_bcra(catalogo_bcra, pats, [], excluir_patron=r"(variacion|tasa|pesos)")
             for bid in ids_c[:3]:
-                s_c = fetch_bcra_serie(bid, spot_item=spots_c.get(bid))
+                meta_c = spots_c.get(bid, {})
+                if _es_metadata_en_pesos(meta_c):
+                    continue
+                s_c = fetch_bcra_serie(bid, spot_item=meta_c)
                 if not s_c.empty and float(s_c.iloc[-1]) > 0:
                     val_c = float(s_c.iloc[-1])
-                    if val_c > 80000.0 and v_tc and v_tc > 0:
-                        val_c = val_c / v_tc
                     if 50.0 <= val_c <= 45000.0:
                         comp_v4[k_comp] = val_c
                         break
@@ -1573,38 +1584,51 @@ def build_observatorio():
     fuentes_detalle: dict[str, dict] = {}
     series_diarias: dict[str, pd.Series] = {}
 
+    # (clave, patrones, fallback_ids, excluir_patron, nombre, unidad, min_val, max_val, solo_usd)
     specs_bcra = [
         (
             "tasa_pol_monetaria",
             [r"tasa de politica monetaria.*% n\.a", r"tasa de politica monetaria"],
             [26, 6],
-            r"variacion",
+            r"variacion|efectiva",
             "Tasa de Política Monetaria (BCRA)",
             "% TNA",
+            0.0,
+            300.0,
+            False,
         ),
         (
             "tasa_tamar",
             [r"tamar.*bancos privados.*% n\.a", r"tamar.*bancos privados"],
             [44, 45, 43],
-            r"variacion",
+            r"variacion|efectiva|monto",
             "Tasa TAMAR Bancos Privados",
             "% TNA",
+            0.0,
+            300.0,
+            False,
         ),
         (
             "tasa_badlar",
             [r"badlar.*bancos privados.*% n\.a", r"badlar.*bancos privados"],
             [7],
-            r"variacion",
+            r"variacion|efectiva|monto",
             "Tasa BADLAR Bancos Privados",
             "% TNA",
+            0.0,
+            300.0,
+            False,
         ),
         (
             "tasa_adelantos",
             [r"adelantos en cuenta corriente.*% n\.a", r"prestamos personales.*% n\.a"],
             [13, 14, 12],
-            r"(saldo|monto|variacion)",
+            r"(saldo|monto|variacion|efectiva)",
             "Tasa Préstamos / Adelantos Cta. Cte.",
             "% TNA",
+            0.0,
+            400.0,
+            False,
         ),
         (
             "base_monetaria",
@@ -1613,22 +1637,31 @@ def build_observatorio():
             r"(variacion|factor|porcent|pib|pbi|usd|dolar)",
             "Base Monetaria Total",
             "Millones de $",
+            100000.0,
+            500000000.0,
+            False,
         ),
         (
             "m2_privado",
             [r"m2 privado.*pesos", r"^m2 privado"],
             [1233, 28],
-            r"(variacion|porcent|pib|pbi|real)",
+            r"(variacion|porcent|pib|pbi|real|usd|dolar)",
             "M2 Privado Transaccional",
             "Millones de $",
+            100000.0,
+            500000000.0,
+            False,
         ),
         (
             "tc_mayorista",
             [r"tipo de cambio mayorista", r"comunicacion.*3500"],
             [5],
-            r"(variacion|real|multilateral)",
+            r"(variacion|real|multilateral|minorista)",
             "Tipo de Cambio Mayorista (Com. A 3500)",
             "$ / USD",
+            50.0,
+            20000.0,
+            False,
         ),
         (
             "prestamos_pesos",
@@ -1637,45 +1670,64 @@ def build_observatorio():
             r"(variacion|tasa|porcent|dolares|moneda extranjera|usd)",
             "Préstamos al Sector Privado en Pesos",
             "Millones de $",
+            100000.0,
+            500000000.0,
+            False,
         ),
         (
             "prestamos_usd",
             [r"prestamos.*sector privado.*moneda extranjera", r"prestamos.*sector privado.*dolares"],
-            [25, 26],
-            r"(variacion|tasa|porcent)",
+            [25],
+            r"(variacion|tasa|porcent|pesos|ars)",
             "Préstamos al Sector Privado en USD",
             "Millones de USD",
+            500.0,
+            100000.0,
+            True,
         ),
         (
             "reservas_brutas",
-            [r"reservas internacionales del bcra", r"reservas internacionales.*millones", r"^reservas internacionales"],
+            [r"reservas internacionales del bcra.*(dolares|usd)", r"^reservas internacionales del bcra$", r"^reservas internacionales"],
             [1],
-            r"(variacion|oro|divisas|netas|colocaciones)",
+            r"(variacion|oro|divisas|netas|colocaciones|pesos|ars)",
             "Reservas Internacionales Brutas",
             "Millones de USD",
+            10000.0,
+            120000.0,
+            True,
         ),
         (
             "depositos_gn_usd",
             [r"depositos.*gobierno nacional.*(moneda extranjera|dolares)", r"gobierno nacional.*moneda extranjera"],
             [],
-            r"(variacion|tasa|moneda nacional)",
+            r"(variacion|tasa|moneda nacional|pesos|ars)",
             "Depósitos USD Gobierno Nacional en BCRA",
             "Millones de USD",
+            0.0,
+            30000.0,
+            True,
         ),
     ]
 
-    for clave, patrones, fbacks, excl_bcra, nombre, unidad in specs_bcra:
+    for clave, patrones, fbacks, excl_bcra, nombre, unidad, vmin, vmax, solo_usd in specs_bcra:
         candidatos: list[tuple[pd.Series, str, str]] = []
         ids_cand, spots_map = resolver_bcra(catalogo, patrones, fbacks, excluir_patron=excl_bcra)
 
-        # Evaluar todos los candidatos principales para elegir siempre el de fecha más reciente
         for bid in ids_cand[:4]:
-            s_try = fetch_bcra_serie(bid, spot_item=spots_map.get(bid))
-            if not s_try.empty:
-                candidatos.append((s_try, f"BCRA v4 id={bid}", "BCRA"))
+            meta = spots_map.get(bid, {})
+            if solo_usd and _es_metadata_en_pesos(meta):
+                continue
+            s_try = fetch_bcra_serie(bid, spot_item=meta)
+            s_val = _validar_serie(s_try, min_val=vmin, max_val=vmax)
+            if not s_val.empty:
+                candidatos.append((s_val, f"BCRA v4 id={bid}", "BCRA"))
 
         if clave == "tc_mayorista":
-            s_may_ad = fetch_argentinadatos("cotizaciones/dolares/mayorista", ["venta", "compra"])
+            s_may_ad = _validar_serie(
+                fetch_argentinadatos("cotizaciones/dolares/mayorista", ["venta", "compra"]),
+                min_val=vmin,
+                max_val=vmax,
+            )
             if not s_may_ad.empty:
                 candidatos.append((s_may_ad, "ArgentinaDatos mayorista", "Mercado / BCRA"))
 
@@ -1684,7 +1736,9 @@ def build_observatorio():
             if not s_bad_ad.empty:
                 if float(s_bad_ad.dropna().iloc[-1]) < 3.0:
                     s_bad_ad = s_bad_ad * 100.0
-                candidatos.append((s_bad_ad, "ArgentinaDatos depositos30Dias", "Mercado / BCRA"))
+                s_bad_ad = _validar_serie(s_bad_ad, min_val=vmin, max_val=vmax)
+                if not s_bad_ad.empty:
+                    candidatos.append((s_bad_ad, "ArgentinaDatos depositos30Dias", "Mercado / BCRA"))
 
         if clave == "reservas_brutas":
             s_res_xlsm, id_res_xlsm = fetch_bcra_series_xlsm_reservas(sheets_xlsm)
@@ -1752,7 +1806,6 @@ def build_observatorio():
     df_d = pd.DataFrame(series_diarias).sort_index()
     if not df_d.empty:
         if "reservas_brutas" in df_d.columns and "encajes_usd" in df_d.columns:
-            # Rezago t-3 calculado sobre los días hábiles reales de encajes (sin desplazarse por fechas de CCL)
             s_enc_clean = df_d["encajes_usd"].dropna().abs()
             if not s_enc_clean.empty:
                 s_enc_t3_own = s_enc_clean.shift(3)
@@ -2196,7 +2249,7 @@ def build_observatorio():
     with open(OUTPUT_JSON, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
 
-    log.info("=== RESUMEN DE EJECUCIÓN OPM v7.1 ===")
+    log.info("=== RESUMEN DE EJECUCIÓN OPM v7.2 ===")
     for k, info in fuentes_detalle.items():
         log.info(
             f" - {k:<20} | estado={info['estado']:<9} | fecha={str(info['ultima_fecha']):<10} | valor={info['ultimo_valor']} | fuente={info['id']}"
