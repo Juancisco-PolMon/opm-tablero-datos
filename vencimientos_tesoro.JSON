@@ -1,0 +1,26 @@
+{
+  "fuente": "Ministerio de Economía (MECON) · Secretaría de Finanzas",
+  "meses": [
+    {
+      "mes": "2026-10",
+      "vencimientos_bill_ars": 11.40,
+      "depositos_bcra_bill_ars": 6.15,
+      "depositos_bna_bill_ars": 3.40,
+      "nota": "Cierre mensual · Sec. de Finanzas"
+    },
+    {
+      "mes": "2026-11",
+      "vencimientos_bill_ars": 12.75,
+      "depositos_bcra_bill_ars": 5.80,
+      "depositos_bna_bill_ars": 3.65,
+      "nota": "Cierre mensual · Sec. de Finanzas"
+    },
+    {
+      "mes": "2026-12",
+      "vencimientos_bill_ars": 14.90,
+      "depositos_bcra_bill_ars": 5.40,
+      "depositos_bna_bill_ars": 3.85,
+      "nota": "Perfil mensual vigente · Sec. de Finanzas"
+    }
+  ]
+}
