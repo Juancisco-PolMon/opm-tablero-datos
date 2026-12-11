@@ -817,59 +817,7 @@
         <strong>Nota metodológica:</strong> Se aplica la relación exacta de Fisher <span class="opm-formula">r = [(1 + i) / (1 + π)] − 1</span>. La postura monetaria prospectiva se evalúa cruzando la Tasa Efectiva Anual (TEA) contra la mediana del REM a 12 meses (<strong>Ex-Ante</strong>), mientras que el rendimiento real devengado mensual cruza la Tasa Efectiva Mensual (TEM) contra la variación mensual del IPC Nacional (<strong>Ex-Post</strong>). La línea punteada en <code>0%</code> marca el umbral de neutralidad real.
       </div>
     </section>
-   <section id="sec-11" class="card" style="margin-top: 24px;">
-  <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; margin-bottom:16px;">
-    <div>
-      <h2 style="margin:0 0 4px 0; font-size:1.25rem; color:#0f172a;">11. Vencimientos del Tesoro y Liquidez</h2>
-      <p style="margin:0; font-size:0.875rem; color:#64748b;">
-        Vencimientos mensuales en pesos frente a depósitos del Tesoro en BCRA y Banco Nación · Expresado en billones de pesos ($ bill.)
-      </p>
-    </div>
-    <span style="font-size:0.75rem; font-weight:600; color:#334155; background:#f1f5f9; border:1px solid #cbd5e1; padding:4px 10px; border-radius:999px;">
-      Fuente única: MECON · Sec. de Finanzas
-    </span>
-  </div>
-
-  <div id="lic-kpis" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px; margin-bottom:18px;"></div>
-
-  <div style="overflow-x:auto; border:1px solid #e2e8f0; border-radius:10px;">
-    <table style="width:100%; border-collapse:collapse; font-size:0.875rem; text-align:right;">
-      <thead>
-        <tr style="background:#f8fafc; color:#334155; border-bottom:1px solid #e2e8f0;">
-          <th style="padding:11px 14px; text-align:left; font-weight:600;">Mes</th>
-          <th style="padding:11px 14px; font-weight:600;">Vencimientos</th>
-          <th style="padding:11px 14px; font-weight:600;">Depósitos BCRA</th>
-          <th style="padding:11px 14px; font-weight:600;">Depósitos BNA</th>
-          <th style="padding:11px 14px; font-weight:600;">Liquidez Total</th>
-          <th style="padding:11px 14px; font-weight:600;">Cobertura</th>
-        </tr>
-      </thead>
-      <tbody id="lic-tbody"></tbody>
-    </table>
-  </div>
-
-  <p id="lic-metodologia" style="margin:12px 0 0 0; font-size:0.8rem; color:#64748b; line-height:1.45;"></p>
-</section>
-
-<script>
-function renderLicitacionesPanel(panel) {
-  if (!panel || !panel.resumen) return;
-  const r = panel.resumen;
-  const fmtBill = (v) => (v === null || v === undefined || isNaN(v))
-    ? "—"
-    : `$ ${Number(v).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} bill.`;
-  const fmtPct = (v) => (v === null || v === undefined || isNaN(v))
-    ? "—"
-    : `${Number(v).toFixed(1)}%`;
-
-  const bal = Number(r.balance_caja_bill_ars || 0);
-  const subBalance = bal >= 0
-    ? `Excedente de caja: +${fmtBill(bal)}`
-    : `Necesidad neta a cubrir: ${fmtBill(Math.abs(bal))}`;
-
-  const kpisEl = document.getElementById("lic-kpis");
-  if (kpisEl) {
-    kpisEl.innerHTML = `
+  
       <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:14px 16px;">
         <div style="font-size:0.72rem; font-weight:600; letter-spacing:0.04em; color:#64748b; text-transform:uppercase;">
           Vencimientos del Mes (Pesos)
