@@ -748,6 +748,8 @@ def fetch_datos_gob_reservas_diarias(desde: str = FECHA_INICIO) -> tuple[pd.Seri
                 mejor_s = s_try
                 mejor_id = f"datos.gob.ar {sid}"
     return mejor_s, mejor_id
+
+
 def fetch_datos_gob_depositos_sp_ars(desde: str = FECHA_INICIO) -> tuple[pd.Series, str]:
     sids_cand = ["89.2_TS_INTEL_0_D_20", "89.1_TS_INTEL_0_M_22"]
     try:
@@ -782,6 +784,7 @@ def fetch_datos_gob_depositos_sp_ars(desde: str = FECHA_INICIO) -> tuple[pd.Seri
                 mejor_s = s_try
                 mejor_id = f"datos.gob.ar {sid}"
     return mejor_s, mejor_id
+
 
 def fetch_indec_emae_oficial(desde: str = FECHA_INICIO) -> tuple[pd.Series, pd.Series, str]:
     urls_indec = [
@@ -1198,13 +1201,14 @@ def _parse_balance_bcra_excel() -> dict:
                             and "otros depositos" not in hdr
                             and "dep_gn_usd" not in bucket
                         ):
-                       elif (
-                         "gobierno nacional" in hdr
-                         and ("moneda nacional" in hdr or "pesos" in hdr)
-                         and "extranjera" not in hdr
-                         and "dep_gn_ars" not in bucket
-                     ):
-                         bucket["dep_gn_ars"] = val
+                            bucket["dep_gn_usd"] = val
+                        elif (
+                            "gobierno nacional" in hdr
+                            and ("moneda nacional" in hdr or "pesos" in hdr)
+                            and "extranjera" not in hdr
+                            and "dep_gn_ars" not in bucket
+                        ):
+                            bucket["dep_gn_ars"] = val
                         elif "pasivo" in hdr and "total" in hdr and "pasivo_total" not in bucket:
                             bucket["pasivo_total"] = val
                         elif "patrimonio neto" in hdr and "patrimonio_neto" not in bucket:
@@ -1757,7 +1761,6 @@ def construir_panel_licitaciones(df_d: pd.DataFrame, bal_cache: dict | None = No
     s_bcra_ars = df_d["dep_gn_ars"].dropna() if (not df_d.empty and "dep_gn_ars" in df_d.columns) else pd.Series(dtype=float)
     s_bancos_ars = df_d["dep_sp_bancos_ars"].dropna() if (not df_d.empty and "dep_sp_bancos_ars" in df_d.columns) else pd.Series(dtype=float)
 
-    # Respaldo contable desde balser.xls si la serie diaria del BCRA no trae Depósitos GN en ARS
     if s_bcra_ars.empty:
         bal_info = bal_cache if bal_cache is not None else _parse_balance_bcra_excel()
         partidas = bal_info.get("partidas_ars", {})
@@ -2029,9 +2032,9 @@ def build_observatorio():
         (
             "dep_gn_ars",
             [
-                r"depositos.*gobierno nacional.*(moneda nacional|pesos)",
-                r"cuentas corrientes.*gobierno nacional.*(moneda nacional|pesos)",
-                r"depositos.*sector publico.*bcra.*(moneda nacional|pesos)",
+                r"depositos.*gobierno nacional.*(moneda nacional|pesos|ars)",
+                r"cuentas corrientes.*gobierno nacional.*(moneda nacional|pesos|ars)",
+                r"depositos.*sector publico.*bcra.*(moneda nacional|pesos|ars)",
             ],
             [],
             r"(variacion|tasa|moneda extranjera|dolares|usd|adelantos|titulos)",
@@ -2044,8 +2047,8 @@ def build_observatorio():
         (
             "dep_sp_bancos_ars",
             [
-                r"depositos.*sector publico.*(entidades financieras|bancos).*(pesos|moneda nacional)",
-                r"depositos.*sector publico.*(pesos|moneda nacional)",
+                r"depositos.*sector publico.*(entidades financieras|bancos).*(pesos|moneda nacional|ars)",
+                r"depositos.*sector publico.*(pesos|moneda nacional|ars)",
             ],
             [],
             r"(variacion|tasa|moneda extranjera|dolares|usd|vista|plazo|bcra|banco central|sector privado|totales del sistema)",
@@ -2105,20 +2108,18 @@ def build_observatorio():
             if not s_res_ad.empty:
                 candidatos.append((s_res_ad, "ArgentinaDatos reservas", "BCRA / Mercado"))
 
-            if clave in ("dep_gn_ars", "dep_sp_bancos_ars"):
-                s_dep_xlsm, id_dep_xlsm = fetch_bcra_series_xlsm_deposito(
-                 sheets_xlsm,
-                 es_bcra_gn=(clave == "dep_gn_ars"),
-         )
-         if not s_dep_xlsm.empty:
-             candidatos.append((s_dep_xlsm, id_dep_xlsm, "BCRA"))
-
-         if clave == "dep_sp_bancos_ars":
-             s_dep_dg, id_dep_dg = fetch_datos_gob_depositos_sp_ars()
-             if not s_dep_dg.empty:
-                 candidatos.append((s_dep_dg, id_dep_dg, "BCRA / datos.gob.ar"))
+        if clave in ("dep_gn_ars", "dep_sp_bancos_ars"):
+            s_dep_xlsm, id_dep_xlsm = fetch_bcra_series_xlsm_deposito(
+                sheets_xlsm,
+                es_bcra_gn=(clave == "dep_gn_ars"),
+            )
             if not s_dep_xlsm.empty:
                 candidatos.append((s_dep_xlsm, id_dep_xlsm, "BCRA"))
+
+            if clave == "dep_sp_bancos_ars":
+                s_dep_dg, id_dep_dg = fetch_datos_gob_depositos_sp_ars()
+                if not s_dep_dg.empty:
+                    candidatos.append((s_dep_dg, id_dep_dg, "BCRA / datos.gob.ar"))
 
         s_ok, id_usado, org_usado = combinar_por_frescura(candidatos)
         if not s_ok.empty:
