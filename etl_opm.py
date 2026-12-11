@@ -26,10 +26,10 @@ logging.basicConfig(
 )
 log = logging.getLogger("opm_etl")
 
-VERSION = "OPM v7.5 · Multi-Capa + Fisher + Reservas + Cobertura de Vencimientos (Billones ARS)"
+VERSION = "OPM v7.6 · Multi-Capa + Fisher + Reservas + Vencimientos MECON (Billones ARS)"
 FECHA_INICIO = "2021-01-01"
 OUTPUT_JSON = Path("opm_tablero.json")
-LICITACIONES_JSON = Path("licitaciones_tesoro.json")
+VENCIMIENTOS_JSON = Path("vencimientos_tesoro.json")
 
 # ==============================================================================
 # PARÁMETROS CONTABLES DE PASIVOS Y COMPOSICIÓN EXTERNA BCRA
@@ -194,18 +194,6 @@ def _ultimo_par(s: pd.Series) -> tuple[str | None, float | None]:
     if s_clean.empty:
         return None, None
     return s_clean.index.max().strftime("%Y-%m-%d"), float(s_clean.iloc[-1])
-
-
-def _valor_en_o_antes(s: pd.Series, fecha_limite: pd.Timestamp) -> tuple[str | None, float | None]:
-    if s is None:
-        return None, None
-    s_clean = s.dropna()
-    if s_clean.empty:
-        return None, None
-    s_sub = s_clean[s_clean.index <= fecha_limite]
-    if s_sub.empty:
-        return s_clean.index.min().strftime("%Y-%m-%d"), float(s_clean.iloc[0])
-    return s_sub.index.max().strftime("%Y-%m-%d"), float(s_sub.iloc[-1])
 
 
 def _leer_excel_bytes(raw_bytes: bytes) -> dict[str, pd.DataFrame]:
@@ -566,78 +554,6 @@ def fetch_bcra_series_xlsm_encajes(
     return pd.Series(dtype=float), "N/D"
 
 
-def fetch_bcra_series_xlsm_deposito(
-    sheets_cache: list[tuple[str, str, pd.DataFrame]],
-    es_bcra_gn: bool,
-    desde: str = FECHA_INICIO,
-) -> tuple[pd.Series, str]:
-    for fname, sheet_name, df_raw in sheets_cache:
-        sh_norm = _norm(sheet_name)
-        if not any(k in sh_norm for k in ("base", "monet", "deposito", "pasivo", "serie")):
-            continue
-
-        header_row = None
-        target_col = None
-        date_col = 0
-
-        for r_idx in range(min(25, len(df_raw))):
-            row_txts = [_norm(str(x)) if pd.notna(x) else "" for x in df_raw.iloc[r_idx].tolist()]
-            for c_idx, txt in enumerate(row_txts):
-                if any(x in txt for x in ("variacion", "tasa", "extranjera", "dolares", "usd", "privado")):
-                    continue
-                if es_bcra_gn:
-                    cond = (
-                        ("gobierno nacional" in txt or "sector publico" in txt)
-                        and ("deposito" in txt or "cuenta corriente" in txt or "cuentas corrientes" in txt)
-                        and ("moneda nacional" in txt or "pesos" in txt or "bcra" in txt)
-                        and "entidades" not in txt
-                    )
-                else:
-                    cond = (
-                        "sector publico" in txt
-                        and "deposito" in txt
-                        and ("pesos" in txt or "moneda nacional" in txt)
-                        and ("entidades" in txt or "bancos" in txt or "financieras" in txt)
-                    )
-                if cond:
-                    header_row = r_idx
-                    target_col = c_idx
-                    break
-            if target_col is not None:
-                break
-
-        if target_col is None or header_row is None:
-            continue
-
-        for dc in range(min(3, target_col)):
-            parsed_cnt = sum(
-                1
-                for r_i in range(header_row + 1, min(len(df_raw), header_row + 25))
-                if _parse_excel_fecha(df_raw.iat[r_i, dc], None)[0] is not None
-            )
-            if parsed_cnt >= 5:
-                date_col = dc
-                break
-
-        fechas_list, vals_list = [], []
-        for r_idx in range(header_row + 1, len(df_raw)):
-            dt_val, _ = _parse_excel_fecha(df_raw.iat[r_idx, date_col], None)
-            num_val = pd.to_numeric(df_raw.iat[r_idx, target_col], errors="coerce")
-            if dt_val is not None and pd.notna(num_val) and np.isfinite(num_val):
-                if dt_val >= pd.to_datetime(desde) and 1000.0 <= abs(float(num_val)) <= 60000000.0:
-                    fechas_list.append(dt_val)
-                    vals_list.append(abs(float(num_val)))
-
-        if len(fechas_list) >= 20:
-            s_dep = pd.Series(vals_list, index=pd.DatetimeIndex(fechas_list)).sort_index()
-            s_dep = s_dep[~s_dep.index.duplicated(keep="last")]
-            s_val = _validar_serie(s_dep, min_val=1000.0, max_val=60000000.0)
-            if not s_val.empty:
-                return s_val, f"BCRA {fname} ({sheet_name})"
-
-    return pd.Series(dtype=float), "N/D"
-
-
 def obtener_serie_encajes_usd(
     catalogo: list[dict],
     sheets_cache: list[tuple[str, str, pd.DataFrame]],
@@ -743,42 +659,6 @@ def fetch_datos_gob_reservas_diarias(desde: str = FECHA_INICIO) -> tuple[pd.Seri
     mejor_id = "N/D"
     for sid in sids_cand[:4]:
         s_try = _validar_serie(fetch_datos_gob_id(sid, desde=desde), min_val=10000.0, max_val=120000.0)
-        if not s_try.empty:
-            if mejor_s.empty or s_try.index.max() > mejor_s.index.max():
-                mejor_s = s_try
-                mejor_id = f"datos.gob.ar {sid}"
-    return mejor_s, mejor_id
-
-
-def fetch_datos_gob_depositos_sp_ars(desde: str = FECHA_INICIO) -> tuple[pd.Series, str]:
-    sids_cand = ["89.2_TS_INTEL_0_D_20", "89.1_TS_INTEL_0_M_22"]
-    try:
-        r_s = SESSION_WEB.get(
-            "https://apis.datos.gob.ar/series/api/search/?q=depositos+sector+publico+pesos&limit=10",
-            timeout=10,
-        )
-        if r_s.status_code == 200:
-            for item in r_s.json().get("data", []):
-                field = item.get("field", {})
-                sid_f = field.get("id")
-                title_f = _norm(field.get("title") or "")
-                units_f = _norm(field.get("units") or "")
-                if (
-                    sid_f
-                    and "deposito" in title_f
-                    and "sector publico" in title_f
-                    and not any(x in title_f for x in ("variacion", "tasa", "dolares", "moneda extranjera", "privado"))
-                    and "dolar" not in units_f
-                ):
-                    if sid_f not in sids_cand:
-                        sids_cand.insert(0, sid_f)
-    except Exception:
-        pass
-
-    mejor_s = pd.Series(dtype=float)
-    mejor_id = "N/D"
-    for sid in sids_cand[:5]:
-        s_try = _validar_serie(fetch_datos_gob_id(sid, desde=desde), min_val=100000.0, max_val=45000000.0)
         if not s_try.empty:
             if mejor_s.empty or s_try.index.max() > mejor_s.index.max():
                 mejor_s = s_try
@@ -1715,9 +1595,6 @@ def construir_panel_reservas(
 # 6. MÓDULO DE VENCIMIENTOS DEL TESORO Y LIQUIDEZ (FUENTE ÚNICA: MECON)
 # ==============================================================================
 
-VENCIMIENTOS_JSON = Path("vencimientos_tesoro.json")
-
-
 def cargar_vencimientos_mecon() -> list[dict]:
     seed_meses = [
         {
@@ -1956,35 +1833,6 @@ def build_observatorio():
             30000.0,
             True,
         ),
-        (
-            "dep_gn_ars",
-            [
-                r"depositos.*gobierno nacional.*(moneda nacional|pesos|ars)",
-                r"cuentas corrientes.*gobierno nacional.*(moneda nacional|pesos|ars)",
-                r"depositos.*sector publico.*bcra.*(moneda nacional|pesos|ars)",
-            ],
-            [],
-            r"(variacion|tasa|moneda extranjera|dolares|usd|adelantos|titulos)",
-            "Depósitos ARS Gobierno Nacional en BCRA",
-            "Millones de $",
-            1000.0,
-            60000000.0,
-            False,
-        ),
-        (
-            "dep_sp_bancos_ars",
-            [
-                r"depositos.*sector publico.*(entidades financieras|bancos).*(pesos|moneda nacional|ars)",
-                r"depositos.*sector publico.*(pesos|moneda nacional|ars)",
-            ],
-            [],
-            r"(variacion|tasa|moneda extranjera|dolares|usd|vista|plazo|bcra|banco central|sector privado|totales del sistema)",
-            "Depósitos ARS Sector Público en Bancos Comerciales",
-            "Millones de $",
-            1000.0,
-            60000000.0,
-            False,
-        ),
     ]
 
     for clave, patrones, fbacks, excl_bcra, nombre, unidad, vmin, vmax, solo_usd in specs_bcra:
@@ -2034,19 +1882,6 @@ def build_observatorio():
             )
             if not s_res_ad.empty:
                 candidatos.append((s_res_ad, "ArgentinaDatos reservas", "BCRA / Mercado"))
-
-        if clave in ("dep_gn_ars", "dep_sp_bancos_ars"):
-            s_dep_xlsm, id_dep_xlsm = fetch_bcra_series_xlsm_deposito(
-                sheets_xlsm,
-                es_bcra_gn=(clave == "dep_gn_ars"),
-            )
-            if not s_dep_xlsm.empty:
-                candidatos.append((s_dep_xlsm, id_dep_xlsm, "BCRA"))
-
-            if clave == "dep_sp_bancos_ars":
-                s_dep_dg, id_dep_dg = fetch_datos_gob_depositos_sp_ars()
-                if not s_dep_dg.empty:
-                    candidatos.append((s_dep_dg, id_dep_dg, "BCRA / datos.gob.ar"))
 
         s_ok, id_usado, org_usado = combinar_por_frescura(candidatos)
         if not s_ok.empty:
@@ -2281,7 +2116,7 @@ def build_observatorio():
         origen_encajes_serie=id_enc_usado if not s_enc_ok.empty else "BCRA",
         bal_cache=bal_cache,
     )
-    licitaciones_panel = construir_panel_licitaciones(df_d, bal_cache=bal_cache)
+    licitaciones_panel = construir_panel_licitaciones()
 
     v_res_fmi = reservas_panel["resumen"].get("reservas_netas_fmi_musd")
     v_res_super = reservas_panel["resumen"].get("reservas_super_netas_musd")
@@ -2323,12 +2158,22 @@ def build_observatorio():
     sec_tr = f"Ex-Post últ. IPC: {v_tr_post:+.2f}% m/m · TEA: {v_tea_ref:.1f}%" if (v_tr_post is not None and v_tea_ref is not None) else "Ecuación de Fisher"
     sec_res = f"Netas: US$ {v_res_fmi:,.0f}M · Súper Netas: US$ {v_res_super:,.0f}M" if (v_res_fmi is not None and v_res_super is not None) else "BCRA"
 
-    licitaciones_panel = construir_panel_licitaciones()
     lic_res = licitaciones_panel.get("resumen", {})
     v_venc_mes = lic_res.get("vencimientos_bill_ars")
     v_liq_mes = lic_res.get("liquidez_total_bill_ars")
     v_cob_mes = lic_res.get("cobertura_total_pct")
     f_mes_act = lic_res.get("mes_actual")
+
+    fuentes_detalle["licitaciones_tesoro"] = {
+        "nombre": "Vencimientos del Tesoro y Liquidez (BCRA + BNA)",
+        "organismo": "MECON · Sec. de Finanzas",
+        "frecuencia": "Mensual",
+        "id": "vencimientos_tesoro.json",
+        "unidad": "Billones de $",
+        "ultima_fecha": f_mes_act,
+        "ultimo_valor": v_venc_mes,
+        "estado": "ok" if v_venc_mes is not None else "pendiente",
+    }
 
     indicadores_9 = [
         {
@@ -2462,7 +2307,6 @@ def build_observatorio():
             "fuente_id": "Cruce BCRA v4 + REM + IPC",
         },
         {
-           {
             "id": "licitaciones_tesoro",
             "sec": "sec-11",
             "nombre": "11. Vencimientos y liquidez del Tesoro",
@@ -2505,7 +2349,7 @@ def build_observatorio():
     with open(OUTPUT_JSON, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
 
-    log.info("=== RESUMEN DE EJECUCIÓN OPM v7.5 ===")
+    log.info("=== RESUMEN DE EJECUCIÓN OPM v7.6 ===")
     for k, info in fuentes_detalle.items():
         log.info(
             f" - {k:<20} | estado={info['estado']:<9} | fecha={str(info['ultima_fecha']):<10} | valor={info['ultimo_valor']} | fuente={info['id']}"
