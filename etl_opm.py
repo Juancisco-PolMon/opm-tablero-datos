@@ -26,7 +26,7 @@ logging.basicConfig(
 )
 log = logging.getLogger("opm_etl")
 
-VERSION = "OPM v7.4 · Multi-Capa + Fisher + Reservas + Cobertura de Vencimientos del Tesoro"
+VERSION = "OPM v7.5 · Multi-Capa + Fisher + Reservas + Cobertura de Vencimientos (Billones ARS)"
 FECHA_INICIO = "2021-01-01"
 OUTPUT_JSON = Path("opm_tablero.json")
 LICITACIONES_JSON = Path("licitaciones_tesoro.json")
@@ -559,6 +559,78 @@ def fetch_bcra_series_xlsm_encajes(
         s_valid = _validar_serie(s_enc, min_val=500.0, max_val=45000.0)
         if not s_valid.empty:
             return s_valid, f"BCRA {fname} ({sheet_name})"
+
+    return pd.Series(dtype=float), "N/D"
+
+
+def fetch_bcra_series_xlsm_deposito(
+    sheets_cache: list[tuple[str, str, pd.DataFrame]],
+    es_bcra_gn: bool,
+    desde: str = FECHA_INICIO,
+) -> tuple[pd.Series, str]:
+    for fname, sheet_name, df_raw in sheets_cache:
+        sh_norm = _norm(sheet_name)
+        if not any(k in sh_norm for k in ("base", "monet", "deposito", "pasivo", "serie")):
+            continue
+
+        header_row = None
+        target_col = None
+        date_col = 0
+
+        for r_idx in range(min(25, len(df_raw))):
+            row_txts = [_norm(str(x)) if pd.notna(x) else "" for x in df_raw.iloc[r_idx].tolist()]
+            for c_idx, txt in enumerate(row_txts):
+                if any(x in txt for x in ("variacion", "tasa", "extranjera", "dolares", "usd", "privado")):
+                    continue
+                if es_bcra_gn:
+                    cond = (
+                        ("gobierno nacional" in txt or "sector publico" in txt)
+                        and ("deposito" in txt or "cuenta corriente" in txt or "cuentas corrientes" in txt)
+                        and ("moneda nacional" in txt or "pesos" in txt or "bcra" in txt)
+                        and "entidades" not in txt
+                    )
+                else:
+                    cond = (
+                        "sector publico" in txt
+                        and "deposito" in txt
+                        and ("pesos" in txt or "moneda nacional" in txt)
+                        and ("entidades" in txt or "bancos" in txt or "financieras" in txt)
+                    )
+                if cond:
+                    header_row = r_idx
+                    target_col = c_idx
+                    break
+            if target_col is not None:
+                break
+
+        if target_col is None or header_row is None:
+            continue
+
+        for dc in range(min(3, target_col)):
+            parsed_cnt = sum(
+                1
+                for r_i in range(header_row + 1, min(len(df_raw), header_row + 25))
+                if _parse_excel_fecha(df_raw.iat[r_i, dc], None)[0] is not None
+            )
+            if parsed_cnt >= 5:
+                date_col = dc
+                break
+
+        fechas_list, vals_list = [], []
+        for r_idx in range(header_row + 1, len(df_raw)):
+            dt_val, _ = _parse_excel_fecha(df_raw.iat[r_idx, date_col], None)
+            num_val = pd.to_numeric(df_raw.iat[r_idx, target_col], errors="coerce")
+            if dt_val is not None and pd.notna(num_val) and np.isfinite(num_val):
+                if dt_val >= pd.to_datetime(desde) and 1000.0 <= abs(float(num_val)) <= 60000000.0:
+                    fechas_list.append(dt_val)
+                    vals_list.append(abs(float(num_val)))
+
+        if len(fechas_list) >= 20:
+            s_dep = pd.Series(vals_list, index=pd.DatetimeIndex(fechas_list)).sort_index()
+            s_dep = s_dep[~s_dep.index.duplicated(keep="last")]
+            s_val = _validar_serie(s_dep, min_val=1000.0, max_val=60000000.0)
+            if not s_val.empty:
+                return s_val, f"BCRA {fname} ({sheet_name})"
 
     return pd.Series(dtype=float), "N/D"
 
@@ -1306,6 +1378,7 @@ def construir_panel_reservas(
     df_d: pd.DataFrame,
     catalogo_bcra: list[dict],
     origen_encajes_serie: str = "BCRA",
+    bal_cache: dict | None = None,
 ) -> dict:
     f_brutas, v_brutas = (
         _ultimo_par(df_d["reservas_brutas"])
@@ -1372,7 +1445,7 @@ def construir_panel_reservas(
                         comp_v4[k_comp] = val_c
                         break
 
-    bal_info = _parse_balance_bcra_excel()
+    bal_info = bal_cache if bal_cache is not None else _parse_balance_bcra_excel()
     partidas_ars = bal_info.get("partidas_ars", {})
     periodo_bal = bal_info.get("periodo")
     periodo_bal_fecha = bal_info.get("periodo_fecha", "")
@@ -1640,9 +1713,20 @@ def cargar_licitaciones_tesoro() -> list[dict]:
         return seed_llamados
 
 
-def construir_panel_licitaciones(df_d: pd.DataFrame) -> dict:
+def construir_panel_licitaciones(df_d: pd.DataFrame, bal_cache: dict | None = None) -> dict:
     s_bcra_ars = df_d["dep_gn_ars"].dropna() if (not df_d.empty and "dep_gn_ars" in df_d.columns) else pd.Series(dtype=float)
     s_bancos_ars = df_d["dep_sp_bancos_ars"].dropna() if (not df_d.empty and "dep_sp_bancos_ars" in df_d.columns) else pd.Series(dtype=float)
+
+    # Respaldo contable desde balser.xls si la serie diaria del BCRA no trae Depósitos GN en ARS
+    if s_bcra_ars.empty:
+        bal_info = bal_cache if bal_cache is not None else _parse_balance_bcra_excel()
+        partidas = bal_info.get("partidas_ars", {})
+        dep_bal = partidas.get("dep_gn_ars")
+        if dep_bal is not None and abs(float(dep_bal)) > 0:
+            divisor = 1000.0 if abs(float(dep_bal)) > 60000000.0 else 1.0
+            val_mill = abs(float(dep_bal)) / divisor
+            f_bal = bal_info.get("periodo_fecha") or datetime.now().strftime("%Y-%m-%d")
+            s_bcra_ars = pd.Series([val_mill], index=pd.DatetimeIndex([pd.to_datetime(f_bal)]))
 
     f_bcra_act, v_bcra_act = _ultimo_par(s_bcra_ars)
     f_bancos_act, v_bancos_act = _ultimo_par(s_bancos_ars)
@@ -1669,21 +1753,27 @@ def construir_panel_licitaciones(df_d: pd.DataFrame) -> dict:
         _, liq_bcra = _valor_en_o_antes(s_bcra_ars, dt_ref)
         _, liq_bancos = _valor_en_o_antes(s_bancos_ars, dt_ref)
 
-        liq_bcra_val = liq_bcra if liq_bcra is not None else liq_bcra_hoy
-        liq_bancos_val = liq_bancos if liq_bancos is not None else liq_bancos_hoy
-        liq_tot_val = liq_bcra_val + liq_bancos_val
+        liq_bcra_val = liq_bcra if liq_bcra is not None else (v_bcra_act if v_bcra_act is not None else None)
+        liq_bancos_val = liq_bancos if liq_bancos is not None else (v_bancos_act if v_bancos_act is not None else None)
 
-        cob_total_pct = (liq_tot_val / venc * 100.0) if venc > 0 else None
-        cob_total_ratio = (liq_tot_val / venc) if venc > 0 else None
-        cob_bcra_pct = (liq_bcra_val / venc * 100.0) if venc > 0 else None
-        cob_bcra_ratio = (liq_bcra_val / venc) if venc > 0 else None
+        if liq_bcra_val is not None or liq_bancos_val is not None:
+            liq_tot_val = (liq_bcra_val or 0.0) + (liq_bancos_val or 0.0)
+        else:
+            liq_tot_val = None
 
-        brecha_caja_previa = liq_tot_val - venc
-        rollover_minimo_pct = max(0.0, (venc - liq_tot_val) / venc * 100.0) if venc > 0 else None
+        cob_bcra_pct = (liq_bcra_val / venc * 100.0) if (liq_bcra_val is not None and venc > 0) else None
+        cob_bcra_ratio = (liq_bcra_val / venc) if (liq_bcra_val is not None and venc > 0) else None
+
+        cob_total_pct = (liq_tot_val / venc * 100.0) if (liq_tot_val is not None and venc > 0) else None
+        cob_total_ratio = (liq_tot_val / venc) if (liq_tot_val is not None and venc > 0) else None
+
+        rollover_min_bcra_pct = max(0.0, (venc - liq_bcra_val) / venc * 100.0) if (liq_bcra_val is not None and venc > 0) else None
+        rollover_min_tot_pct = max(0.0, (venc - liq_tot_val) / venc * 100.0) if (liq_tot_val is not None and venc > 0) else None
 
         rollover_pct = (adj / venc * 100.0) if (adj is not None and venc > 0) else None
         efecto_neto = (adj - venc) if adj is not None else None
-        colchon_post = (liq_tot_val + efecto_neto) if efecto_neto is not None else None
+        colchon_bcra_post = (liq_bcra_val + efecto_neto) if (liq_bcra_val is not None and efecto_neto is not None) else None
+        colchon_tot_post = (liq_tot_val + efecto_neto) if (liq_tot_val is not None and efecto_neto is not None) else None
 
         if adj is not None:
             tot_venc_cerrados += venc
@@ -1694,19 +1784,28 @@ def construir_panel_licitaciones(df_d: pd.DataFrame) -> dict:
                 "fecha_licitacion": f_lic,
                 "fecha_liquidacion": f_liq,
                 "vencimientos_mill_ars": venc,
+                "vencimientos_bill_ars": round(venc / 1e6, 2),
                 "liquidez_bcra_mill_ars": liq_bcra_val,
+                "liquidez_bcra_bill_ars": round(liq_bcra_val / 1e6, 2) if liq_bcra_val is not None else None,
                 "liquidez_bancos_mill_ars": liq_bancos_val,
+                "liquidez_bancos_bill_ars": round(liq_bancos_val / 1e6, 2) if liq_bancos_val is not None else None,
                 "liquidez_total_mill_ars": liq_tot_val,
-                "cobertura_total_pct": cob_total_pct,
-                "cobertura_total_ratio": cob_total_ratio,
+                "liquidez_total_bill_ars": round(liq_tot_val / 1e6, 2) if liq_tot_val is not None else None,
                 "cobertura_bcra_pct": cob_bcra_pct,
                 "cobertura_bcra_ratio": cob_bcra_ratio,
-                "brecha_caja_previa_mill_ars": brecha_caja_previa,
-                "rollover_minimo_sin_emision_pct": rollover_minimo_pct,
+                "cobertura_total_pct": cob_total_pct,
+                "cobertura_total_ratio": cob_total_ratio,
+                "rollover_minimo_bcra_pct": rollover_min_bcra_pct,
+                "rollover_minimo_sin_emision_pct": rollover_min_tot_pct,
                 "adjudicado_mill_ars": adj,
+                "adjudicado_bill_ars": round(adj / 1e6, 2) if adj is not None else None,
                 "rollover_pct": rollover_pct,
                 "efecto_monetario_neto_mill_ars": efecto_neto,
-                "colchon_post_pago_mill_ars": colchon_post,
+                "efecto_monetario_neto_bill_ars": round(efecto_neto / 1e6, 2) if efecto_neto is not None else None,
+                "colchon_bcra_post_pago_mill_ars": colchon_bcra_post,
+                "colchon_bcra_post_pago_bill_ars": round(colchon_bcra_post / 1e6, 2) if colchon_bcra_post is not None else None,
+                "colchon_post_pago_mill_ars": colchon_tot_post,
+                "colchon_post_pago_bill_ars": round(colchon_tot_post / 1e6, 2) if colchon_tot_post is not None else None,
                 "estado": "Liquidado" if adj is not None else "Pendiente de resultado",
                 "nota": item.get("nota", ""),
             }
@@ -1718,30 +1817,38 @@ def construir_panel_licitaciones(df_d: pd.DataFrame) -> dict:
 
     return {
         "titulo": "11. Licitaciones del Tesoro y Cobertura de Vencimientos",
+        "unidad_visual": "Billones de pesos ($ bill.)",
         "fecha_liquidez_actual": fecha_liq_hoy,
         "resumen": {
             "vencimientos_ultimo_llamado_mill_ars": ultimo_llamado.get("vencimientos_mill_ars"),
+            "vencimientos_ultimo_llamado_bill_ars": ultimo_llamado.get("vencimientos_bill_ars"),
             "fecha_ultimo_llamado": ultimo_llamado.get("fecha_licitacion"),
             "fecha_liquidacion_ultimo": ultimo_llamado.get("fecha_liquidacion"),
-            "liquidez_actual_total_mill_ars": liq_total_hoy,
             "liquidez_actual_bcra_mill_ars": v_bcra_act,
+            "liquidez_actual_bcra_bill_ars": round(v_bcra_act / 1e6, 2) if v_bcra_act is not None else None,
             "liquidez_actual_bancos_mill_ars": v_bancos_act,
+            "liquidez_actual_bancos_bill_ars": round(v_bancos_act / 1e6, 2) if v_bancos_act is not None else None,
+            "liquidez_actual_total_mill_ars": liq_total_hoy,
+            "liquidez_actual_total_bill_ars": round(liq_total_hoy / 1e6, 2) if liq_total_hoy is not None else None,
+            "cobertura_bcra_ultimo_pct": ultimo_llamado.get("cobertura_bcra_pct"),
+            "cobertura_bcra_ultimo_ratio": ultimo_llamado.get("cobertura_bcra_ratio"),
             "cobertura_ultimo_llamado_pct": ultimo_llamado.get("cobertura_total_pct"),
             "cobertura_ultimo_llamado_ratio": ultimo_llamado.get("cobertura_total_ratio"),
-            "cobertura_bcra_ultimo_pct": ultimo_llamado.get("cobertura_bcra_pct"),
+            "rollover_minimo_bcra_ultimo_pct": ultimo_llamado.get("rollover_minimo_bcra_pct"),
             "rollover_minimo_ultimo_pct": ultimo_llamado.get("rollover_minimo_sin_emision_pct"),
             "rollover_ultimo_cerrado_pct": ult_cerrado.get("rollover_pct"),
             "efecto_neto_ultimo_cerrado_mill_ars": ult_cerrado.get("efecto_monetario_neto_mill_ars"),
+            "efecto_neto_ultimo_cerrado_bill_ars": ult_cerrado.get("efecto_monetario_neto_bill_ars"),
+            "colchon_bcra_post_pago_ultimo_cerrado_mill_ars": ult_cerrado.get("colchon_bcra_post_pago_mill_ars"),
             "colchon_post_pago_ultimo_cerrado_mill_ars": ult_cerrado.get("colchon_post_pago_mill_ars"),
             "rollover_acumulado_pct": rollover_acum_pct,
         },
         "llamados": list(reversed(llamados_proc)),
         "metodologia": (
-            "Cobertura Líquida Previa = (Depósitos GN en pesos en BCRA + Depósitos Sector Público en pesos en Bancos "
-            "Comerciales BCRA id=1229 en t-1) / Vencimientos del llamado. Una cobertura >= 100% (1,00x) implica que el Tesoro "
-            "puede cancelar la totalidad del vencimiento con caja propia; por debajo de 100%, el 'Rollover Mín. s/Caja' indica "
-            "el porcentaje mínimo de renovación necesario para no agotar la liquidez disponible. El Colchón Post-Pago refleja "
-            "el saldo líquido remanente tras computar el efecto monetario neto (Adjudicado - Vencimientos)."
+            "Magnitudes expresadas en billones de pesos ($ bill. = millones de millones). Cobertura Caja BCRA = "
+            "Depósitos del Gobierno Nacional en pesos en el BCRA (t-1) / Total a licitar. Cobertura Consolidada suma "
+            "los Depósitos del Sector Público en pesos en bancos comerciales (que incluyen provincias y municipios). "
+            "Un efecto monetario neto positivo absorbe liquidez; negativo inyecta pesos desde la caja del Tesoro."
         ),
     }
 
@@ -1753,6 +1860,7 @@ def construir_panel_licitaciones(df_d: pd.DataFrame) -> dict:
 def build_observatorio():
     catalogo = cargar_catalogo_bcra()
     sheets_xlsm = _descargar_sheets_series_xlsm()
+    bal_cache = _parse_balance_bcra_excel()
     fuentes_detalle: dict[str, dict] = {}
     series_diarias: dict[str, pd.Series] = {}
 
@@ -1880,24 +1988,31 @@ def build_observatorio():
         ),
         (
             "dep_gn_ars",
-            [r"depositos.*gobierno nacional.*(moneda nacional|pesos)", r"gobierno nacional.*moneda nacional"],
+            [
+                r"depositos.*gobierno nacional.*(moneda nacional|pesos)",
+                r"cuentas corrientes.*gobierno nacional.*(moneda nacional|pesos)",
+                r"depositos.*sector publico.*bcra.*(moneda nacional|pesos)",
+            ],
             [],
-            r"(variacion|tasa|moneda extranjera|dolares|usd)",
+            r"(variacion|tasa|moneda extranjera|dolares|usd|adelantos|titulos)",
             "Depósitos ARS Gobierno Nacional en BCRA",
             "Millones de $",
             1000.0,
-            500000000.0,
+            60000000.0,
             False,
         ),
         (
             "dep_sp_bancos_ars",
-            [r"depositos.*sector publico.*(entidades financieras|bancos).*pesos", r"depositos.*sector publico.*totales.*pesos"],
-            [1229],
-            r"(variacion|tasa|moneda extranjera|dolares|usd|vista|plazo)",
+            [
+                r"depositos.*sector publico.*(entidades financieras|bancos).*(pesos|moneda nacional)",
+                r"depositos.*sector publico.*(pesos|moneda nacional)",
+            ],
+            [],
+            r"(variacion|tasa|moneda extranjera|dolares|usd|vista|plazo|bcra|banco central|sector privado|totales del sistema)",
             "Depósitos ARS Sector Público en Bancos Comerciales",
             "Millones de $",
             1000.0,
-            500000000.0,
+            60000000.0,
             False,
         ),
     ]
@@ -1949,6 +2064,14 @@ def build_observatorio():
             )
             if not s_res_ad.empty:
                 candidatos.append((s_res_ad, "ArgentinaDatos reservas", "BCRA / Mercado"))
+
+        if clave in ("dep_gn_ars", "dep_sp_bancos_ars"):
+            s_dep_xlsm, id_dep_xlsm = fetch_bcra_series_xlsm_deposito(
+                sheets_xlsm,
+                es_bcra_gn=(clave == "dep_gn_ars"),
+            )
+            if not s_dep_xlsm.empty:
+                candidatos.append((s_dep_xlsm, id_dep_xlsm, "BCRA"))
 
         s_ok, id_usado, org_usado = combinar_por_frescura(candidatos)
         if not s_ok.empty:
@@ -2181,8 +2304,9 @@ def build_observatorio():
         df_d,
         catalogo,
         origen_encajes_serie=id_enc_usado if not s_enc_ok.empty else "BCRA",
+        bal_cache=bal_cache,
     )
-    licitaciones_panel = construir_panel_licitaciones(df_d)
+    licitaciones_panel = construir_panel_licitaciones(df_d, bal_cache=bal_cache)
 
     v_res_fmi = reservas_panel["resumen"].get("reservas_netas_fmi_musd")
     v_res_super = reservas_panel["resumen"].get("reservas_super_netas_musd")
@@ -2225,10 +2349,10 @@ def build_observatorio():
     sec_res = f"Netas: US$ {v_res_fmi:,.0f}M · Súper Netas: US$ {v_res_super:,.0f}M" if (v_res_fmi is not None and v_res_super is not None) else "BCRA"
 
     lic_res = licitaciones_panel.get("resumen", {})
-    v_lic_venc = lic_res.get("vencimientos_ultimo_llamado_mill_ars")
+    v_lic_bill = lic_res.get("vencimientos_ultimo_llamado_bill_ars")
     f_lic_ult = lic_res.get("fecha_ultimo_llamado")
-    v_lic_cob = lic_res.get("cobertura_ultimo_llamado_pct")
-    v_lic_rat = lic_res.get("cobertura_ultimo_llamado_ratio")
+    v_cob_bcra = lic_res.get("cobertura_bcra_ultimo_pct")
+    v_rat_bcra = lic_res.get("cobertura_bcra_ultimo_ratio")
 
     indicadores_9 = [
         {
@@ -2369,14 +2493,14 @@ def build_observatorio():
             "uso_pm": "Evalúa la cobertura de caja previa, el rollover mínimo y el colchón post-pago.",
             "frecuencia": "Por llamado",
             "fecha": f_lic_ult,
-            "valor": v_lic_venc,
-            "unidad": "mill. $ (a licitar)",
+            "valor": v_lic_bill,
+            "unidad": "bill. $ (a licitar)",
             "secundario": (
-                f"Cobertura: {v_lic_cob:.1f}% ({v_lic_rat:.2f}x)"
-                if (v_lic_cob is not None and v_lic_rat is not None)
+                f"Cob. Caja BCRA: {v_cob_bcra:.1f}% ({v_rat_bcra:.2f}x)"
+                if (v_cob_bcra is not None and v_rat_bcra is not None)
                 else "MECON / BCRA"
             ),
-            "fuente_id": "MECON + BCRA v4 (GN + id=1229)",
+            "fuente_id": "MECON + BCRA (GN + SP Bancos)",
         },
     ]
 
@@ -2404,7 +2528,7 @@ def build_observatorio():
     with open(OUTPUT_JSON, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
 
-    log.info("=== RESUMEN DE EJECUCIÓN OPM v7.4 ===")
+    log.info("=== RESUMEN DE EJECUCIÓN OPM v7.5 ===")
     for k, info in fuentes_detalle.items():
         log.info(
             f" - {k:<20} | estado={info['estado']:<9} | fecha={str(info['ultima_fecha']):<10} | valor={info['ultimo_valor']} | fuente={info['id']}"
