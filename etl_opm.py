@@ -315,7 +315,7 @@ def resolver_bcra(
         if fid not in ids:
             ids.append(fid)
 
-     for pat in patrones:
+    for pat in patrones:
         rx = re.compile(pat, re.IGNORECASE)
         matches = []
         for item in catalogo:
