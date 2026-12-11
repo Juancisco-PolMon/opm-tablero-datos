@@ -315,15 +315,18 @@ def resolver_bcra(
         if fid not in ids:
             ids.append(fid)
 
-    for pat in patrones:
+     for pat in patrones:
         rx = re.compile(pat, re.IGNORECASE)
         matches = []
         for item in catalogo:
-            desc = _norm(item.get("descripcion") or item.get("description") or "")
+            desc_full = _norm(
+                f"{item.get('descripcion') or item.get('description') or ''} "
+                f"{item.get('moneda') or ''} {item.get('unidadExpresion') or ''}"
+            )
             vid = item.get("idVariable") or item.get("id")
-            if vid is None or not rx.search(desc):
+            if vid is None or not rx.search(desc_full):
                 continue
-            if rx_excl and rx_excl.search(desc):
+            if rx_excl and rx_excl.search(desc_full):
                 continue
             ult_f = str(item.get("ultFechaInformado") or item.get("fecha") or "")
             matches.append((ult_f, int(vid)))
@@ -745,7 +748,40 @@ def fetch_datos_gob_reservas_diarias(desde: str = FECHA_INICIO) -> tuple[pd.Seri
                 mejor_s = s_try
                 mejor_id = f"datos.gob.ar {sid}"
     return mejor_s, mejor_id
+def fetch_datos_gob_depositos_sp_ars(desde: str = FECHA_INICIO) -> tuple[pd.Series, str]:
+    sids_cand = ["89.2_TS_INTEL_0_D_20", "89.1_TS_INTEL_0_M_22"]
+    try:
+        r_s = SESSION_WEB.get(
+            "https://apis.datos.gob.ar/series/api/search/?q=depositos+sector+publico+pesos&limit=10",
+            timeout=10,
+        )
+        if r_s.status_code == 200:
+            for item in r_s.json().get("data", []):
+                field = item.get("field", {})
+                sid_f = field.get("id")
+                title_f = _norm(field.get("title") or "")
+                units_f = _norm(field.get("units") or "")
+                if (
+                    sid_f
+                    and "deposito" in title_f
+                    and "sector publico" in title_f
+                    and not any(x in title_f for x in ("variacion", "tasa", "dolares", "moneda extranjera", "privado"))
+                    and "dolar" not in units_f
+                ):
+                    if sid_f not in sids_cand:
+                        sids_cand.insert(0, sid_f)
+    except Exception:
+        pass
 
+    mejor_s = pd.Series(dtype=float)
+    mejor_id = "N/D"
+    for sid in sids_cand[:5]:
+        s_try = _validar_serie(fetch_datos_gob_id(sid, desde=desde), min_val=100000.0, max_val=45000000.0)
+        if not s_try.empty:
+            if mejor_s.empty or s_try.index.max() > mejor_s.index.max():
+                mejor_s = s_try
+                mejor_id = f"datos.gob.ar {sid}"
+    return mejor_s, mejor_id
 
 def fetch_indec_emae_oficial(desde: str = FECHA_INICIO) -> tuple[pd.Series, pd.Series, str]:
     urls_indec = [
@@ -1162,9 +1198,13 @@ def _parse_balance_bcra_excel() -> dict:
                             and "otros depositos" not in hdr
                             and "dep_gn_usd" not in bucket
                         ):
-                            bucket["dep_gn_usd"] = val
-                        elif "gobierno nacional" in hdr and "moneda nacional" in hdr and "dep_gn_ars" not in bucket:
-                            bucket["dep_gn_ars"] = val
+                       elif (
+                         "gobierno nacional" in hdr
+                         and ("moneda nacional" in hdr or "pesos" in hdr)
+                         and "extranjera" not in hdr
+                         and "dep_gn_ars" not in bucket
+                     ):
+                         bucket["dep_gn_ars"] = val
                         elif "pasivo" in hdr and "total" in hdr and "pasivo_total" not in bucket:
                             bucket["pasivo_total"] = val
                         elif "patrimonio neto" in hdr and "patrimonio_neto" not in bucket:
@@ -2065,11 +2105,18 @@ def build_observatorio():
             if not s_res_ad.empty:
                 candidatos.append((s_res_ad, "ArgentinaDatos reservas", "BCRA / Mercado"))
 
-        if clave in ("dep_gn_ars", "dep_sp_bancos_ars"):
-            s_dep_xlsm, id_dep_xlsm = fetch_bcra_series_xlsm_deposito(
-                sheets_xlsm,
-                es_bcra_gn=(clave == "dep_gn_ars"),
-            )
+            if clave in ("dep_gn_ars", "dep_sp_bancos_ars"):
+                s_dep_xlsm, id_dep_xlsm = fetch_bcra_series_xlsm_deposito(
+                 sheets_xlsm,
+                 es_bcra_gn=(clave == "dep_gn_ars"),
+         )
+         if not s_dep_xlsm.empty:
+             candidatos.append((s_dep_xlsm, id_dep_xlsm, "BCRA"))
+
+         if clave == "dep_sp_bancos_ars":
+             s_dep_dg, id_dep_dg = fetch_datos_gob_depositos_sp_ars()
+             if not s_dep_dg.empty:
+                 candidatos.append((s_dep_dg, id_dep_dg, "BCRA / datos.gob.ar"))
             if not s_dep_xlsm.empty:
                 candidatos.append((s_dep_xlsm, id_dep_xlsm, "BCRA"))
 
