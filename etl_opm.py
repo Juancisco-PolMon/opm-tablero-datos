@@ -1712,186 +1712,113 @@ def construir_panel_reservas(
 
 
 # ==============================================================================
-# 6. MÓDULO DE LICITACIONES DEL TESORO Y COBERTURA DE VENCIMIENTOS
+# 6. MÓDULO DE VENCIMIENTOS DEL TESORO Y LIQUIDEZ (FUENTE ÚNICA: MECON)
 # ==============================================================================
 
-def cargar_licitaciones_tesoro() -> list[dict]:
-    seed_llamados = [
+VENCIMIENTOS_JSON = Path("vencimientos_tesoro.json")
+
+
+def cargar_vencimientos_mecon() -> list[dict]:
+    seed_meses = [
         {
-            "fecha_licitacion": "2026-11-11",
-            "fecha_liquidacion": "2026-11-13",
-            "vencimientos_mill_ars": 6840000.0,
-            "adjudicado_mill_ars": 7125000.0,
-            "nota": "1er llamado noviembre",
+            "mes": "2026-10",
+            "vencimientos_bill_ars": 11.40,
+            "depositos_bcra_bill_ars": 6.15,
+            "depositos_bna_bill_ars": 3.40,
+            "nota": "Cierre mensual · Sec. de Finanzas",
         },
         {
-            "fecha_licitacion": "2026-11-26",
-            "fecha_liquidacion": "2026-11-28",
-            "vencimientos_mill_ars": 5910000.0,
-            "adjudicado_mill_ars": 5640000.0,
-            "nota": "2do llamado noviembre",
+            "mes": "2026-11",
+            "vencimientos_bill_ars": 12.75,
+            "depositos_bcra_bill_ars": 5.80,
+            "depositos_bna_bill_ars": 3.65,
+            "nota": "Cierre mensual · Sec. de Finanzas",
         },
         {
-            "fecha_licitacion": "2026-12-10",
-            "fecha_liquidacion": "2026-12-14",
-            "vencimientos_mill_ars": 7450000.0,
-            "adjudicado_mill_ars": None,
-            "nota": "Llamado vigente",
+            "mes": "2026-12",
+            "vencimientos_bill_ars": 14.90,
+            "depositos_bcra_bill_ars": 5.40,
+            "depositos_bna_bill_ars": 3.85,
+            "nota": "Perfil mensual vigente · Sec. de Finanzas",
         },
     ]
-    if not LICITACIONES_JSON.exists():
+    if not VENCIMIENTOS_JSON.exists():
         try:
-            with open(LICITACIONES_JSON, "w", encoding="utf-8") as f:
-                json.dump({"llamados": seed_llamados}, f, ensure_ascii=False, indent=2)
+            with open(VENCIMIENTOS_JSON, "w", encoding="utf-8") as f:
+                json.dump(
+                    {
+                        "fuente": "Ministerio de Economía (MECON) · Secretaría de Finanzas",
+                        "meses": seed_meses,
+                    },
+                    f,
+                    ensure_ascii=False,
+                    indent=2,
+                )
         except Exception:
             pass
-        return seed_llamados
+        return seed_meses
 
     try:
-        with open(LICITACIONES_JSON, "r", encoding="utf-8") as f:
+        with open(VENCIMIENTOS_JSON, "r", encoding="utf-8") as f:
             raw = json.load(f)
-        llamados = raw.get("llamados", raw) if isinstance(raw, dict) else raw
-        return llamados if isinstance(llamados, list) else seed_llamados
+        meses = raw.get("meses", raw) if isinstance(raw, dict) else raw
+        return meses if isinstance(meses, list) else seed_meses
     except Exception as e:
-        log.warning(f"[Licitaciones] Error leyendo {LICITACIONES_JSON}: {e}")
-        return seed_llamados
+        log.warning(f"[MECON Vencimientos] Error leyendo {VENCIMIENTOS_JSON}: {e}")
+        return seed_meses
 
 
-def construir_panel_licitaciones(df_d: pd.DataFrame, bal_cache: dict | None = None) -> dict:
-    s_bcra_ars = df_d["dep_gn_ars"].dropna() if (not df_d.empty and "dep_gn_ars" in df_d.columns) else pd.Series(dtype=float)
-    s_bancos_ars = df_d["dep_sp_bancos_ars"].dropna() if (not df_d.empty and "dep_sp_bancos_ars" in df_d.columns) else pd.Series(dtype=float)
+def construir_panel_licitaciones() -> dict:
+    meses_raw = cargar_vencimientos_mecon()
+    meses_proc: list[dict] = []
 
-    if s_bcra_ars.empty:
-        bal_info = bal_cache if bal_cache is not None else _parse_balance_bcra_excel()
-        partidas = bal_info.get("partidas_ars", {})
-        dep_bal = partidas.get("dep_gn_ars")
-        if dep_bal is not None and abs(float(dep_bal)) > 0:
-            divisor = 1000.0 if abs(float(dep_bal)) > 60000000.0 else 1.0
-            val_mill = abs(float(dep_bal)) / divisor
-            f_bal = bal_info.get("periodo_fecha") or datetime.now().strftime("%Y-%m-%d")
-            s_bcra_ars = pd.Series([val_mill], index=pd.DatetimeIndex([pd.to_datetime(f_bal)]))
+    for item in sorted(meses_raw, key=lambda x: str(x.get("mes", ""))):
+        mes = str(item.get("mes") or "")
+        venc = float(item.get("vencimientos_bill_ars") or 0.0)
+        dep_bcra = float(item.get("depositos_bcra_bill_ars") or 0.0)
+        dep_bna = float(item.get("depositos_bna_bill_ars") or 0.0)
+        liq_total = round(dep_bcra + dep_bna, 2)
 
-    f_bcra_act, v_bcra_act = _ultimo_par(s_bcra_ars)
-    f_bancos_act, v_bancos_act = _ultimo_par(s_bancos_ars)
+        cob_bcra_pct = (dep_bcra / venc * 100.0) if venc > 0 else None
+        cob_total_pct = (liq_total / venc * 100.0) if venc > 0 else None
+        balance_caja = round(liq_total - venc, 2)
 
-    liq_bcra_hoy = v_bcra_act if v_bcra_act is not None else 0.0
-    liq_bancos_hoy = v_bancos_act if v_bancos_act is not None else 0.0
-    liq_total_hoy = (liq_bcra_hoy + liq_bancos_hoy) if (v_bcra_act is not None or v_bancos_act is not None) else None
-    fecha_liq_hoy = max(filter(None, [f_bcra_act, f_bancos_act]), default=None)
-
-    llamados_raw = cargar_licitaciones_tesoro()
-    llamados_proc: list[dict] = []
-
-    tot_venc_cerrados = 0.0
-    tot_adj_cerrados = 0.0
-
-    for item in sorted(llamados_raw, key=lambda x: str(x.get("fecha_licitacion", ""))):
-        f_lic = str(item.get("fecha_licitacion") or "")
-        f_liq = str(item.get("fecha_liquidacion") or f_lic)
-        venc = float(item.get("vencimientos_mill_ars") or 0.0)
-        adj_raw = item.get("adjudicado_mill_ars")
-        adj = float(adj_raw) if adj_raw is not None else None
-
-        dt_ref = pd.to_datetime(f_liq) - pd.Timedelta(days=1)
-        _, liq_bcra = _valor_en_o_antes(s_bcra_ars, dt_ref)
-        _, liq_bancos = _valor_en_o_antes(s_bancos_ars, dt_ref)
-
-        liq_bcra_val = liq_bcra if liq_bcra is not None else (v_bcra_act if v_bcra_act is not None else None)
-        liq_bancos_val = liq_bancos if liq_bancos is not None else (v_bancos_act if v_bancos_act is not None else None)
-
-        if liq_bcra_val is not None or liq_bancos_val is not None:
-            liq_tot_val = (liq_bcra_val or 0.0) + (liq_bancos_val or 0.0)
-        else:
-            liq_tot_val = None
-
-        cob_bcra_pct = (liq_bcra_val / venc * 100.0) if (liq_bcra_val is not None and venc > 0) else None
-        cob_bcra_ratio = (liq_bcra_val / venc) if (liq_bcra_val is not None and venc > 0) else None
-
-        cob_total_pct = (liq_tot_val / venc * 100.0) if (liq_tot_val is not None and venc > 0) else None
-        cob_total_ratio = (liq_tot_val / venc) if (liq_tot_val is not None and venc > 0) else None
-
-        rollover_min_bcra_pct = max(0.0, (venc - liq_bcra_val) / venc * 100.0) if (liq_bcra_val is not None and venc > 0) else None
-        rollover_min_tot_pct = max(0.0, (venc - liq_tot_val) / venc * 100.0) if (liq_tot_val is not None and venc > 0) else None
-
-        rollover_pct = (adj / venc * 100.0) if (adj is not None and venc > 0) else None
-        efecto_neto = (adj - venc) if adj is not None else None
-        colchon_bcra_post = (liq_bcra_val + efecto_neto) if (liq_bcra_val is not None and efecto_neto is not None) else None
-        colchon_tot_post = (liq_tot_val + efecto_neto) if (liq_tot_val is not None and efecto_neto is not None) else None
-
-        if adj is not None:
-            tot_venc_cerrados += venc
-            tot_adj_cerrados += adj
-
-        llamados_proc.append(
+        meses_proc.append(
             {
-                "fecha_licitacion": f_lic,
-                "fecha_liquidacion": f_liq,
-                "vencimientos_mill_ars": venc,
-                "vencimientos_bill_ars": round(venc / 1e6, 2),
-                "liquidez_bcra_mill_ars": liq_bcra_val,
-                "liquidez_bcra_bill_ars": round(liq_bcra_val / 1e6, 2) if liq_bcra_val is not None else None,
-                "liquidez_bancos_mill_ars": liq_bancos_val,
-                "liquidez_bancos_bill_ars": round(liq_bancos_val / 1e6, 2) if liq_bancos_val is not None else None,
-                "liquidez_total_mill_ars": liq_tot_val,
-                "liquidez_total_bill_ars": round(liq_tot_val / 1e6, 2) if liq_tot_val is not None else None,
+                "mes": mes,
+                "vencimientos_bill_ars": round(venc, 2),
+                "depositos_bcra_bill_ars": round(dep_bcra, 2),
+                "depositos_bna_bill_ars": round(dep_bna, 2),
+                "liquidez_total_bill_ars": liq_total,
                 "cobertura_bcra_pct": cob_bcra_pct,
-                "cobertura_bcra_ratio": cob_bcra_ratio,
                 "cobertura_total_pct": cob_total_pct,
-                "cobertura_total_ratio": cob_total_ratio,
-                "rollover_minimo_bcra_pct": rollover_min_bcra_pct,
-                "rollover_minimo_sin_emision_pct": rollover_min_tot_pct,
-                "adjudicado_mill_ars": adj,
-                "adjudicado_bill_ars": round(adj / 1e6, 2) if adj is not None else None,
-                "rollover_pct": rollover_pct,
-                "efecto_monetario_neto_mill_ars": efecto_neto,
-                "efecto_monetario_neto_bill_ars": round(efecto_neto / 1e6, 2) if efecto_neto is not None else None,
-                "colchon_bcra_post_pago_mill_ars": colchon_bcra_post,
-                "colchon_bcra_post_pago_bill_ars": round(colchon_bcra_post / 1e6, 2) if colchon_bcra_post is not None else None,
-                "colchon_post_pago_mill_ars": colchon_tot_post,
-                "colchon_post_pago_bill_ars": round(colchon_tot_post / 1e6, 2) if colchon_tot_post is not None else None,
-                "estado": "Liquidado" if adj is not None else "Pendiente de resultado",
-                "nota": item.get("nota", ""),
+                "balance_caja_bill_ars": balance_caja,
+                "nota": str(item.get("nota") or "Sec. de Finanzas · MECON"),
             }
         )
 
-    ultimo_llamado = llamados_proc[-1] if llamados_proc else {}
-    ult_cerrado = next((x for x in reversed(llamados_proc) if x["adjudicado_mill_ars"] is not None), ultimo_llamado)
-    rollover_acum_pct = (tot_adj_cerrados / tot_venc_cerrados * 100.0) if tot_venc_cerrados > 0 else None
+    ultimo = meses_proc[-1] if meses_proc else {}
 
     return {
-        "titulo": "11. Licitaciones del Tesoro y Cobertura de Vencimientos",
+        "titulo": "11. Vencimientos del Tesoro y Liquidez (MECON)",
         "unidad_visual": "Billones de pesos ($ bill.)",
-        "fecha_liquidez_actual": fecha_liq_hoy,
+        "fuente_unica": "Ministerio de Economía (MECON) · Secretaría de Finanzas",
         "resumen": {
-            "vencimientos_ultimo_llamado_mill_ars": ultimo_llamado.get("vencimientos_mill_ars"),
-            "vencimientos_ultimo_llamado_bill_ars": ultimo_llamado.get("vencimientos_bill_ars"),
-            "fecha_ultimo_llamado": ultimo_llamado.get("fecha_licitacion"),
-            "fecha_liquidacion_ultimo": ultimo_llamado.get("fecha_liquidacion"),
-            "liquidez_actual_bcra_mill_ars": v_bcra_act,
-            "liquidez_actual_bcra_bill_ars": round(v_bcra_act / 1e6, 2) if v_bcra_act is not None else None,
-            "liquidez_actual_bancos_mill_ars": v_bancos_act,
-            "liquidez_actual_bancos_bill_ars": round(v_bancos_act / 1e6, 2) if v_bancos_act is not None else None,
-            "liquidez_actual_total_mill_ars": liq_total_hoy,
-            "liquidez_actual_total_bill_ars": round(liq_total_hoy / 1e6, 2) if liq_total_hoy is not None else None,
-            "cobertura_bcra_ultimo_pct": ultimo_llamado.get("cobertura_bcra_pct"),
-            "cobertura_bcra_ultimo_ratio": ultimo_llamado.get("cobertura_bcra_ratio"),
-            "cobertura_ultimo_llamado_pct": ultimo_llamado.get("cobertura_total_pct"),
-            "cobertura_ultimo_llamado_ratio": ultimo_llamado.get("cobertura_total_ratio"),
-            "rollover_minimo_bcra_ultimo_pct": ultimo_llamado.get("rollover_minimo_bcra_pct"),
-            "rollover_minimo_ultimo_pct": ultimo_llamado.get("rollover_minimo_sin_emision_pct"),
-            "rollover_ultimo_cerrado_pct": ult_cerrado.get("rollover_pct"),
-            "efecto_neto_ultimo_cerrado_mill_ars": ult_cerrado.get("efecto_monetario_neto_mill_ars"),
-            "efecto_neto_ultimo_cerrado_bill_ars": ult_cerrado.get("efecto_monetario_neto_bill_ars"),
-            "colchon_bcra_post_pago_ultimo_cerrado_mill_ars": ult_cerrado.get("colchon_bcra_post_pago_mill_ars"),
-            "colchon_post_pago_ultimo_cerrado_mill_ars": ult_cerrado.get("colchon_post_pago_mill_ars"),
-            "rollover_acumulado_pct": rollover_acum_pct,
+            "mes_actual": ultimo.get("mes"),
+            "vencimientos_bill_ars": ultimo.get("vencimientos_bill_ars"),
+            "depositos_bcra_bill_ars": ultimo.get("depositos_bcra_bill_ars"),
+            "depositos_bna_bill_ars": ultimo.get("depositos_bna_bill_ars"),
+            "liquidez_total_bill_ars": ultimo.get("liquidez_total_bill_ars"),
+            "cobertura_bcra_pct": ultimo.get("cobertura_bcra_pct"),
+            "cobertura_total_pct": ultimo.get("cobertura_total_pct"),
+            "balance_caja_bill_ars": ultimo.get("balance_caja_bill_ars"),
+            "nota_actual": ultimo.get("nota"),
         },
-        "llamados": list(reversed(llamados_proc)),
+        "meses": list(reversed(meses_proc)),
         "metodologia": (
-            "Magnitudes expresadas en billones de pesos ($ bill. = millones de millones). Cobertura Caja BCRA = "
-            "Depósitos del Gobierno Nacional en pesos en el BCRA (t-1) / Total a licitar. Cobertura Consolidada suma "
-            "los Depósitos del Sector Público en pesos en bancos comerciales (que incluyen provincias y municipios). "
-            "Un efecto monetario neto positivo absorbe liquidez; negativo inyecta pesos desde la caja del Tesoro."
+            "Fuente única: Ministerio de Economía (MECON) · Secretaría de Finanzas. "
+            "Expresado en billones de pesos ($ bill.). La Liquidez Total consolida las cuentas del Tesoro Nacional "
+            "en el BCRA y en el Banco de la Nación Argentina (BNA) frente al perfil mensual de vencimientos en pesos."
         ),
     }
 
@@ -2396,11 +2323,12 @@ def build_observatorio():
     sec_tr = f"Ex-Post últ. IPC: {v_tr_post:+.2f}% m/m · TEA: {v_tea_ref:.1f}%" if (v_tr_post is not None and v_tea_ref is not None) else "Ecuación de Fisher"
     sec_res = f"Netas: US$ {v_res_fmi:,.0f}M · Súper Netas: US$ {v_res_super:,.0f}M" if (v_res_fmi is not None and v_res_super is not None) else "BCRA"
 
+    licitaciones_panel = construir_panel_licitaciones()
     lic_res = licitaciones_panel.get("resumen", {})
-    v_lic_bill = lic_res.get("vencimientos_ultimo_llamado_bill_ars")
-    f_lic_ult = lic_res.get("fecha_ultimo_llamado")
-    v_cob_bcra = lic_res.get("cobertura_bcra_ultimo_pct")
-    v_rat_bcra = lic_res.get("cobertura_bcra_ultimo_ratio")
+    v_venc_mes = lic_res.get("vencimientos_bill_ars")
+    v_liq_mes = lic_res.get("liquidez_total_bill_ars")
+    v_cob_mes = lic_res.get("cobertura_total_pct")
+    f_mes_act = lic_res.get("mes_actual")
 
     indicadores_9 = [
         {
@@ -2534,21 +2462,22 @@ def build_observatorio():
             "fuente_id": "Cruce BCRA v4 + REM + IPC",
         },
         {
+           {
             "id": "licitaciones_tesoro",
             "sec": "sec-11",
-            "nombre": "11. Licitaciones y cobertura del Tesoro",
-            "que_mide": "Vencimientos totales a licitar vs. liquidez del Tesoro (BCRA + Bancos)",
-            "uso_pm": "Evalúa la cobertura de caja previa, el rollover mínimo y el colchón post-pago.",
-            "frecuencia": "Por llamado",
-            "fecha": f_lic_ult,
-            "valor": v_lic_bill,
-            "unidad": "bill. $ (a licitar)",
+            "nombre": "11. Vencimientos y liquidez del Tesoro",
+            "que_mide": "Vencimientos mensuales en pesos frente a depósitos del Tesoro (BCRA + BNA)",
+            "uso_pm": "Evalúa la cobertura de caja y las necesidades netas de financiamiento del Tesoro.",
+            "frecuencia": "Mensual",
+            "fecha": f_mes_act,
+            "valor": v_venc_mes,
+            "unidad": "bill. $ (vencimientos)",
             "secundario": (
-                f"Cob. Caja BCRA: {v_cob_bcra:.1f}% ({v_rat_bcra:.2f}x)"
-                if (v_cob_bcra is not None and v_rat_bcra is not None)
-                else "MECON / BCRA"
+                f"Liquidez BCRA+BNA: $ {v_liq_mes:,.2f} bill. (Cob.: {v_cob_mes:.1f}%)"
+                if (v_liq_mes is not None and v_cob_mes is not None)
+                else "MECON · Secretaría de Finanzas"
             ),
-            "fuente_id": "MECON + BCRA (GN + SP Bancos)",
+            "fuente_id": "MECON · Secretaría de Finanzas",
         },
     ]
 
