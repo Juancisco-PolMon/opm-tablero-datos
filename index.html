@@ -1463,6 +1463,7 @@ function renderSeccionLicitaciones(payload) {
       }
 
       renderReservasDiariasChart(data.diario || [], _resDiasFiltro);
+      renderSeccionLicitaciones(data);
 
       const tbodyPuente = document.getElementById("tbody-puente-fmi");
       if (tbodyPuente && Array.isArray(panel.puente_fmi)) {
