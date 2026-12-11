@@ -817,17 +817,17 @@
         <strong>Nota metodológica:</strong> Se aplica la relación exacta de Fisher <span class="opm-formula">r = [(1 + i) / (1 + π)] − 1</span>. La postura monetaria prospectiva se evalúa cruzando la Tasa Efectiva Anual (TEA) contra la mediana del REM a 12 meses (<strong>Ex-Ante</strong>), mientras que el rendimiento real devengado mensual cruza la Tasa Efectiva Mensual (TEM) contra la variación mensual del IPC Nacional (<strong>Ex-Post</strong>). La línea punteada en <code>0%</code> marca el umbral de neutralidad real.
       </div>
     </section>
-    <section id="sec-11" class="opm-section" style="margin-top: 2.5rem;">
+   <section id="sec-11" class="opm-section" style="margin-top: 2.5rem;">
   <div style="margin-bottom: 1rem;">
     <h2 style="margin: 0; font-size: 1.25rem; font-weight: 600;">
       11. Licitaciones del Tesoro y Cobertura de Vencimientos
     </h2>
     <p id="lic-subtitulo" style="margin: 0.25rem 0 0; font-size: 0.875rem; opacity: 0.75;">
-      Total de pesos a licitar (deuda a vencer) frente a la liquidez del Tesoro en BCRA y Bancos Comerciales
+      Total de pesos a licitar (deuda a vencer) frente a la liquidez del Tesoro en BCRA y Bancos Comerciales · Expresado en billones de pesos ($ bill.)
     </p>
   </div>
 
-  <!-- 4 Tarjetas KPI de Cobertura y Liquidez -->
+  <!-- 4 Tarjetas KPI en billones -->
   <div id="lic-kpis" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; margin-bottom: 1.25rem;">
     <div class="kpi-card" style="padding: 0.9rem 1rem; border: 1px solid rgba(128,128,128,0.22); border-radius: 6px;">
       <div style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7;">Pesos a Licitar (Vencimientos)</div>
@@ -842,7 +842,7 @@
     </div>
 
     <div class="kpi-card" style="padding: 0.9rem 1rem; border: 1px solid rgba(128,128,128,0.22); border-radius: 6px;">
-      <div style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7;">Cobertura de Vencimientos</div>
+      <div style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7;">Cobertura de Vencimientos (Caja BCRA)</div>
       <div id="kpi-lic-cob" style="font-size: 1.35rem; font-weight: 700; margin: 0.25rem 0;">—</div>
       <div id="kpi-lic-cob-sub" style="font-size: 0.78rem; opacity: 0.75;">—</div>
     </div>
@@ -858,19 +858,19 @@
   <div style="overflow-x: auto; border: 1px solid rgba(128,128,128,0.22); border-radius: 6px;">
     <table style="width: 100%; border-collapse: collapse; font-size: 0.83rem; text-align: right;">
       <thead>
-        <tr style="border-bottom: 1px solid rgba(128,128,128,0.28); background: rgba(128,128,128,0.06);">
+        <tr style="border-bottom: 1px solid rgba(128,128,128,0.28); background: rgba(128,128,128,0.06); white-space: nowrap;">
           <th style="padding: 0.6rem 0.7rem; text-align: left;">Licitación / Liq.</th>
           <th style="padding: 0.6rem 0.7rem;">Total a Licitar</th>
           <th style="padding: 0.6rem 0.7rem;">Caja BCRA (t-1)</th>
-          <th style="padding: 0.6rem 0.7rem;">Bancos Com. (t-1)</th>
+          <th style="padding: 0.6rem 0.7rem;">Bancos SP (t-1)</th>
           <th style="padding: 0.6rem 0.7rem;">Liquidez Total</th>
-          <th style="padding: 0.6rem 0.7rem;">Cob. Total</th>
           <th style="padding: 0.6rem 0.7rem;">Cob. BCRA</th>
+          <th style="padding: 0.6rem 0.7rem;">Cob. Total</th>
           <th style="padding: 0.6rem 0.7rem;">Rollover Mín.</th>
           <th style="padding: 0.6rem 0.7rem;">Adjudicado</th>
           <th style="padding: 0.6rem 0.7rem;">Rollover</th>
           <th style="padding: 0.6rem 0.7rem;">Efecto Neto</th>
-          <th style="padding: 0.6rem 0.7rem;">Colchón Post-Pago</th>
+          <th style="padding: 0.6rem 0.7rem;">Colchón BCRA Post</th>
         </tr>
       </thead>
       <tbody id="tabla-licitaciones-body"></tbody>
@@ -881,6 +881,86 @@
 </section>
 
 <script>
+function fmtBillArs(valMill) {
+  if (valMill === null || valMill === undefined || isNaN(valMill)) return "—";
+  const sign = valMill < 0 ? "-" : "";
+  const absBill = Math.abs(valMill) / 1e6;
+  return `${sign}$ ${absBill.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} bill.`;
+}
+
+function fmtMillRef(valMill) {
+  if (valMill === null || valMill === undefined || isNaN(valMill)) return "—";
+  const sign = valMill < 0 ? "-" : "";
+  return `${sign}$ ${Math.round(Math.abs(valMill)).toLocaleString("es-AR")} mill.`;
+}
+
+function renderSeccionLicitaciones(payload) {
+  const panel = payload?.licitaciones_panel;
+  if (!panel) return;
+
+  const res = panel.resumen || {};
+  document.getElementById("kpi-lic-venc").textContent = fmtBillArs(res.vencimientos_ultimo_llamado_mill_ars);
+  document.getElementById("kpi-lic-venc-sub").textContent = res.fecha_ultimo_llamado
+    ? `${fmtMillRef(res.vencimientos_ultimo_llamado_mill_ars)} · Llamado ${res.fecha_ultimo_llamado}`
+    : "Sin llamados cargados";
+
+  document.getElementById("kpi-lic-liq").textContent = fmtBillArs(res.liquidez_actual_bcra_mill_ars ?? res.liquidez_actual_total_mill_ars);
+  document.getElementById("kpi-lic-liq-sub").textContent =
+    `Caja BCRA: ${fmtBillArs(res.liquidez_actual_bcra_mill_ars)} · Bancos SP: ${fmtBillArs(res.liquidez_actual_bancos_mill_ars)}`;
+
+  const cobBcraPct = res.cobertura_bcra_ultimo_pct;
+  const cobBcraRat = res.cobertura_bcra_ultimo_ratio;
+  document.getElementById("kpi-lic-cob").textContent =
+    cobBcraPct != null ? `${cobBcraPct.toFixed(1)}% (${cobBcraRat != null ? cobBcraRat.toFixed(2) + "x" : "—"})` : "—";
+  document.getElementById("kpi-lic-cob-sub").textContent =
+    `Con Bancos SP: ${res.cobertura_ultimo_llamado_pct != null ? res.cobertura_ultimo_llamado_pct.toFixed(1) + "%" : "—"} · Rollover mín.: ${res.rollover_minimo_bcra_ultimo_pct != null ? res.rollover_minimo_bcra_ultimo_pct.toFixed(1) + "%" : "—"}`;
+
+  const ef = res.efecto_neto_ultimo_cerrado_mill_ars;
+  document.getElementById("kpi-lic-roll").textContent =
+    res.rollover_ultimo_cerrado_pct != null
+      ? `${res.rollover_ultimo_cerrado_pct.toFixed(1)}% (${ef != null ? (ef >= 0 ? "+" : "") + fmtBillArs(ef) : "—"})`
+      : "Pendiente";
+  document.getElementById("kpi-lic-roll-sub").textContent =
+    res.colchon_bcra_post_pago_ultimo_cerrado_mill_ars != null
+      ? `Colchón BCRA post-pago: ${fmtBillArs(res.colchon_bcra_post_pago_ultimo_cerrado_mill_ars)}`
+      : "Aguardando resultado";
+
+  const tbody = document.getElementById("tabla-licitaciones-body");
+  tbody.innerHTML = "";
+
+  (panel.llamados || []).forEach((row) => {
+    const tr = document.createElement("tr");
+    tr.style.borderBottom = "1px solid rgba(128,128,128,0.14)";
+    tr.style.whiteSpace = "nowrap";
+    const efNeto = row.efecto_monetario_neto_mill_ars;
+    const efTxt = efNeto != null ? `${efNeto >= 0 ? "+" : ""}${fmtBillArs(efNeto)}` : "Pendiente";
+    const cobBcraTxt = row.cobertura_bcra_pct != null
+      ? `${row.cobertura_bcra_pct.toFixed(1)}% (${row.cobertura_bcra_ratio != null ? row.cobertura_bcra_ratio.toFixed(2) + "x" : "—"})`
+      : "—";
+
+    tr.innerHTML = `
+      <td style="padding: 0.55rem 0.7rem; text-align: left;">
+        <strong>${row.fecha_licitacion}</strong>
+        <div style="font-size: 0.73rem; opacity: 0.7;">Liq. ${row.fecha_liquidacion}</div>
+      </td>
+      <td style="padding: 0.55rem 0.7rem; font-weight: 600;">${fmtBillArs(row.vencimientos_mill_ars)}</td>
+      <td style="padding: 0.55rem 0.7rem; font-weight: 600;">${fmtBillArs(row.liquidez_bcra_mill_ars)}</td>
+      <td style="padding: 0.55rem 0.7rem;">${fmtBillArs(row.liquidez_bancos_mill_ars)}</td>
+      <td style="padding: 0.55rem 0.7rem;">${fmtBillArs(row.liquidez_total_mill_ars)}</td>
+      <td style="padding: 0.55rem 0.7rem; font-weight: 600;">${cobBcraTxt}</td>
+      <td style="padding: 0.55rem 0.7rem;">${row.cobertura_total_pct != null ? row.cobertura_total_pct.toFixed(1) + "%" : "—"}</td>
+      <td style="padding: 0.55rem 0.7rem;">${row.rollover_minimo_bcra_pct != null ? row.rollover_minimo_bcra_pct.toFixed(1) + "%" : "—"}</td>
+      <td style="padding: 0.55rem 0.7rem;">${row.adjudicado_mill_ars != null ? fmtBillArs(row.adjudicado_mill_ars) : "—"}</td>
+      <td style="padding: 0.55rem 0.7rem;">${row.rollover_pct != null ? row.rollover_pct.toFixed(1) + "%" : "—"}</td>
+      <td style="padding: 0.55rem 0.7rem; font-weight: 600;">${efTxt}</td>
+      <td style="padding: 0.55rem 0.7rem;">${fmtBillArs(row.colchon_bcra_post_pago_mill_ars)}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  document.getElementById("lic-nota-metodologica").textContent = panel.metodologia || "";
+}
+</script>
 function fmtMillArs(val) {
   if (val === null || val === undefined || isNaN(val)) return "—";
   const absVal = Math.abs(val);
