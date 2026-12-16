@@ -1,7 +1,7 @@
 {
   "version": "OPM v7.6 · Multi-Capa + Fisher + Reservas + Vencimientos MECON (Billones ARS)",
-  "updated_at": "2026-12-15 23:46 UTC",
-  "ultimo_corte_diario": "2026-12-15",
+  "updated_at": "2026-12-16 23:00 UTC",
+  "ultimo_corte_diario": "2026-12-16",
   "indicadores_9": [
     {
       "id": "inflacion",
@@ -23,10 +23,10 @@
       "que_mide": "Costo básico del dinero fijado o influido por el banco central",
       "uso_pm": "Principal instrumento de política monetaria.",
       "frecuencia": "Diaria",
-      "fecha": "2026-12-14",
-      "valor": 22.8125,
+      "fecha": "2026-12-15",
+      "valor": 23.6875,
       "unidad": "% TNA",
-      "secundario": "TAMAR ref.: 25.31% TNA",
+      "secundario": "TAMAR ref.: 25.12% TNA",
       "fuente_id": "BCRA v4 id=195"
     },
     {
@@ -36,10 +36,10 @@
       "que_mide": "Cantidad de dinero en circulación (Base Monetaria y M2 Privado)",
       "uso_pm": "Permite observar la expansión o contracción de liquidez.",
       "frecuencia": "Diaria",
-      "fecha": "2026-12-11",
-      "valor": 86492668.0,
+      "fecha": "2026-12-14",
+      "valor": 86847044.0,
       "unidad": "mill. $ (M2)",
-      "secundario": "Base Monetaria: $51,677,879 mill.",
+      "secundario": "Base Monetaria: $52,219,994 mill.",
       "fuente_id": "BCRA v4 id=1239"
     },
     {
@@ -49,10 +49,10 @@
       "que_mide": "Precio de la moneda local frente al dólar estadounidense",
       "uso_pm": "Incide en precios transables y expectativas cambiarias.",
       "frecuencia": "Diaria",
-      "fecha": "2026-12-15",
-      "valor": 1629.0,
+      "fecha": "2026-12-16",
+      "valor": 1625.0,
       "unidad": "$ / USD",
-      "secundario": "Brecha CCL: 8.2%",
+      "secundario": "Brecha CCL: 8.3%",
       "fuente_id": "ArgentinaDatos mayorista"
     },
     {
@@ -62,8 +62,8 @@
       "que_mide": "Evolución de préstamos a familias y empresas",
       "uso_pm": "Canal de transmisión crediticio hacia la demanda agregada.",
       "frecuencia": "Diaria",
-      "fecha": "2026-12-11",
-      "valor": 120243726.0,
+      "fecha": "2026-12-14",
+      "valor": 119290420.0,
       "unidad": "mill. $",
       "secundario": "BCRA",
       "fuente_id": "BCRA v4 id=24"
@@ -101,10 +101,10 @@
       "que_mide": "Tasas pasivas de depósitos (BADLAR/TAMAR) y activas",
       "uso_pm": "Reflejan la transmisión financiera de la política monetaria.",
       "frecuencia": "Diaria",
-      "fecha": "2026-12-14",
-      "valor": 22.8125,
+      "fecha": "2026-12-15",
+      "valor": 23.6875,
       "unidad": "% TNA (BADLAR)",
-      "secundario": "Adelantos: 29.6% TNA",
+      "secundario": "Adelantos: 29.4% TNA",
       "fuente_id": "BCRA v4 id=7"
     },
     {
@@ -114,10 +114,10 @@
       "que_mide": "Activos externos del BCRA: Brutas, Netas, Súper Netas y Balance",
       "uso_pm": "Respaldo externo y capacidad de absorción de choques.",
       "frecuencia": "Diaria",
-      "fecha": "2026-12-11",
-      "valor": 49688.0,
+      "fecha": "2026-12-14",
+      "valor": 49734.0,
       "unidad": "mill. USD",
-      "secundario": "Netas: US$ 8,492M · Súper Netas: US$ 5,001M",
+      "secundario": "Netas: US$ 8,621M · Súper Netas: US$ 5,130M",
       "fuente_id": "BCRA v4 id=1"
     },
     {
@@ -130,7 +130,7 @@
       "fecha": "2026-11",
       "valor": 0.771,
       "unidad": "% real (Ex-Ante 12m)",
-      "secundario": "Ex-Post últ. IPC: +0.33% m/m · TEA: 25.0%",
+      "secundario": "Ex-Post últ. IPC: +0.33% m/m · TEA: 25.1%",
       "fuente_id": "Cruce BCRA v4 + REM + IPC"
     },
     {
@@ -148,38 +148,38 @@
     }
   ],
   "reservas_panel": {
-    "corte_diario": "2026-12-11",
-    "corte_encajes_t3": "2026-12-04",
+    "corte_diario": "2026-12-14",
+    "corte_encajes_t3": "2026-12-09",
     "corte_contable": "2026-12-05",
     "fuente_contable": "Estado Resumido / Balance BCRA",
     "resumen": {
-      "reservas_brutas_musd": 49688.0,
-      "encajes_usd_t3_musd": 16767.9328,
-      "reservas_netas_encajes_musd": 32920.0672,
-      "reservas_netas_fmi_musd": 8491.5472,
-      "reservas_super_netas_musd": 5000.5472
+      "reservas_brutas_musd": 49734.0,
+      "encajes_usd_t3_musd": 16702.4265,
+      "reservas_netas_encajes_musd": 33031.5735,
+      "reservas_netas_fmi_musd": 8620.5735,
+      "reservas_super_netas_musd": 5129.5735
     },
     "puente_fmi": [
       {
         "concepto": "(+) Reservas Internacionales Brutas (t)",
         "signo": "+",
         "tramo": "base",
-        "valor_musd": 49688.0,
-        "nota": "Stock consolidado de activos externos al corte (2026-12-11) · Rezago oficial BCRA 2-3 días hábiles"
+        "valor_musd": 49734.0,
+        "nota": "Stock consolidado de activos externos al corte (2026-12-14) · Rezago oficial BCRA 2-3 días hábiles"
       },
       {
         "concepto": "(-) Encajes en moneda extranjera (t-3)",
         "signo": "-",
         "tramo": "netas",
-        "valor_musd": -16767.9328,
-        "nota": "Cuentas corrientes de bancos en USD · Corte t-3 (2026-12-04) · BCRA v4 id=1243"
+        "valor_musd": -16702.4265,
+        "nota": "Cuentas corrientes de bancos en USD · Corte t-3 (2026-12-09) · BCRA v4 id=1243"
       },
       {
         "concepto": "(-) Swap con China (PBOC)",
         "signo": "-",
         "tramo": "netas",
-        "valor_musd": -21097.52,
-        "nota": "Stock nominal 141.390 M CNY valuado por tipo de cambio cruzado · open.er-api.com (USD/CNY) @ 6.7017"
+        "valor_musd": -21080.0,
+        "nota": "Stock nominal 141.390 M CNY valuado por tipo de cambio cruzado · open.er-api.com (USD/CNY) @ 6.7073"
       },
       {
         "concepto": "(-) Organismos internacionales (BIS)",
@@ -199,7 +199,7 @@
         "concepto": "(=) Reservas Netas",
         "signo": "=",
         "tramo": "subtotal_netas",
-        "valor_musd": 8491.5472,
+        "valor_musd": 8620.5735,
         "nota": "Brutas (t) menos encajes (t-3), swap con China, organismos int. y repos a 1 año"
       },
       {
@@ -220,7 +220,7 @@
         "concepto": "(=) Reservas Súper Netas",
         "signo": "=",
         "tramo": "total_super_netas",
-        "valor_musd": 5000.5472,
+        "valor_musd": 5129.5735,
         "nota": "Liquidez externa neta de BOPREAL a 1 año y depósitos USD del Gobierno Nacional"
       }
     ],
@@ -228,25 +228,25 @@
       {
         "rubro": "Oro",
         "valor_musd": 5480.0,
-        "participacion_pct": 11.0288,
+        "participacion_pct": 11.0186,
         "detalle": "Tenencias físicas en bóvedas y colocaciones en el exterior valuadas a mercado"
       },
       {
         "rubro": "Divisas",
-        "valor_musd": 19913.0,
-        "participacion_pct": 40.0761,
+        "valor_musd": 19959.0,
+        "participacion_pct": 40.1315,
         "detalle": "Billetes y saldos líquidos a la vista en cuentas corresponsales del exterior"
       },
       {
         "rubro": "Colocaciones realizables en divisas",
         "valor_musd": 24150.0,
-        "participacion_pct": 48.6033,
+        "participacion_pct": 48.5583,
         "detalle": "Depósitos a plazo e instrumentos líquidos de alta calificación (incluye contrapartida del swap)"
       },
       {
         "rubro": "Convenios ALADI y otros",
         "valor_musd": 145.0,
-        "participacion_pct": 0.2918,
+        "participacion_pct": 0.2916,
         "detalle": "Saldos netos de compensación regional y otros activos externos computables"
       }
     ],
@@ -254,84 +254,84 @@
       "titulo": "Último Estado Contable Disponible · Balance Resumido del BCRA",
       "fecha_corte": "2026-12-05",
       "fuente": "Estado Resumido de Activos y Pasivos BCRA",
-      "tc_valuacion": 1629.0,
-      "activo_total_musd": 102258.0,
-      "activo_total_mill_ars": 166578282.0,
-      "pasivo_total_musd": 85761.1354,
-      "pasivo_total_mill_ars": 139704889.6112,
-      "patrimonio_neto_musd": 16496.8646,
-      "patrimonio_neto_mill_ars": 26873392.3888,
+      "tc_valuacion": 1625.0,
+      "activo_total_musd": 102304.0,
+      "activo_total_mill_ars": 166244000.0,
+      "pasivo_total_musd": 86089.8074,
+      "pasivo_total_mill_ars": 139895937.0625,
+      "patrimonio_neto_musd": 16214.1926,
+      "patrimonio_neto_mill_ars": 26348062.9375,
       "activo": [
         {
           "rubro": "Reservas Internacionales",
-          "valor_musd": 49688.0,
-          "valor_mill_ars": 80941752.0,
-          "participacion_pct": 48.5908,
+          "valor_musd": 49734.0,
+          "valor_mill_ars": 80817750.0,
+          "participacion_pct": 48.6139,
           "nota": "Oro, divisas, colocaciones realizables en divisas y convenios ALADI"
         },
         {
           "rubro": "Títulos Públicos",
           "valor_musd": 44800.0,
-          "valor_mill_ars": 72979200.0,
-          "participacion_pct": 43.8108,
+          "valor_mill_ars": 72800000.0,
+          "participacion_pct": 43.7911,
           "nota": "Letras Intransferibles y bonos del Tesoro Nacional en cartera del BCRA"
         },
         {
           "rubro": "Adelantos Transitorios al Gobierno Nacional",
           "valor_musd": 3650.0,
-          "valor_mill_ars": 5945850.0,
-          "participacion_pct": 3.5694,
+          "valor_mill_ars": 5931250.0,
+          "participacion_pct": 3.5678,
           "nota": "Asistencia financiera directa del BCRA al Tesoro (Art. 20 Carta Orgánica)"
         },
         {
           "rubro": "Créditos al Sist. Financiero, Org. Int. y Otros Activos",
           "valor_musd": 4120.0,
-          "valor_mill_ars": 6711480.0,
-          "participacion_pct": 4.029,
+          "valor_mill_ars": 6695000.0,
+          "participacion_pct": 4.0272,
           "nota": "Aportes a organismos internacionales, redescuentos y activos diversos"
         }
       ],
       "pasivo": [
         {
           "rubro": "Base Monetaria",
-          "valor_musd": 31723.6826,
-          "valor_mill_ars": 51677879.0,
-          "participacion_pct": 36.9907,
+          "valor_musd": 32135.3809,
+          "valor_mill_ars": 52219994.0,
+          "participacion_pct": 37.3277,
           "nota": "Circulación monetaria más cuentas corrientes en pesos de entidades en el BCRA"
         },
         {
           "rubro": "Cuentas Corrientes en Moneda Extranjera (Encajes)",
-          "valor_musd": 16767.9328,
-          "valor_mill_ars": 27314962.5312,
-          "participacion_pct": 19.5519,
+          "valor_musd": 16702.4265,
+          "valor_mill_ars": 27141443.0625,
+          "participacion_pct": 19.4012,
           "nota": "Encajes en USD de los depósitos del sistema financiero · Se deduce en Reservas Netas"
         },
         {
           "rubro": "Obligaciones Externas y Títulos BCRA (Swap, BIS, Repos, BOPREAL)",
-          "valor_musd": 27633.52,
-          "valor_mill_ars": 45015004.08,
-          "participacion_pct": 32.2215,
-          "nota": "Swap PBOC (US$ 21,098M · open.er-api.com (USD/CNY) @ 6.7017) + BIS (US$ 809M) + Repos 1a (US$ 2,522M) + BOPREAL 1a (US$ 3,205M)"
+          "valor_musd": 27616.0,
+          "valor_mill_ars": 44876000.0,
+          "participacion_pct": 32.0781,
+          "nota": "Swap PBOC (US$ 21,080M · open.er-api.com (USD/CNY) @ 6.7073) + BIS (US$ 809M) + Repos 1a (US$ 2,522M) + BOPREAL 1a (US$ 3,205M)"
         },
         {
           "rubro": "Depósitos del Gobierno Nacional en Moneda Extranjera",
           "valor_musd": 286.0,
-          "valor_mill_ars": 465894.0,
-          "participacion_pct": 0.3335,
+          "valor_mill_ars": 464750.0,
+          "participacion_pct": 0.3322,
           "nota": "Saldos líquidos del Tesoro en el BCRA · Se deduce en Reservas Súper Netas"
         },
         {
           "rubro": "Depósitos del Gobierno Nacional en Moneda Nacional",
           "valor_musd": 6400.0,
-          "valor_mill_ars": 10425600.0,
-          "participacion_pct": 7.4626,
+          "valor_mill_ars": 10400000.0,
+          "participacion_pct": 7.4341,
           "nota": "Cuentas corrientes y depósitos fiscales en pesos en el BCRA"
         },
         {
           "rubro": "Otros Pasivos y Provisiones",
           "valor_musd": 2950.0,
-          "valor_mill_ars": 4805550.0,
-          "participacion_pct": 3.4398,
+          "valor_mill_ars": 4793750.0,
+          "participacion_pct": 3.4267,
           "nota": "Obligaciones diversas, encajes remanentes y cuentas de orden"
         }
       ],
@@ -339,31 +339,31 @@
         {
           "rubro": "Oro",
           "valor_musd": 5480.0,
-          "participacion_pct": 11.0288,
+          "participacion_pct": 11.0186,
           "detalle": "Tenencias físicas en bóvedas y colocaciones en el exterior valuadas a mercado"
         },
         {
           "rubro": "Divisas",
-          "valor_musd": 19913.0,
-          "participacion_pct": 40.0761,
+          "valor_musd": 19959.0,
+          "participacion_pct": 40.1315,
           "detalle": "Billetes y saldos líquidos a la vista en cuentas corresponsales del exterior"
         },
         {
           "rubro": "Colocaciones realizables en divisas",
           "valor_musd": 24150.0,
-          "participacion_pct": 48.6033,
+          "participacion_pct": 48.5583,
           "detalle": "Depósitos a plazo e instrumentos líquidos de alta calificación (incluye contrapartida del swap)"
         },
         {
           "rubro": "Convenios ALADI y otros",
           "valor_musd": 145.0,
-          "participacion_pct": 0.2918,
+          "participacion_pct": 0.2916,
           "detalle": "Saldos netos de compensación regional y otros activos externos computables"
         }
       ],
-      "nota_contable": "Valuación expresada en millones de USD al tipo de cambio de referencia ($1,629.00/USD) y en millones de pesos. La deuda del programa con el FMI figura en la contabilidad del Tesoro Nacional y no como pasivo directo del BCRA."
+      "nota_contable": "Valuación expresada en millones de USD al tipo de cambio de referencia ($1,625.00/USD) y en millones de pesos. La deuda del programa con el FMI figura en la contabilidad del Tesoro Nacional y no como pasivo directo del BCRA."
     },
-    "metodologia": "Las Reservas Netas deducen de las Reservas Brutas (t) los encajes en USD (t-3), el swap con China (US$ 21,098 M · open.er-api.com (USD/CNY) @ 6.7017), organismos internacionales (US$ 809 M) y repos a 1 año (US$ 2.522 M). Las Reservas Súper Netas restan adicionalmente BOPREAL a 1 año (US$ 3.205 M) y los depósitos en USD del Gobierno Nacional en el BCRA."
+    "metodologia": "Las Reservas Netas deducen de las Reservas Brutas (t) los encajes en USD (t-3), el swap con China (US$ 21,080 M · open.er-api.com (USD/CNY) @ 6.7073), organismos internacionales (US$ 809 M) y repos a 1 año (US$ 2.522 M). Las Reservas Súper Netas restan adicionalmente BOPREAL a 1 año (US$ 3.205 M) y los depósitos en USD del Gobierno Nacional en el BCRA."
   },
   "licitaciones_panel": {
     "titulo": "11. Vencimientos del Tesoro y Liquidez (MECON)",
@@ -434,8 +434,8 @@
       "frecuencia": "Diaria",
       "id": "BCRA v4 id=44",
       "unidad": "% TNA",
-      "ultima_fecha": "2026-12-14",
-      "ultimo_valor": 25.3125,
+      "ultima_fecha": "2026-12-15",
+      "ultimo_valor": 25.125,
       "estado": "ok"
     },
     "tasa_badlar": {
@@ -444,8 +444,8 @@
       "frecuencia": "Diaria",
       "id": "BCRA v4 id=7",
       "unidad": "% TNA",
-      "ultima_fecha": "2026-12-14",
-      "ultimo_valor": 22.8125,
+      "ultima_fecha": "2026-12-15",
+      "ultimo_valor": 23.6875,
       "estado": "ok"
     },
     "tasa_adelantos": {
@@ -454,8 +454,8 @@
       "frecuencia": "Diaria",
       "id": "BCRA v4 id=13",
       "unidad": "% TNA",
-      "ultima_fecha": "2026-12-14",
-      "ultimo_valor": 29.57,
+      "ultima_fecha": "2026-12-15",
+      "ultimo_valor": 29.45,
       "estado": "ok"
     },
     "base_monetaria": {
@@ -464,8 +464,8 @@
       "frecuencia": "Diaria",
       "id": "BCRA v4 id=15",
       "unidad": "Millones de $",
-      "ultima_fecha": "2026-12-11",
-      "ultimo_valor": 51677879.0,
+      "ultima_fecha": "2026-12-14",
+      "ultimo_valor": 52219994.0,
       "estado": "ok"
     },
     "m2_privado": {
@@ -474,8 +474,8 @@
       "frecuencia": "Diaria",
       "id": "BCRA v4 id=1239",
       "unidad": "Millones de $",
-      "ultima_fecha": "2026-12-11",
-      "ultimo_valor": 86492668.0,
+      "ultima_fecha": "2026-12-14",
+      "ultimo_valor": 86847044.0,
       "estado": "ok"
     },
     "tc_mayorista": {
@@ -484,8 +484,8 @@
       "frecuencia": "Diaria",
       "id": "ArgentinaDatos mayorista",
       "unidad": "$ / USD",
-      "ultima_fecha": "2026-12-15",
-      "ultimo_valor": 1629.0,
+      "ultima_fecha": "2026-12-16",
+      "ultimo_valor": 1625.0,
       "estado": "ok"
     },
     "prestamos_pesos": {
@@ -494,8 +494,8 @@
       "frecuencia": "Diaria",
       "id": "BCRA v4 id=24",
       "unidad": "Millones de $",
-      "ultima_fecha": "2026-12-11",
-      "ultimo_valor": 120243726.0,
+      "ultima_fecha": "2026-12-14",
+      "ultimo_valor": 119290420.0,
       "estado": "ok"
     },
     "prestamos_usd": {
@@ -514,8 +514,8 @@
       "frecuencia": "Diaria",
       "id": "BCRA v4 id=1",
       "unidad": "Millones de USD",
-      "ultima_fecha": "2026-12-11",
-      "ultimo_valor": 49688.0,
+      "ultima_fecha": "2026-12-14",
+      "ultimo_valor": 49734.0,
       "estado": "ok"
     },
     "depositos_gn_usd": {
@@ -534,8 +534,8 @@
       "frecuencia": "Diaria",
       "id": "BCRA v4 id=1243",
       "unidad": "Millones de USD",
-      "ultima_fecha": "2026-12-11",
-      "ultimo_valor": 16941.6973,
+      "ultima_fecha": "2026-12-14",
+      "ultimo_valor": 17026.9751,
       "estado": "ok"
     },
     "dolar_ccl": {
@@ -544,8 +544,8 @@
       "frecuencia": "Diaria",
       "id": "dolares/contadoconliqui",
       "unidad": "$ / USD",
-      "ultima_fecha": "2026-12-15",
-      "ultimo_valor": 1761.8,
+      "ultima_fecha": "2026-12-16",
+      "ultimo_valor": 1759.9,
       "estado": "ok"
     },
     "ipc_general": {
@@ -42597,7 +42597,7 @@
       "tasa_badlar": 23.1875,
       "tasa_adelantos": 27.03,
       "base_monetaria": 46654181.0,
-      "m2_privado": 85169718.0,
+      "m2_privado": 85169849.0,
       "tc_mayorista": 1523.0,
       "prestamos_pesos": 114430883.0,
       "reservas_brutas": 48288.0,
@@ -42617,7 +42617,7 @@
       "tasa_badlar": 22.625,
       "tasa_adelantos": 26.82,
       "base_monetaria": 46002173.0,
-      "m2_privado": 84831604.0,
+      "m2_privado": 84831765.0,
       "tc_mayorista": 1520.0,
       "prestamos_pesos": 115287209.0,
       "reservas_brutas": 48657.0,
@@ -42677,7 +42677,7 @@
       "tasa_badlar": 21.625,
       "tasa_adelantos": 25.69,
       "base_monetaria": 46422891.0,
-      "m2_privado": 83521594.0,
+      "m2_privado": 83521754.0,
       "tc_mayorista": 1520.0,
       "prestamos_pesos": 114606532.0,
       "reservas_brutas": 48798.0,
@@ -42687,7 +42687,7 @@
       "reservas_netas_encajes": 35504.7782,
       "brecha_ccl": 5.9737,
       "tasa_referencia_activa": 21.625,
-      "m2_privado_ia": 21.8442,
+      "m2_privado_ia": 21.8444,
       "prestamos_pesos_ia": 27.05
     },
     {
@@ -42697,7 +42697,7 @@
       "tasa_badlar": 22.8125,
       "tasa_adelantos": 25.34,
       "base_monetaria": 46779479.0,
-      "m2_privado": 83831560.0,
+      "m2_privado": 83831778.0,
       "tc_mayorista": 1520.0,
       "prestamos_pesos": 114971111.0,
       "reservas_brutas": 49125.0,
@@ -42707,7 +42707,7 @@
       "reservas_netas_encajes": 33604.6359,
       "brecha_ccl": 5.9737,
       "tasa_referencia_activa": 22.8125,
-      "m2_privado_ia": 19.4675,
+      "m2_privado_ia": 19.4678,
       "prestamos_pesos_ia": 27.7966
     },
     {
@@ -42717,7 +42717,7 @@
       "tasa_badlar": 21.4375,
       "tasa_adelantos": 25.3,
       "base_monetaria": 46710066.0,
-      "m2_privado": 83147036.0,
+      "m2_privado": 83147206.0,
       "tc_mayorista": 1517.0,
       "prestamos_pesos": 114775746.0,
       "reservas_brutas": 49133.0,
@@ -42727,7 +42727,7 @@
       "reservas_netas_encajes": 33331.8598,
       "brecha_ccl": 6.0448,
       "tasa_referencia_activa": 21.4375,
-      "m2_privado_ia": 14.7479,
+      "m2_privado_ia": 14.7481,
       "prestamos_pesos_ia": 27.6565
     },
     {
@@ -42737,7 +42737,7 @@
       "tasa_badlar": 22.375,
       "tasa_adelantos": 25.14,
       "base_monetaria": 46992105.0,
-      "m2_privado": 83010566.0,
+      "m2_privado": 83010570.0,
       "tc_mayorista": 1515.5,
       "prestamos_pesos": 115524364.0,
       "reservas_brutas": 49323.0,
@@ -42757,7 +42757,7 @@
       "tasa_badlar": 22.6875,
       "tasa_adelantos": 25.02,
       "base_monetaria": 46528318.0,
-      "m2_privado": 80530181.0,
+      "m2_privado": 80530185.0,
       "tc_mayorista": 1517.0,
       "prestamos_pesos": 115574278.0,
       "reservas_brutas": 49709.0,
@@ -42837,7 +42837,7 @@
       "tasa_badlar": 21.6875,
       "tasa_adelantos": 25.12,
       "base_monetaria": 47542573.0,
-      "m2_privado": 80508034.0,
+      "m2_privado": 80508127.0,
       "tc_mayorista": 1512.5,
       "prestamos_pesos": 114754580.0,
       "reservas_brutas": 49845.0,
@@ -42847,7 +42847,7 @@
       "reservas_netas_encajes": 33685.2442,
       "brecha_ccl": 6.6975,
       "tasa_referencia_activa": 21.6875,
-      "m2_privado_ia": 11.1214,
+      "m2_privado_ia": 11.1216,
       "prestamos_pesos_ia": 28.7029
     },
     {
@@ -42857,7 +42857,7 @@
       "tasa_badlar": 22.5,
       "tasa_adelantos": 26.52,
       "base_monetaria": 47147711.0,
-      "m2_privado": 80319611.0,
+      "m2_privado": 80319766.0,
       "tc_mayorista": 1513.0,
       "prestamos_pesos": 114561005.0,
       "reservas_brutas": 49723.0,
@@ -42867,7 +42867,7 @@
       "reservas_netas_encajes": 33464.8853,
       "brecha_ccl": 6.8936,
       "tasa_referencia_activa": 22.5,
-      "m2_privado_ia": 12.8492,
+      "m2_privado_ia": 12.8494,
       "prestamos_pesos_ia": 28.2392
     },
     {
@@ -42877,7 +42877,7 @@
       "tasa_badlar": 23.125,
       "tasa_adelantos": 26.86,
       "base_monetaria": 47972982.0,
-      "m2_privado": 79829378.0,
+      "m2_privado": 79830426.0,
       "tc_mayorista": 1513.0,
       "prestamos_pesos": 116405206.0,
       "reservas_brutas": 50043.0,
@@ -42897,7 +42897,7 @@
       "tasa_badlar": 23.625,
       "tasa_adelantos": 26.27,
       "base_monetaria": 46250658.0,
-      "m2_privado": 78654669.0,
+      "m2_privado": 78654823.0,
       "tc_mayorista": 1518.0,
       "prestamos_pesos": 118455223.0,
       "reservas_brutas": 50244.0,
@@ -42957,7 +42957,7 @@
       "tasa_badlar": 22.0625,
       "tasa_adelantos": 25.84,
       "base_monetaria": 46159227.0,
-      "m2_privado": 78090082.0,
+      "m2_privado": 78090119.0,
       "tc_mayorista": 1524.5,
       "prestamos_pesos": 118254268.0,
       "reservas_brutas": 50153.0,
@@ -42977,7 +42977,7 @@
       "tasa_badlar": 23.25,
       "tasa_adelantos": 25.46,
       "base_monetaria": 46996299.0,
-      "m2_privado": 77732185.0,
+      "m2_privado": 77732253.0,
       "tc_mayorista": 1525.0,
       "prestamos_pesos": 119267832.0,
       "reservas_brutas": 50201.0,
@@ -42987,7 +42987,7 @@
       "reservas_netas_encajes": 33612.2367,
       "brecha_ccl": 6.9443,
       "tasa_referencia_activa": 23.25,
-      "m2_privado_ia": 12.4516,
+      "m2_privado_ia": 12.4517,
       "prestamos_pesos_ia": 35.3202
     },
     {
@@ -42997,7 +42997,7 @@
       "tasa_badlar": 22.375,
       "tasa_adelantos": 25.18,
       "base_monetaria": 47197874.0,
-      "m2_privado": 77736631.0,
+      "m2_privado": 77736652.0,
       "tc_mayorista": 1526.0,
       "prestamos_pesos": 118807289.0,
       "reservas_brutas": 50228.0,
@@ -43017,7 +43017,7 @@
       "tasa_badlar": 22.9375,
       "tasa_adelantos": 24.78,
       "base_monetaria": 47084498.0,
-      "m2_privado": 78085451.0,
+      "m2_privado": 78085507.0,
       "tc_mayorista": 1528.0,
       "prestamos_pesos": 119350553.0,
       "reservas_brutas": 50169.0,
@@ -43037,7 +43037,7 @@
       "tasa_badlar": 23.0625,
       "tasa_adelantos": 24.55,
       "base_monetaria": 46812899.0,
-      "m2_privado": 77807026.0,
+      "m2_privado": 77807040.0,
       "tc_mayorista": 1529.5,
       "prestamos_pesos": 119985545.0,
       "reservas_brutas": 50208.0,
@@ -43097,7 +43097,7 @@
       "tasa_badlar": 22.1875,
       "tasa_adelantos": 25.05,
       "base_monetaria": 46804518.0,
-      "m2_privado": 78138535.0,
+      "m2_privado": 78138561.0,
       "tc_mayorista": 1541.0,
       "prestamos_pesos": 119962334.0,
       "reservas_brutas": 50482.0,
@@ -43107,7 +43107,7 @@
       "reservas_netas_encajes": 33959.6558,
       "brecha_ccl": 9.1823,
       "tasa_referencia_activa": 22.1875,
-      "m2_privado_ia": 14.9511,
+      "m2_privado_ia": 14.9512,
       "prestamos_pesos_ia": 35.1009
     },
     {
@@ -43117,7 +43117,7 @@
       "tasa_badlar": 23.5,
       "tasa_adelantos": 25.36,
       "base_monetaria": 45569923.0,
-      "m2_privado": 78268042.0,
+      "m2_privado": 78267713.0,
       "tc_mayorista": 1538.0,
       "prestamos_pesos": 120547240.0,
       "reservas_brutas": 50579.0,
@@ -43127,7 +43127,7 @@
       "reservas_netas_encajes": 34055.633,
       "brecha_ccl": 7.6528,
       "tasa_referencia_activa": 23.5,
-      "m2_privado_ia": 14.7184,
+      "m2_privado_ia": 14.7179,
       "prestamos_pesos_ia": 35.8843
     },
     {
@@ -43137,9 +43137,9 @@
       "tasa_badlar": 22.1875,
       "tasa_adelantos": 25.45,
       "base_monetaria": 45680819.0,
-      "m2_privado": 79330302.0,
+      "m2_privado": 79330563.0,
       "tc_mayorista": 1542.0,
-      "prestamos_pesos": 119967181.0,
+      "prestamos_pesos": 119967179.0,
       "reservas_brutas": 50603.0,
       "encajes_usd": 16913.6051,
       "dolar_ccl": 1665.4,
@@ -43147,7 +43147,7 @@
       "reservas_netas_encajes": 34017.6155,
       "brecha_ccl": 8.0026,
       "tasa_referencia_activa": 22.1875,
-      "m2_privado_ia": 17.479,
+      "m2_privado_ia": 17.4794,
       "prestamos_pesos_ia": 35.1778
     },
     {
@@ -43157,7 +43157,7 @@
       "tasa_badlar": 23.125,
       "tasa_adelantos": 25.11,
       "base_monetaria": 46205273.0,
-      "m2_privado": 81545816.0,
+      "m2_privado": 81545838.0,
       "tc_mayorista": 1539.0,
       "prestamos_pesos": 118788486.0,
       "reservas_brutas": 50164.0,
@@ -43835,7 +43835,7 @@
       "tasa_pol_monetaria": null,
       "tasa_tamar": 24.125,
       "tasa_badlar": 22.4375,
-      "tasa_adelantos": 28.14,
+      "tasa_adelantos": 28.13,
       "base_monetaria": 48644383.0,
       "m2_privado": 87927333.0,
       "tc_mayorista": 1618.0,
@@ -43857,7 +43857,7 @@
       "tasa_badlar": 23.5625,
       "tasa_adelantos": 27.76,
       "base_monetaria": 49377237.0,
-      "m2_privado": 88159562.0,
+      "m2_privado": 88159984.0,
       "tc_mayorista": 1618.0,
       "prestamos_pesos": 121187905.0,
       "reservas_brutas": 49167.0,
@@ -43877,7 +43877,7 @@
       "tasa_badlar": 22.0625,
       "tasa_adelantos": 28.87,
       "base_monetaria": 51934779.0,
-      "m2_privado": 89377417.0,
+      "m2_privado": 89354613.0,
       "tc_mayorista": 1621.0,
       "prestamos_pesos": 121101547.0,
       "reservas_brutas": 49259.0,
@@ -43997,9 +43997,9 @@
       "tasa_badlar": 23.5,
       "tasa_adelantos": 28.57,
       "base_monetaria": 50380164.0,
-      "m2_privado": 86395017.0,
+      "m2_privado": 86404776.0,
       "tc_mayorista": 1625.0,
-      "prestamos_pesos": 119913945.0,
+      "prestamos_pesos": 119914139.0,
       "reservas_brutas": 49601.0,
       "encajes_usd": 16732.9058,
       "dolar_ccl": 1755.2,
@@ -44015,11 +44015,11 @@
       "tasa_pol_monetaria": null,
       "tasa_tamar": 25.25,
       "tasa_badlar": 22.875,
-      "tasa_adelantos": 29.44,
+      "tasa_adelantos": 29.43,
       "base_monetaria": 51677879.0,
-      "m2_privado": 86492668.0,
+      "m2_privado": 86460238.0,
       "tc_mayorista": 1628.0,
-      "prestamos_pesos": 120243726.0,
+      "prestamos_pesos": 120338795.0,
       "reservas_brutas": 49688.0,
       "encajes_usd": 16941.6973,
       "dolar_ccl": 1756.3,
@@ -44076,26 +44076,26 @@
       "tasa_tamar": 25.3125,
       "tasa_badlar": 22.8125,
       "tasa_adelantos": 29.57,
-      "base_monetaria": null,
-      "m2_privado": null,
+      "base_monetaria": 52219994.0,
+      "m2_privado": 86847044.0,
       "tc_mayorista": 1629.0,
-      "prestamos_pesos": null,
-      "reservas_brutas": null,
-      "encajes_usd": null,
+      "prestamos_pesos": 119290420.0,
+      "reservas_brutas": 49734.0,
+      "encajes_usd": 17026.9751,
       "dolar_ccl": 1761.2,
-      "encajes_usd_t3": null,
-      "reservas_netas_encajes": null,
+      "encajes_usd_t3": 16702.4265,
+      "reservas_netas_encajes": 33031.5735,
       "brecha_ccl": 8.1154,
       "tasa_referencia_activa": 22.8125,
-      "m2_privado_ia": null,
-      "prestamos_pesos_ia": null
+      "m2_privado_ia": 22.8014,
+      "prestamos_pesos_ia": 29.1897
     },
     {
       "fecha": "2026-12-15",
       "tasa_pol_monetaria": null,
-      "tasa_tamar": null,
-      "tasa_badlar": null,
-      "tasa_adelantos": null,
+      "tasa_tamar": 25.125,
+      "tasa_badlar": 23.6875,
+      "tasa_adelantos": 29.45,
       "base_monetaria": null,
       "m2_privado": null,
       "tc_mayorista": 1629.0,
@@ -44103,9 +44103,29 @@
       "reservas_brutas": null,
       "encajes_usd": null,
       "dolar_ccl": 1761.8,
-      "encajes_usd_t3": null,
+      "encajes_usd_t3": 16702.4265,
       "reservas_netas_encajes": null,
       "brecha_ccl": 8.1522,
+      "tasa_referencia_activa": 23.6875,
+      "m2_privado_ia": null,
+      "prestamos_pesos_ia": null
+    },
+    {
+      "fecha": "2026-12-16",
+      "tasa_pol_monetaria": null,
+      "tasa_tamar": null,
+      "tasa_badlar": null,
+      "tasa_adelantos": null,
+      "base_monetaria": null,
+      "m2_privado": null,
+      "tc_mayorista": 1625.0,
+      "prestamos_pesos": null,
+      "reservas_brutas": null,
+      "encajes_usd": null,
+      "dolar_ccl": 1759.9,
+      "encajes_usd_t3": 16702.4265,
+      "reservas_netas_encajes": null,
+      "brecha_ccl": 8.3015,
       "tasa_referencia_activa": null,
       "m2_privado_ia": null,
       "prestamos_pesos_ia": null
@@ -45545,9 +45565,9 @@
       "emae_mensual": null,
       "rem_12m": null,
       "rem_1m": null,
-      "tna_referencia_prom": 22.8672,
-      "tem_referencia": 1.8795,
-      "tea_referencia": 25.0378,
+      "tna_referencia_prom": 22.9583,
+      "tem_referencia": 1.887,
+      "tea_referencia": 25.1482,
       "tasa_real_ex_ante_12m": null,
       "tasa_real_ex_ante_1m": null,
       "tasa_real_ex_post_1m": null
