@@ -1,7 +1,7 @@
 {
   "version": "OPM v7.6 · Multi-Capa + Fisher + Reservas + Vencimientos MECON (Billones ARS)",
-  "updated_at": "2026-12-31 23:04 UTC",
-  "ultimo_corte_diario": "2026-12-30",
+  "updated_at": "2027-01-02 02:50 UTC",
+  "ultimo_corte_diario": "2026-12-31",
   "indicadores_9": [
     {
       "id": "inflacion",
@@ -49,7 +49,7 @@
       "que_mide": "Precio de la moneda local frente al dólar estadounidense",
       "uso_pm": "Incide en precios transables y expectativas cambiarias.",
       "frecuencia": "Diaria",
-      "fecha": "2026-12-30",
+      "fecha": "2026-12-31",
       "valor": 1630.0,
       "unidad": "$ / USD",
       "secundario": "Brecha CCL: 7.4%",
@@ -117,7 +117,7 @@
       "fecha": "2026-12-28",
       "valor": 52765.0,
       "unidad": "mill. USD",
-      "secundario": "Netas: US$ 10,486M · Súper Netas: US$ 6,995M",
+      "secundario": "Netas: US$ 10,499M · Súper Netas: US$ 7,008M",
       "fuente_id": "BCRA v4 id=1"
     },
     {
@@ -130,7 +130,7 @@
       "fecha": "2026-11",
       "valor": 0.771,
       "unidad": "% real (Ex-Ante 12m)",
-      "secundario": "Ex-Post últ. IPC: +0.33% m/m · TEA: 25.4%",
+      "secundario": "Ex-Post últ. IPC: +0.33% m/m · TEA: 27.0%",
       "fuente_id": "Cruce BCRA v4 + REM + IPC"
     },
     {
@@ -156,8 +156,8 @@
       "reservas_brutas_musd": 52765.0,
       "encajes_usd_t3_musd": 17767.4737,
       "reservas_netas_encajes_musd": 34997.5263,
-      "reservas_netas_fmi_musd": 10485.7863,
-      "reservas_super_netas_musd": 6994.7863
+      "reservas_netas_fmi_musd": 10498.7463,
+      "reservas_super_netas_musd": 7007.7463
     },
     "puente_fmi": [
       {
@@ -178,8 +178,8 @@
         "concepto": "(-) Swap con China (PBOC)",
         "signo": "-",
         "tramo": "netas",
-        "valor_musd": -21180.74,
-        "nota": "Stock nominal 141.390 M CNY valuado por tipo de cambio cruzado · open.er-api.com (USD/CNY) @ 6.6754"
+        "valor_musd": -21167.78,
+        "nota": "Stock nominal 141.390 M CNY valuado por tipo de cambio cruzado · open.er-api.com (USD/CNY) @ 6.6795"
       },
       {
         "concepto": "(-) Organismos internacionales (BIS)",
@@ -199,7 +199,7 @@
         "concepto": "(=) Reservas Netas",
         "signo": "=",
         "tramo": "subtotal_netas",
-        "valor_musd": 10485.7863,
+        "valor_musd": 10498.7463,
         "nota": "Brutas (t) menos encajes (t-3), swap con China, organismos int. y repos a 1 año"
       },
       {
@@ -220,7 +220,7 @@
         "concepto": "(=) Reservas Súper Netas",
         "signo": "=",
         "tramo": "total_super_netas",
-        "valor_musd": 6994.7863,
+        "valor_musd": 7007.7463,
         "nota": "Liquidez externa neta de BOPREAL a 1 año y depósitos USD del Gobierno Nacional"
       }
     ],
@@ -257,10 +257,10 @@
       "tc_valuacion": 1630.0,
       "activo_total_musd": 105335.0,
       "activo_total_mill_ars": 171696050.0,
-      "pasivo_total_musd": 87628.6935,
-      "pasivo_total_mill_ars": 142834770.331,
-      "patrimonio_neto_musd": 17706.3065,
-      "patrimonio_neto_mill_ars": 28861279.669,
+      "pasivo_total_musd": 87615.7335,
+      "pasivo_total_mill_ars": 142813645.531,
+      "patrimonio_neto_musd": 17719.2665,
+      "patrimonio_neto_mill_ars": 28882404.469,
       "activo": [
         {
           "rubro": "Reservas Internacionales",
@@ -296,22 +296,22 @@
           "rubro": "Base Monetaria",
           "valor_musd": 32508.4798,
           "valor_mill_ars": 52988822.0,
-          "participacion_pct": 37.098,
+          "participacion_pct": 37.1035,
           "nota": "Circulación monetaria más cuentas corrientes en pesos de entidades en el BCRA"
         },
         {
           "rubro": "Cuentas Corrientes en Moneda Extranjera (Encajes)",
           "valor_musd": 17767.4737,
           "valor_mill_ars": 28960982.131,
-          "participacion_pct": 20.2759,
+          "participacion_pct": 20.2789,
           "nota": "Encajes en USD de los depósitos del sistema financiero · Se deduce en Reservas Netas"
         },
         {
           "rubro": "Obligaciones Externas y Títulos BCRA (Swap, BIS, Repos, BOPREAL)",
-          "valor_musd": 27716.74,
-          "valor_mill_ars": 45178286.2,
-          "participacion_pct": 31.6298,
-          "nota": "Swap PBOC (US$ 21,181M · open.er-api.com (USD/CNY) @ 6.6754) + BIS (US$ 809M) + Repos 1a (US$ 2,522M) + BOPREAL 1a (US$ 3,205M)"
+          "valor_musd": 27703.78,
+          "valor_mill_ars": 45157161.4,
+          "participacion_pct": 31.6196,
+          "nota": "Swap PBOC (US$ 21,168M · open.er-api.com (USD/CNY) @ 6.6795) + BIS (US$ 809M) + Repos 1a (US$ 2,522M) + BOPREAL 1a (US$ 3,205M)"
         },
         {
           "rubro": "Depósitos del Gobierno Nacional en Moneda Extranjera",
@@ -324,14 +324,14 @@
           "rubro": "Depósitos del Gobierno Nacional en Moneda Nacional",
           "valor_musd": 6400.0,
           "valor_mill_ars": 10432000.0,
-          "participacion_pct": 7.3035,
+          "participacion_pct": 7.3046,
           "nota": "Cuentas corrientes y depósitos fiscales en pesos en el BCRA"
         },
         {
           "rubro": "Otros Pasivos y Provisiones",
           "valor_musd": 2950.0,
           "valor_mill_ars": 4808500.0,
-          "participacion_pct": 3.3665,
+          "participacion_pct": 3.367,
           "nota": "Obligaciones diversas, encajes remanentes y cuentas de orden"
         }
       ],
@@ -363,7 +363,7 @@
       ],
       "nota_contable": "Valuación expresada en millones de USD al tipo de cambio de referencia ($1,630.00/USD) y en millones de pesos. La deuda del programa con el FMI figura en la contabilidad del Tesoro Nacional y no como pasivo directo del BCRA."
     },
-    "metodologia": "Las Reservas Netas deducen de las Reservas Brutas (t) los encajes en USD (t-3), el swap con China (US$ 21,181 M · open.er-api.com (USD/CNY) @ 6.6754), organismos internacionales (US$ 809 M) y repos a 1 año (US$ 2.522 M). Las Reservas Súper Netas restan adicionalmente BOPREAL a 1 año (US$ 3.205 M) y los depósitos en USD del Gobierno Nacional en el BCRA."
+    "metodologia": "Las Reservas Netas deducen de las Reservas Brutas (t) los encajes en USD (t-3), el swap con China (US$ 21,168 M · open.er-api.com (USD/CNY) @ 6.6795), organismos internacionales (US$ 809 M) y repos a 1 año (US$ 2.522 M). Las Reservas Súper Netas restan adicionalmente BOPREAL a 1 año (US$ 3.205 M) y los depósitos en USD del Gobierno Nacional en el BCRA."
   },
   "licitaciones_panel": {
     "titulo": "11. Vencimientos del Tesoro y Liquidez (MECON)",
@@ -484,7 +484,7 @@
       "frecuencia": "Diaria",
       "id": "ArgentinaDatos mayorista",
       "unidad": "$ / USD",
-      "ultima_fecha": "2026-12-30",
+      "ultima_fecha": "2026-12-31",
       "ultimo_valor": 1630.0,
       "estado": "ok"
     },
@@ -544,7 +544,7 @@
       "frecuencia": "Diaria",
       "id": "dolares/contadoconliqui",
       "unidad": "$ / USD",
-      "ultima_fecha": "2026-12-30",
+      "ultima_fecha": "2026-12-31",
       "ultimo_valor": 1750.6,
       "estado": "ok"
     },
@@ -44409,6 +44409,26 @@
       "tasa_referencia_activa": null,
       "m2_privado_ia": null,
       "prestamos_pesos_ia": null
+    },
+    {
+      "fecha": "2026-12-31",
+      "tasa_pol_monetaria": null,
+      "tasa_tamar": null,
+      "tasa_badlar": null,
+      "tasa_adelantos": null,
+      "base_monetaria": null,
+      "m2_privado": null,
+      "tc_mayorista": 1630.0,
+      "prestamos_pesos": null,
+      "reservas_brutas": null,
+      "encajes_usd": null,
+      "dolar_ccl": 1750.6,
+      "encajes_usd_t3": null,
+      "reservas_netas_encajes": null,
+      "brecha_ccl": 7.3988,
+      "tasa_referencia_activa": null,
+      "m2_privado_ia": null,
+      "prestamos_pesos_ia": null
     }
   ],
   "mensual": [
@@ -45848,6 +45868,26 @@
       "tna_referencia_prom": 23.2014,
       "tem_referencia": 1.907,
       "tea_referencia": 25.443,
+      "tasa_real_ex_ante_12m": null,
+      "tasa_real_ex_ante_1m": null,
+      "tasa_real_ex_post_1m": null
+    },
+    {
+      "fecha": "2027-01-01",
+      "ipc_general": null,
+      "ipc_nucleo": null,
+      "ipc_mensual": null,
+      "ipc_interanual": null,
+      "ipc_nucleo_mensual": null,
+      "emae": null,
+      "emae_desest": null,
+      "emae_interanual": null,
+      "emae_mensual": null,
+      "rem_12m": null,
+      "rem_1m": null,
+      "tna_referencia_prom": 24.5,
+      "tem_referencia": 2.0137,
+      "tea_referencia": 27.0287,
       "tasa_real_ex_ante_12m": null,
       "tasa_real_ex_ante_1m": null,
       "tasa_real_ex_post_1m": null
